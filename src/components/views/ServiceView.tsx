@@ -5,11 +5,12 @@ import { CtaBand } from "@/components/ui/CtaBand";
 import { GallerySection } from "@/components/ui/GallerySection";
 import { Photo } from "@/components/ui/Photo";
 import { RichText } from "@/components/ui/RichText";
+import { VideoSection } from "@/components/ui/VideoSection";
 import type { loadService } from "@/lib/cms/source";
 import { serviceSchema } from "@/lib/seo";
 
 export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadService>> }) {
-  const { area: route, content: area, others, img } = data;
+  const { area: route, content: area, others, img, vid } = data;
   return (
     <>
       <section aria-labelledby="page-title">
@@ -103,6 +104,7 @@ export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadServ
       </section>
 
       <GallerySection gallery={area.gallery} img={img} id="service-gallery" />
+      <VideoSection videos={area.videos} img={img} vid={vid} id="service-videos" />
 
       <CtaBand
         primary={{ ...area.cta, href: route.cta.href }}

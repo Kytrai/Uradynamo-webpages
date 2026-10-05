@@ -8,7 +8,13 @@ export const adminNav: AdminNavGroup[] = [
     title: "Sisältö",
     links: pageDefinitions.filter((d) => d.group === "content").map((d) => ({ href: `/admin/sisalto/${d.key}`, label: d.label })),
   },
-  { title: "Media", links: [{ href: "/admin/kuvat", label: "Kuvat" }] },
+  {
+    title: "Media",
+    links: [
+      { href: "/admin/kuvat", label: "Kuvat" },
+      { href: "/admin/videot", label: "Videot" },
+    ],
+  },
   {
     title: "Ajanvaraus",
     links: [

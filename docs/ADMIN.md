@@ -67,6 +67,30 @@ Etusivulla, palvelusivuilla ja UraDynamo-sivulla on **Kuvagalleria**-osio, johon
   Muutos näkyy sivustolla heti, eikä erillistä julkaisua tarvita.
 - **Poista kuva**: onnistuu vain, jos kuva ei ole käytössä millään sivulla.
 
+## Videot
+
+Etusivulla, palvelusivuilla ja UraDynamo-sivulla on **Videot**-osio (enintään 6 videota, kuvagallerian jälkeen).
+Tyhjä osio ei näy sivustolla.
+
+- **Oma video**: vedä videotiedosto osioon tai paina **Valitse video**. MP4, WebM tai MOV, enintään 50 Mt.
+  Latauspalkki näyttää edistymisen. Video tallennetaan sivuston omaan palveluun.
+- **YouTube tai Vimeo**: liitä videon osoite kenttään **Tai lisää YouTube- tai Vimeo-linkki** ja paina
+  **Lisää linkki** (tai Enter). Pidemmät videot kannattaa lisätä näin: ne eivät kuluta sivuston tallennustilaa.
+- **Videon nimi** näkyy videon alla ja ruudunlukijoille. Se on pakollinen.
+- **Kansikuva** (valinnainen): kuva, joka näkyy ennen toistoa.
+- Järjestä videoita nuolilla (← →), ja poista video sivulta painikkeella ✕. Lopuksi paina **Julkaise**.
+- **Media → Videot**: kaikki ladatut videot, niiden koko ja kesto sekä sivut, joilla niitä käytetään.
+  Täältä voi myös ladata videoita etukäteen (sivulla *Valitse aiemmin ladattu video*) ja poistaa
+  videon, jota ei käytetä millään sivulla.
+
+Vinkkejä:
+
+- MP4 toimii kaikissa selaimissa. iPhonen MOV-videot toimivat yleensä, mutta HEVC-muotoiset videot eivät
+  näy kaikissa selaimissa. Valitse iPhonessa tarvittaessa *Asetukset → Kamera → Formaatit → Yhteensopivin*,
+  tai lisää video YouTubeen.
+- YouTube- ja Vimeo-videoista ei ladata mitään ennen kuin kävijä painaa toistopainiketta, joten
+  sivusto ei aseta niiden evästeitä etukäteen (ks. tietosuojaseloste).
+
 ## Ajanvaraus
 
 - **Kalenteri**: viikon varaukset, aukioloajat ja estot. Selaa viikkoja painikkeilla.

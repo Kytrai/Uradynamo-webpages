@@ -62,6 +62,7 @@ describe.skipIf(!supabaseEnabled)("RLS and public API access", () => {
     "pages",
     "page_revisions",
     "media",
+    "videos",
     "admin_users",
   ];
 

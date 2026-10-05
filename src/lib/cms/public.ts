@@ -4,6 +4,8 @@ import { getDb } from "@/lib/db";
 import { errorInfo, logEvent } from "@/lib/log";
 import { collectImageRefs, contentSchema, withDefaults } from "./fields";
 import { resolveImages } from "./media";
+import { collectVideoRefs } from "./video-ref";
+import { resolveVideos, type ResolvedVideo } from "./videos";
 import {
   getPageDefinition,
   type AboutContent,
@@ -80,4 +82,20 @@ export async function imageResolver(...contents: unknown[]): Promise<ImageResolv
     map = await resolveImages(null, refs);
   }
   return (ref: string) => map.get(ref) ?? missing;
+}
+
+export type VideoResolver = (ref: string) => ResolvedVideo | null;
+
+/** Resolves uploaded videos ("video:<uuid>") in the given contents to playable files. */
+export async function videoResolver(...contents: unknown[]): Promise<VideoResolver> {
+  const refs = new Set<string>();
+  for (const c of contents) collectVideoRefs(c, refs);
+  let map = new Map<string, ResolvedVideo>();
+  try {
+    map = await resolveVideos(getDb(), refs);
+  } catch (error) {
+    logEvent("error", "cms.video_read_failed", errorInfo(error));
+    if (!isBuild()) throw error;
+  }
+  return (ref: string) => map.get(ref) ?? null;
 }

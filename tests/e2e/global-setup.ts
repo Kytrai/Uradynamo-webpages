@@ -12,7 +12,7 @@ export default async function globalSetup() {
   const sql = postgres(url, { max: 1, onnotice: () => {} });
   try {
     await sql`truncate public.bookings, public.email_outbox, public.booking_events, public.availability_exceptions,
-              public.rate_limit_events, public.page_revisions, public.pages, public.media cascade`;
+              public.rate_limit_events, public.page_revisions, public.pages, public.media, public.videos cascade`;
     await sql`update public.booking_settings set slot_step_minutes = 30, min_notice_minutes = 720, max_days_ahead = 60`;
     for (const u of [E2E_ADMIN, E2E_USER]) {
       const res = await fetch(`${process.env.SUPABASE_URL}/auth/v1/admin/users`, {

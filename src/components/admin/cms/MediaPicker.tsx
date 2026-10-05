@@ -74,8 +74,8 @@ export function MediaPicker({
       d.showModal();
       setSelected([]);
       setQuery("");
-      const hasOwn = options.some((o) => o.ref.startsWith("media:"));
-      setTab(current?.startsWith("builtin:") && !hasOwn ? "builtin" : "media");
+      // Own photos first; the default photos when nothing has been uploaded yet.
+      setTab(options.some((o) => o.ref.startsWith("media:")) ? "media" : "builtin");
     } else if (!open && d.open) d.close();
   }, [open, options, current]);
 

@@ -5,7 +5,7 @@ UraDynamo Oy:n verkkosivusto: *Osaamista, hyvinvointia ja suuntaa tulevaisuuteen
 Next.js 16 (App Router, TypeScript) · Tailwind CSS 4 · Supabase (Postgres, Auth, Storage) · Resend · Vercel · Cloudflare DNS.
 
 - **Ajanvaraus**: tuotantotasoinen, tietokantavetoinen ja testattu (docs/BOOKING.md)
-- **Ylläpito /admin**: sisällönhallinta (luonnos/julkaisu, esikatselu, versiot, kuvat) ja kalenterin hallinta (docs/ADMIN.md)
+- **Ylläpito /admin**: sisällönhallinta (luonnos/julkaisu, esikatselu, versiot, kuvat, kuvagalleriat ja videot) ja kalenterin hallinta (docs/ADMIN.md)
 
 ## Sivut
 
@@ -65,5 +65,6 @@ npm run verify:production    # tuotantovarmistus (ks. docs/BOOKING.md)
   kutsua sisäisiä funktioita (testattu oikeaa Supabase-APIa vastaan).
 - Tuplavaraus on estetty tietokannan exclusion constraintilla ja kalenterilukolla (race-condition-turvallinen).
 - Ylläpito: Supabase Auth + palvelinpuolinen admin-roolin tarkistus jokaisessa sivussa, actionissa ja
-  API-kutsussa; ei julkista rekisteröitymistä; rich text sanitoidaan; kuvat validoidaan ja uudelleenkoodataan.
+  API-kutsussa; ei julkista rekisteröitymistä; rich text sanitoidaan; kuvat validoidaan ja uudelleenkoodataan; videoiden tiedostotyyppi tarkistetaan
+  sisällöstä, ja upotukset on rajattu YouTubeen ja Vimeoon.
 - Ei seurantaevästeitä, joten evästebanneria ei tarvita.

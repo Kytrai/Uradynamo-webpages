@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { processOutbox } from "@/lib/booking/outbox";
+import { cleanupPendingVideos } from "@/lib/cms/videos";
 import { getDb } from "@/lib/db";
 import { env } from "@/lib/env";
 import { json } from "@/lib/http";
@@ -17,6 +18,7 @@ function authorized(request: Request): boolean {
 /**
  * GET /api/cron/outbox — retries due emails. Called by Vercel Cron and/or a
  * Supabase pg_cron job (see docs/BOOKING.md). Requires CRON_SECRET.
+ * Also removes video uploads that were started but never completed.
  */
 export async function GET(request: Request) {
   if (!authorized(request)) return json({ error: "unauthorized" }, 401);
@@ -25,7 +27,11 @@ export async function GET(request: Request) {
   try {
     const result = await processOutbox(sql, { limit: 50 });
     logEvent("info", "email.outbox_run", result);
-    return json(result);
+    const abandonedVideos = await cleanupPendingVideos(sql).catch((error) => {
+      logEvent("error", "cms.video_cleanup_error", errorInfo(error));
+      return 0;
+    });
+    return json({ ...result, abandonedVideos });
   } catch (error) {
     logEvent("error", "email.outbox_error", errorInfo(error));
     return json({ error: "server_error" }, 500);

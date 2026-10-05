@@ -27,7 +27,7 @@ export function connect(now?: string, max = 20) {
 /** Restores a known state: seed services/rules, default settings, no data. */
 export async function resetData(sql: postgres.Sql) {
   await sql`truncate public.bookings, public.email_outbox, public.booking_events, public.availability_exceptions,
-            public.rate_limit_events, public.page_revisions, public.pages, public.media cascade`;
+            public.rate_limit_events, public.page_revisions, public.pages, public.media, public.videos cascade`;
   await sql`delete from public.availability_rules`;
   await sql`delete from public.services`;
   await sql`update public.booking_settings set slot_step_minutes = 30, min_notice_minutes = 720, max_days_ahead = 60 where id = 1`;

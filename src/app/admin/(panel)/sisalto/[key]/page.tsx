@@ -3,6 +3,7 @@ import { ContentEditor } from "@/components/admin/cms/ContentEditor";
 import { imageOptions } from "@/lib/cms/image-options";
 import { getPageDefinition } from "@/lib/cms/pages";
 import { getPageState, listRevisions } from "@/lib/cms/store";
+import { listVideos } from "@/lib/cms/videos";
 import { getDb } from "@/lib/db";
 
 export async function generateMetadata({ params }: PageProps<"/admin/sisalto/[key]">) {
@@ -15,7 +16,12 @@ export default async function ContentPage({ params }: PageProps<"/admin/sisalto/
   const def = getPageDefinition(key);
   if (!def) notFound();
   const sql = getDb()!;
-  const [state, revisions, options] = await Promise.all([getPageState(sql, key), listRevisions(sql, key), imageOptions(sql)]);
+  const [state, revisions, options, videos] = await Promise.all([
+    getPageState(sql, key),
+    listRevisions(sql, key),
+    imageOptions(sql),
+    listVideos(sql),
+  ]);
   return (
     <ContentEditor
       key={key}
@@ -30,6 +36,7 @@ export default async function ContentPage({ params }: PageProps<"/admin/sisalto/
       neverPublished={state.published === null}
       revisions={revisions}
       imageOptions={options}
+      videoOptions={videos.map((v) => ({ ref: `video:${v.id}`, url: v.url, label: v.originalName || "Video" }))}
       defaults={def.defaults}
     />
   );

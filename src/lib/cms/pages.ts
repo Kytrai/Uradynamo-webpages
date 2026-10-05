@@ -37,6 +37,19 @@ const galleryFields = (where: string) =>
 
 const emptyGallery = { heading: "Kuvia", images: [] as { image: string; caption: string }[] };
 
+const videoFields = () =>
+  ({
+    type: "group",
+    label: "Videot",
+    help: "Lisää halutessasi videoita, jotka näytetään kuvagallerian jälkeen. Kun videoita ei ole, osio ei näy sivulla.",
+    fields: {
+      heading: { type: "text", label: "Video-osion otsikko", max: 80 },
+      items: { type: "videos", label: "Videot", max: 6 },
+    },
+  }) as const satisfies Fields[string];
+
+const emptyVideos = { heading: "Videot", items: [] as { video: string; title: string; poster: string }[] };
+
 const ctaFields = (label: string) =>
   ({
     type: "group",
@@ -94,6 +107,7 @@ export const homeFields = {
     max: 60,
   },
   gallery: galleryFields("asiantuntijaesittelyn jälkeen"),
+  videos: videoFields(),
   bookingCta: ctaFields("Ajanvarauskehotus"),
   contactCta: ctaFields("Yhteydenottokehotus"),
   seo: seoFields,
@@ -121,6 +135,7 @@ const homeDefaults: HomeContent = {
   },
   expertHeading: "Kuka olen?",
   gallery: emptyGallery,
+  videos: emptyVideos,
   bookingCta: { heading: home.bookingCta.heading, text: home.bookingCta.text, label: home.bookingCta.label },
   contactCta: { heading: home.contactCta.heading, text: home.contactCta.text, label: home.contactCta.label },
   seo: { title: "", description: "", ogImage: "" },
@@ -153,6 +168,7 @@ export const serviceFields = {
   approach: { type: "richtext", label: "Miten työskentelemme" },
   detailImage: { type: "image", label: "Toinen kuva" },
   gallery: galleryFields("palvelun kuvauksen jälkeen"),
+  videos: videoFields(),
   cta: ctaFields("Toimintakehotus"),
   secondaryCta: {
     type: "group",
@@ -192,6 +208,7 @@ function serviceDefaults(a: ServiceArea): ServiceContent {
     approach: p(a.approach),
     detailImage: builtinFor[a.slug][1],
     gallery: structuredClone(emptyGallery),
+    videos: structuredClone(emptyVideos),
     cta: { heading: a.cta.heading, text: a.cta.text, label: a.cta.label },
     secondaryCta: a.secondaryCta
       ? { heading: a.secondaryCta.heading, text: a.secondaryCta.text, label: a.secondaryCta.label }
@@ -261,6 +278,7 @@ export const aboutFields = {
     },
   },
   gallery: galleryFields("sivun lopussa ennen yhteydenottokehotusta"),
+  videos: videoFields(),
   seo: seoFields,
 } as const satisfies Fields;
 
@@ -283,6 +301,7 @@ const aboutDefaults: AboutContent = {
   },
   benefit: { heading: about.benefit.heading, points: about.benefit.points },
   gallery: structuredClone(emptyGallery),
+  videos: structuredClone(emptyVideos),
   seo: { title: about.meta.title, description: about.meta.description, ogImage: "" },
 };
 

@@ -29,7 +29,11 @@ Vercelin Environment Variables -asetuksiin.
    ```
    Pääsyn poisto: `delete from public.admin_users where email = '<osoite>';`
 5. Tarkista **Table Editorista**, että jokaisessa taulussa on **RLS enabled**, ja **Storage**-näkymästä
-   bucket `media` (public, sallitut tyypit JPEG/PNG/WebP, max 10 Mt).
+   bucket `media` (public, sallitut tyypit JPEG/PNG/WebP sekä MP4/WebM/MOV, max 50 Mt).
+   Tarkista myös *Storage → Settings → Upload file size limit* ≥ 50 Mt (videot ladataan selaimesta
+   suoraan Storageen kertakäyttöisellä allekirjoitetulla osoitteella).
+   Videot kuluttavat tallennustilaa ja siirtokapasiteettia; Free-paketissa molemmat ovat rajallisia.
+   Pitkät tai paljon katsotut videot kannattaa julkaista YouTubessa/Vimeossa ja lisätä linkkinä.
 6. Sovelluksen `DATABASE_URL` Verceliin on **Transaction pooler** (portti **6543**).
 7. (Suositus) Sähköpostien uudelleenyritys 5 min välein pg_cronilla, ks. `docs/BOOKING.md`.
 

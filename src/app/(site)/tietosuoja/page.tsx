@@ -93,6 +93,14 @@ export default async function PrivacyPage() {
           analytiikkaa, joka vaatii suostumuksen, siitä kerrotaan tässä selosteessa ja suostumus pyydetään
           ennen käyttöä.
         </p>
+        <p>
+          Jos sivulla on YouTube- tai Vimeo-video, palvelusta ei ladata mitään ennen kuin painat videon
+          toistopainiketta. Toiston aikana video toistetaan kyseisen palvelun soittimella (YouTube
+          evästeettömässä tilassa youtube-nocookie.com-osoitteesta, Vimeo seurannan estävällä
+          asetuksella), ja palvelu vastaanottaa laitteesi teknisiä tietoja, kuten IP-osoitteen. Palvelu
+          voi tällöin tallentaa laitteellesi tietoja oman tietosuojaselosteensa mukaisesti. Sivuston omat
+          videot toistetaan sivuston omalta palvelimelta.
+        </p>
 
         <h2>5. Säilytysajat</h2>
         <ul>
@@ -109,7 +117,7 @@ export default async function PrivacyPage() {
             <strong>Vercel Inc.</strong> – verkkosivuston ylläpito ja palvelinympäristö.
           </li>
           <li>
-            <strong>Supabase Inc.</strong> – ajanvarausten ja sivuston sisällön tietokanta, kuvien tallennus ja
+            <strong>Supabase Inc.</strong> – ajanvarausten ja sivuston sisällön tietokanta, kuvien ja videoiden tallennus ja
             ylläpidon kirjautuminen. Tietokannan sijainti: {legal.databaseRegion}.
           </li>
           <li>

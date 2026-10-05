@@ -17,6 +17,8 @@ export function Dropzone({
   compact = false,
   disabled = false,
   testId,
+  accept = ACCEPT_ATTR,
+  icon = "image",
 }: {
   onFiles: (files: File[]) => void;
   multiple?: boolean;
@@ -27,6 +29,9 @@ export function Dropzone({
   compact?: boolean;
   disabled?: boolean;
   testId?: string;
+  /** File input `accept` (defaults to images). */
+  accept?: string;
+  icon?: "image" | "video";
 }) {
   const [over, setOver] = useState(false);
   const depth = useRef(0);
@@ -83,9 +88,18 @@ export function Dropzone({
       } ${compact ? "gap-2 p-4" : "gap-3 p-6 sm:p-10"} ${disabled ? "opacity-60" : ""}`}
     >
       <svg aria-hidden="true" viewBox="0 0 24 24" width={compact ? 28 : 40} height={compact ? 28 : 40} fill="none" stroke="currentColor" strokeWidth="1.5" className="text-pine">
-        <rect x="3" y="4" width="18" height="16" rx="3" />
-        <circle cx="9" cy="10" r="1.8" />
-        <path d="m4 18 5-5 3.5 3.5L15 14l5 4" strokeLinejoin="round" />
+        {icon === "video" ? (
+          <>
+            <rect x="2.5" y="5" width="14" height="14" rx="3" />
+            <path d="m16.5 10 5-3v10l-5-3" strokeLinejoin="round" />
+          </>
+        ) : (
+          <>
+            <rect x="3" y="4" width="18" height="16" rx="3" />
+            <circle cx="9" cy="10" r="1.8" />
+            <path d="m4 18 5-5 3.5 3.5L15 14l5 4" strokeLinejoin="round" />
+          </>
+        )}
       </svg>
       <p className={`font-semibold ${compact ? "text-[0.95rem]" : "text-lg"}`}>{over ? "Pudota kuvat" : title}</p>
       <button
@@ -104,7 +118,7 @@ export function Dropzone({
       <input
         ref={input}
         type="file"
-        accept={ACCEPT_ATTR}
+        accept={accept}
         multiple={multiple}
         className="sr-only"
         tabIndex={-1}
@@ -123,24 +137,34 @@ export function UploadProgressList({
   queue,
   rejected,
   onDismiss,
+  rejectedHint = "ei JPEG/PNG/WebP",
 }: {
   queue: { key: string; name: string; previewUrl: string; progress: number; status: string; error?: string }[];
   rejected: string[];
   onDismiss: (key: string) => void;
+  rejectedHint?: string;
 }) {
   if (!queue.length && !rejected.length) return null;
   return (
     <div className="space-y-2" aria-live="polite">
       {rejected.length > 0 && (
         <p role="alert" className="rounded-xl bg-rose-soft px-4 py-2 text-sm">
-          Ohitettiin (ei JPEG/PNG/WebP): {rejected.join(", ")}
+          Ohitettiin ({rejectedHint}): {rejected.join(", ")}
         </p>
       )}
       <ul className="space-y-2">
         {queue.map((q) => (
           <li key={q.key} className="flex items-center gap-3 rounded-xl border border-line bg-white/80 p-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={q.previewUrl} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+            {q.previewUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={q.previewUrl} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+            ) : (
+              <span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-pine text-paper">
+                <svg viewBox="0 0 24 24" className="h-6 w-6 fill-current">
+                  <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" />
+                </svg>
+              </span>
+            )}
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{q.name}</p>
               {q.status === "error" ? (

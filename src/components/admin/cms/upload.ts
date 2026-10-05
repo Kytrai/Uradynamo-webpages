@@ -107,3 +107,118 @@ export async function saveMediaDetails(
   if (!res.ok) throw new Error(data.message ?? "Tallennus epäonnistui.");
   return data.item as UploadedMedia;
 }
+
+// ---------------------------------------------------------------------------
+// Videos: uploaded straight from the browser to storage with a one-time URL
+// issued by the server, then verified by the server.
+// ---------------------------------------------------------------------------
+
+export type UploadedVideo = {
+  id: string;
+  url: string;
+  mimeType: string;
+  originalName: string;
+  sizeBytes: number;
+  width: number | null;
+  height: number | null;
+  durationSeconds: number | null;
+  createdAt: string;
+};
+
+export const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
+export const VIDEO_ACCEPT_ATTR = "video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov";
+
+/** Video type from the browser-reported type, or the file extension (some systems report none). */
+export function videoType(file: File): "video/mp4" | "video/webm" | "video/quicktime" | null {
+  if (file.type === "video/mp4" || file.type === "video/webm" || file.type === "video/quicktime") return file.type;
+  const ext = file.name.toLowerCase().split(".").pop();
+  if (ext === "mp4" || ext === "m4v") return "video/mp4";
+  if (ext === "webm") return "video/webm";
+  if (ext === "mov") return "video/quicktime";
+  return null;
+}
+
+export function splitVideoFiles(files: Iterable<File>): { accepted: File[]; rejected: string[] } {
+  const accepted: File[] = [];
+  const rejected: string[] = [];
+  for (const f of files) {
+    if (videoType(f)) accepted.push(f);
+    else rejected.push(f.name);
+  }
+  return { accepted, rejected };
+}
+
+/** Reads size and duration in the browser (best effort; the file may use a codec this browser cannot play). */
+function readVideoMeta(file: File): Promise<{ width?: number; height?: number; durationSeconds?: number }> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement("video");
+    const done = (meta: { width?: number; height?: number; durationSeconds?: number }) => {
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      resolve(meta);
+    };
+    const timer = setTimeout(() => done({}), 5000);
+    v.preload = "metadata";
+    v.muted = true;
+    v.onloadedmetadata = () =>
+      done({
+        width: v.videoWidth || undefined,
+        height: v.videoHeight || undefined,
+        durationSeconds: Number.isFinite(v.duration) ? v.duration : undefined,
+      });
+    v.onerror = () => done({});
+    v.src = url;
+  });
+}
+
+function putFile(url: string, file: File, type: string, onProgress?: (p: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url);
+    xhr.setRequestHeader("Content-Type", type);
+    xhr.setRequestHeader("x-upsert", "false");
+    xhr.timeout = 30 * 60_000;
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress?.(Math.min(99, Math.round((e.loaded / e.total) * 100)));
+    };
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Videon lataus epäonnistui. Yritä uudelleen.")));
+    xhr.onerror = () => reject(new Error("Yhteysvirhe. Tarkista verkkoyhteys ja yritä uudelleen."));
+    xhr.ontimeout = () => reject(new Error("Lataus kesti liian kauan. Yritä uudelleen."));
+    xhr.send(file);
+  });
+}
+
+async function postJson<T>(url: string, body: unknown, fallback: string): Promise<T> {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) throw new Error("Istunto on vanhentunut. Kirjaudu uudelleen.");
+  if (!res.ok) throw new Error(data.message ?? fallback);
+  return data as T;
+}
+
+export async function uploadVideo(file: File, onProgress?: (p: number) => void): Promise<UploadedVideo> {
+  const type = videoType(file);
+  if (!type) throw new Error("Vain MP4-, WebM- ja MOV-videot ovat sallittuja.");
+  if (file.size > MAX_VIDEO_BYTES) {
+    throw new Error("Video on liian suuri (yli 50 Mt). Lataa pidempi video YouTubeen tai Vimeoon ja lisää se linkkinä.");
+  }
+  const [meta, start] = await Promise.all([
+    readVideoMeta(file),
+    postJson<{ id: string; uploadUrl: string; contentType: string }>(
+      "/api/admin/videos",
+      { name: file.name, size: file.size, type },
+      "Videon lataus epäonnistui.",
+    ),
+  ]);
+  await putFile(start.uploadUrl, file, start.contentType, onProgress);
+  const { item } = await postJson<{ item: UploadedVideo }>(`/api/admin/videos/${start.id}/complete`, meta, "Videon tarkistus epäonnistui.");
+  onProgress?.(100);
+  return item;
+}
+
+export async function deleteVideo(id: string): Promise<void> {
+  const res = await fetch(`/api/admin/videos/${id}`, { method: "DELETE" });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message ?? "Poisto epäonnistui.");
+}

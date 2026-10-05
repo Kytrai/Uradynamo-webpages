@@ -9,6 +9,7 @@ import type { Fields } from "@/lib/cms/fields";
 import type { Revision } from "@/lib/cms/store";
 import { FieldEditor, type EditorContext } from "./FieldEditor";
 import { mediaOption, type ImageOption } from "./MediaPicker";
+import { videoOption, type VideoOption } from "./VideosField";
 
 type Status = "saved" | "unsaved" | "saving" | "error";
 
@@ -39,6 +40,7 @@ export function ContentEditor(props: {
   neverPublished: boolean;
   revisions: Revision[];
   imageOptions: ImageOption[];
+  videoOptions: VideoOption[];
   defaults: Record<string, unknown>;
 }) {
   const [content, setContent] = useState(props.initialContent);
@@ -49,6 +51,7 @@ export function ContentEditor(props: {
   const [publishedAt, setPublishedAt] = useState(props.publishedAt);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [imageOptions, setImageOptions] = useState(props.imageOptions);
+  const [videoOptions, setVideoOptions] = useState(props.videoOptions);
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   const version = useRef(props.initialVersion);
@@ -166,6 +169,12 @@ export function ContentEditor(props: {
       setImageOptions((opts) => {
         const opt = mediaOption(m);
         return opts.some((o) => o.ref === opt.ref) ? opts.map((o) => (o.ref === opt.ref ? opt : o)) : [opt, ...opts];
+      }),
+    videoOptions,
+    onVideoUploaded: (v) =>
+      setVideoOptions((opts) => {
+        const opt = videoOption(v);
+        return opts.some((o) => o.ref === opt.ref) ? opts : [opt, ...opts];
       }),
   };
 
