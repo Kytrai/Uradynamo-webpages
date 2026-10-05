@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdminAction } from "@/lib/admin/auth";
-import { deleteMedia, MediaError, mediaErrorMessages, updateMediaAlt } from "@/lib/cms/media";
+import { deleteMedia, MediaError, mediaErrorMessages } from "@/lib/cms/media";
 import { getPageDefinition } from "@/lib/cms/pages";
 import { ContentConflictError, ContentValidationError, publishPage, restoreRevision, saveDraft } from "@/lib/cms/store";
 import { getDb } from "@/lib/db";
@@ -81,18 +81,6 @@ export async function restoreRevisionAction(input: { key: string; revisionId: nu
     if (authError(error)) return { ok: false, message: "Istunto on vanhentunut. Kirjaudu uudelleen." };
     logEvent("error", "cms.restore_error", errorInfo(error));
     return { ok: false, message: "Palautus epäonnistui." };
-  }
-}
-
-export async function updateAltAction(input: { id: string; alt: string }): Promise<{ ok: boolean; message: string }> {
-  try {
-    await requireAdminAction();
-    await updateMediaAlt(db(), z.uuid().parse(input.id), z.string().max(300).parse(input.alt));
-    revalidatePath("/", "layout");
-    return { ok: true, message: "Kuvaus tallennettu." };
-  } catch (error) {
-    if (authError(error)) return { ok: false, message: "Istunto on vanhentunut. Kirjaudu uudelleen." };
-    return { ok: false, message: "Tallennus epäonnistui." };
   }
 }
 

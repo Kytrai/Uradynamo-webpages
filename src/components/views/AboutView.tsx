@@ -1,5 +1,6 @@
 import { Crescent } from "@/components/brand/Crescent";
 import { CtaBand } from "@/components/ui/CtaBand";
+import { GallerySection } from "@/components/ui/GallerySection";
 import { Photo } from "@/components/ui/Photo";
 import { RichText } from "@/components/ui/RichText";
 import type { loadAbout } from "@/lib/cms/source";
@@ -87,6 +88,8 @@ export function AboutView({ data }: { data: Awaited<ReturnType<typeof loadAbout>
           </ul>
         </div>
       </section>
+
+      <GallerySection gallery={about.gallery} img={img} id="about-gallery" />
 
       <div className="pt-20 sm:pt-28">
         <CtaBand

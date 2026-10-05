@@ -25,12 +25,47 @@ Valikosta **Sisältö** → valitse sivu (Etusivu, palvelusivut, UraDynamo, Yhte
 
 ## Kuvat
 
-- **Media → Kuvat**: lataa uusi kuva (JPEG, PNG tai WebP). Kirjoita kuvalle lyhyt kuvaus
-  (alt-teksti) näkövammaisia varten.
-- Kuvat pienennetään ja optimoidaan automaattisesti, ja niistä poistetaan sijaintitiedot.
-- Kuvan vaihtaminen sivulle: avaa sivu Sisällössä → **Vaihda kuva** → valitse kirjastosta tai lataa uusi →
-  **Julkaise**.
-- Kuvaa, joka on käytössä jollain sivulla, ei voi poistaa.
+Kuvia voi lisätä kolmella tavalla, ja kaikki toimivat myös puhelimella:
+
+- **Vedä ja pudota**: vedä kuva tietokoneen kansiosta suoraan sivun kuvapaikkaan, galleriaan tai
+  Kuvat-sivun latausalueelle. Useita kuvia voi vetää kerralla.
+- **Valitse koneelta**: painikkeesta (puhelimessa myös kameralla tai kuvagalleriasta).
+- **Liitä leikepöydältä** (Ctrl+V / Cmd+V) Kuvat-sivulla ja kuvan valintaikkunassa.
+
+Jokaisella kuvalla näkyy latauspalkki. Väärän tyyppiset tiedostot ohitetaan, ja niistä näytetään ilmoitus.
+Sallitut tyypit ovat JPEG, PNG ja WebP (enintään 10 Mt). Kuvat pienennetään ja optimoidaan automaattisesti,
+ja niistä poistetaan sijaintitiedot.
+
+### Kuva sivulle
+
+Avaa sivu Sisällössä. Kuvapaikassa on kolme vaihtoehtoa:
+
+- **Pudota uusi kuva** esikatselun päälle: se vaihtuu sivulle heti (luonnokseen).
+- **Vaihda kuva**: avaa kuvakirjaston (*Omat kuvat* / *Oletuskuvat*), jossa voit hakea, valita tai ladata uuden kuvan.
+- **Palauta oletuskuva**: palauttaa alkuperäisen kuvan.
+
+Lopuksi paina **Julkaise**.
+
+### Kuvagalleria (lisää kuvia sivulle)
+
+Etusivulla, palvelusivuilla ja UraDynamo-sivulla on **Kuvagalleria**-osio, johon voi lisätä enintään 24 kuvaa.
+
+- Vedä kuvat galleriaan tai valitse ne kirjastosta (**Valitse kirjastosta**, voit valita useita kuvia).
+- Kirjoita halutessasi kuvateksti kuvan alle.
+- Järjestä kuvia vetämällä tai nuolipainikkeilla (← →). Poista kuva painikkeella ✕.
+- Tyhjä galleria ei näy sivustolla. Kun kuvia on vähintään kolme, ensimmäinen näytetään isompana.
+
+### Kuvaus ja rajaus
+
+**Rajaa ja kuvaa** (sivulla) tai **Muokkaa** (Kuvat-sivulla) avaa kuvan asetukset:
+
+- **Tärkein kohta**: klikkaa tai vedä kuvasta kohta, joka pidetään aina näkyvissä (esim. kasvot).
+  Esikatselu näyttää, miten kuva rajautuu leveänä, vaakana ja pystynä. Näppäimistöllä onnistuu nuolinäppäimillä.
+- **Kuvan kuvaus (alt-teksti)**: lyhyt kuvaus näkövammaisille ja hakukoneille. Kuvat, joilta kuvaus
+  puuttuu, on merkitty (*Kuvaus puuttuu*). Kuvat-sivulla voit näyttää vain ne.
+- **Vaihda kuvatiedosto**: uusi tiedosto korvaa kuvan kaikilla sivuilla, joilla se on käytössä.
+  Muutos näkyy sivustolla heti, eikä erillistä julkaisua tarvita.
+- **Poista kuva**: onnistuu vain, jos kuva ei ole käytössä millään sivulla.
 
 ## Ajanvaraus
 

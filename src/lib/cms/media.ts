@@ -26,7 +26,9 @@ export const MEDIA_LIMITS = {
 };
 
 export class MediaError extends Error {
-  constructor(public readonly code: "too_large" | "unsupported_type" | "invalid_image" | "too_small" | "storage_failed" | "in_use" | "not_configured") {
+  constructor(
+    public readonly code: "too_large" | "unsupported_type" | "invalid_image" | "too_small" | "storage_failed" | "in_use" | "not_configured" | "not_found",
+  ) {
     super(code);
   }
 }
@@ -39,6 +41,7 @@ export const mediaErrorMessages: Record<MediaError["code"], string> = {
   storage_failed: "Kuvan tallennus epäonnistui. Yritä uudelleen.",
   in_use: "Kuvaa käytetään sivustolla. Vaihda kuva ensin sivuilta.",
   not_configured: "Kuvapalvelu ei ole käytettävissä.",
+  not_found: "Kuvaa ei löytynyt.",
 };
 
 /** Detects the real file type from magic bytes. */
@@ -137,6 +140,8 @@ export type MediaItem = {
   width: number;
   height: number;
   sizeBytes: number;
+  focalX: number;
+  focalY: number;
   createdAt: string;
 };
 
@@ -144,6 +149,22 @@ export type MediaItem = {
 function cleanName(name: string): string {
   const base = name.split(/[\\/]/).pop() ?? "";
   return base.replace(/[^\p{L}\p{N} ._()-]/gu, "").replace(/^\.+/, "").slice(0, 200);
+}
+
+type MediaRow = Omit<MediaItem, "url" | "createdAt"> & { storagePath: string; createdAt: Date };
+
+const mediaColumns = (sql: postgres.Sql) => sql`
+  id::text, storage_path as "storagePath", alt, original_name as "originalName",
+  width, height, size_bytes as "sizeBytes", focal_x as "focalX", focal_y as "focalY", created_at as "createdAt"
+`;
+
+function toItem({ storagePath, createdAt, ...r }: MediaRow): MediaItem {
+  return { ...r, url: mediaPublicUrl(storagePath), createdAt: createdAt.toISOString() };
+}
+
+export async function getMedia(sql: postgres.Sql, id: string): Promise<MediaItem | null> {
+  const rows = await sql<MediaRow[]>`select ${mediaColumns(sql)} from public.media where id = ${id}::uuid`;
+  return rows[0] ? toItem(rows[0]) : null;
 }
 
 export async function uploadMedia(
@@ -157,22 +178,45 @@ export async function uploadMedia(
   const storagePath = `${id}.${processed.ext}`;
   await putObject(storagePath, processed.data, processed.mime);
   try {
-    const [row] = await sql<{ createdAt: Date }[]>`
+    const [row] = await sql<MediaRow[]>`
       insert into public.media (id, storage_path, original_name, alt, mime_type, width, height, size_bytes, created_by)
       values (${id}, ${storagePath}, ${cleanName(file.name)}, ${alt.trim().slice(0, 300)}, ${processed.mime},
               ${processed.width}, ${processed.height}, ${processed.data.byteLength}, ${userId}::uuid)
-      returning created_at as "createdAt"
+      returning ${mediaColumns(sql)}
     `;
-    return {
-      id,
-      url: mediaPublicUrl(storagePath),
-      alt: alt.trim(),
-      originalName: cleanName(file.name),
-      width: processed.width,
-      height: processed.height,
-      sizeBytes: processed.data.byteLength,
-      createdAt: row.createdAt.toISOString(),
-    };
+    return toItem(row);
+  } catch (error) {
+    await deleteObject(storagePath).catch(() => undefined);
+    throw error;
+  }
+}
+
+/**
+ * Replaces the file of an existing image. The id stays the same, so every page
+ * using the image shows the new file after publishing/refresh. The new file
+ * gets a new storage name (no stale CDN cache); the old file is deleted.
+ */
+export async function replaceMediaFile(
+  sql: postgres.Sql,
+  id: string,
+  file: { bytes: Uint8Array; name: string },
+): Promise<MediaItem> {
+  const existing = await sql<{ storagePath: string }[]>`select storage_path as "storagePath" from public.media where id = ${id}::uuid`;
+  if (!existing[0]) throw new MediaError("not_found");
+  const processed = await processImage(file.bytes);
+  const storagePath = `${randomUUID()}.${processed.ext}`;
+  await putObject(storagePath, processed.data, processed.mime);
+  try {
+    const [row] = await sql<MediaRow[]>`
+      update public.media
+         set storage_path = ${storagePath}, original_name = ${cleanName(file.name)}, mime_type = ${processed.mime},
+             width = ${processed.width}, height = ${processed.height}, size_bytes = ${processed.data.byteLength},
+             focal_x = 50, focal_y = 50
+       where id = ${id}::uuid
+      returning ${mediaColumns(sql)}
+    `;
+    await deleteObject(existing[0].storagePath).catch(() => undefined);
+    return toItem(row);
   } catch (error) {
     await deleteObject(storagePath).catch(() => undefined);
     throw error;
@@ -180,20 +224,27 @@ export async function uploadMedia(
 }
 
 export async function listMedia(sql: postgres.Sql): Promise<MediaItem[]> {
-  const rows = await sql<(Omit<MediaItem, "url" | "createdAt"> & { storagePath: string; createdAt: Date })[]>`
-    select id::text, storage_path as "storagePath", alt, original_name as "originalName",
-           width, height, size_bytes as "sizeBytes", created_at as "createdAt"
-      from public.media order by created_at desc
+  const rows = await sql<MediaRow[]>`select ${mediaColumns(sql)} from public.media order by created_at desc`;
+  return rows.map(toItem);
+}
+
+export async function updateMediaDetails(
+  sql: postgres.Sql,
+  id: string,
+  details: { alt?: string; focalX?: number; focalY?: number },
+): Promise<void> {
+  const clamp = (v: number) => Math.min(100, Math.max(0, Math.round(v)));
+  await sql`
+    update public.media
+       set alt = coalesce(${details.alt === undefined ? null : details.alt.trim().slice(0, 300)}, alt),
+           focal_x = coalesce(${details.focalX === undefined ? null : clamp(details.focalX)}::smallint, focal_x),
+           focal_y = coalesce(${details.focalY === undefined ? null : clamp(details.focalY)}::smallint, focal_y)
+     where id = ${id}::uuid
   `;
-  return rows.map(({ storagePath, createdAt, ...r }) => ({
-    ...r,
-    url: mediaPublicUrl(storagePath),
-    createdAt: createdAt.toISOString(),
-  }));
 }
 
 export async function updateMediaAlt(sql: postgres.Sql, id: string, alt: string): Promise<void> {
-  await sql`update public.media set alt = ${alt.trim().slice(0, 300)} where id = ${id}::uuid`;
+  await updateMediaDetails(sql, id, { alt });
 }
 
 /** Page labels where an image is used, in the draft or the published version. */
@@ -232,12 +283,18 @@ export async function resolveImages(sql: postgres.Sql | null, refs: Iterable<str
     }
   }
   if (mediaIds.length && sql) {
-    const rows = await sql<{ id: string; storagePath: string; alt: string; width: number; height: number }[]>`
-      select id::text, storage_path as "storagePath", alt, width, height
+    const rows = await sql<{ id: string; storagePath: string; alt: string; width: number; height: number; focalX: number; focalY: number }[]>`
+      select id::text, storage_path as "storagePath", alt, width, height, focal_x as "focalX", focal_y as "focalY"
         from public.media where id = any(${mediaIds}::uuid[])
     `;
     for (const r of rows) {
-      out.set(`media:${r.id}`, { src: mediaPublicUrl(r.storagePath), alt: r.alt, width: r.width, height: r.height });
+      out.set(`media:${r.id}`, {
+        src: mediaPublicUrl(r.storagePath),
+        alt: r.alt,
+        width: r.width,
+        height: r.height,
+        position: `${r.focalX}% ${r.focalY}%`,
+      });
     }
   }
   return out;

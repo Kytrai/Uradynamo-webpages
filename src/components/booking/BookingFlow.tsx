@@ -374,7 +374,7 @@ export function BookingFlow({
           </div>
 
           {step === 0 && (
-            <fieldset className="mt-6">
+            <fieldset className="mt-6 min-w-0">
               <legend className="sr-only">Palvelu</legend>
               <ul className="border-t border-line">
                 {services.map((s) => {

@@ -120,6 +120,35 @@ describe.skipIf(!supabaseEnabled)("media upload (Supabase Storage)", () => {
     await expect(media.processImage(Buffer.alloc(media.MEDIA_LIMITS.maxUploadBytes + 1))).rejects.toMatchObject({ code: "too_large" });
   });
 
+  it("saves focal point and alt text, and resolves them for the site", async () => {
+    const png = await sharp({ create: { width: 800, height: 600, channels: 3, background: "#ddb3a5" } }).png().toBuffer();
+    const item = await media.uploadMedia(sql, { bytes: png, name: "rajaus.png" }, "", admin.userId);
+    expect([item.focalX, item.focalY]).toEqual([50, 50]);
+    await media.updateMediaDetails(sql, item.id, { alt: "  Kuvaus  ", focalX: 130, focalY: 22.4 });
+    const updated = await media.getMedia(sql, item.id);
+    expect(updated).toMatchObject({ alt: "Kuvaus", focalX: 100, focalY: 22 });
+    const resolved = await media.resolveImages(sql, [`media:${item.id}`]);
+    expect(resolved.get(`media:${item.id}`)).toMatchObject({ alt: "Kuvaus", position: "100% 22%" });
+  });
+
+  it("replacing a file keeps the image id (and every page using it) and removes the old file", async () => {
+    const first = await sharp({ create: { width: 900, height: 600, channels: 3, background: "#1a352f" } }).jpeg().toBuffer();
+    const second = await sharp({ create: { width: 600, height: 900, channels: 3, background: "#be8c7e" } }).jpeg().toBuffer();
+    const item = await media.uploadMedia(sql, { bytes: first, name: "vanha.jpg" }, "Alt säilyy", admin.userId);
+    await media.updateMediaDetails(sql, item.id, { focalX: 10, focalY: 10 });
+    await sql`insert into public.pages (key, draft, published, published_at) values ('uradynamo', ${sql.json({ expert: { image: `media:${item.id}` } })}, ${sql.json({ expert: { image: `media:${item.id}` } })}, now())`;
+
+    const replaced = await media.replaceMediaFile(sql, item.id, { bytes: second, name: "uusi.jpg" });
+    expect(replaced.id).toBe(item.id);
+    expect(replaced.url).not.toBe(item.url);
+    expect([replaced.width, replaced.height, replaced.alt, replaced.originalName]).toEqual([600, 900, "Alt säilyy", "uusi.jpg"]);
+    expect([replaced.focalX, replaced.focalY]).toEqual([50, 50]); // new photo, new focal point
+    expect((await fetch(replaced.url)).status).toBe(200);
+    expect((await fetch(item.url)).status).toBeGreaterThanOrEqual(400);
+    expect((await media.mediaUsage(sql)).get(item.id)).toEqual(["UraDynamo"]);
+    await expect(media.replaceMediaFile(sql, crypto.randomUUID(), { bytes: second, name: "x.jpg" })).rejects.toMatchObject({ code: "not_found" });
+  });
+
   it("will not delete an image that is used on a page", async () => {
     const png = await sharp({ create: { width: 400, height: 300, channels: 3, background: "#1a352f" } }).png().toBuffer();
     const item = await media.uploadMedia(sql, { bytes: png, name: "kuva.png" }, "", admin.userId);

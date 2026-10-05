@@ -31,7 +31,7 @@ Bookattavat palvelut ja aukioloajat ovat tietokannassa (ks. `docs/DEPLOYMENT.md`
 
 ## Kuvien vaihtaminen
 
-Suositus: ylläpito → Kuvat → lataa kuva → valitse se sivulle → Julkaise.
+Suositus: ylläpito → sivu Sisällössä → vedä kuva kuvapaikkaan tai galleriaan → Julkaise (ks. `docs/ADMIN.md`).
 
 Oletuskuvien vaihtaminen koodissa:
 

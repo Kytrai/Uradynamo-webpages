@@ -24,6 +24,19 @@ const seoFields = {
   },
 } as const satisfies Fields[string];
 
+const galleryFields = (where: string) =>
+  ({
+    type: "group",
+    label: "Kuvagalleria",
+    help: `Lisää halutessasi kuvia, jotka näytetään ${where}. Kun galleriassa ei ole kuvia, osio ei näy sivulla.`,
+    fields: {
+      heading: { type: "text", label: "Gallerian otsikko", max: 80 },
+      images: { type: "gallery", label: "Kuvat", max: 24 },
+    },
+  }) as const satisfies Fields[string];
+
+const emptyGallery = { heading: "Kuvia", images: [] as { image: string; caption: string }[] };
+
 const ctaFields = (label: string) =>
   ({
     type: "group",
@@ -80,6 +93,7 @@ export const homeFields = {
     help: "Asiantuntijan nimi, kuvaus ja kuva muokataan UraDynamo-sivulla.",
     max: 60,
   },
+  gallery: galleryFields("asiantuntijaesittelyn jälkeen"),
   bookingCta: ctaFields("Ajanvarauskehotus"),
   contactCta: ctaFields("Yhteydenottokehotus"),
   seo: seoFields,
@@ -106,6 +120,7 @@ const homeDefaults: HomeContent = {
     image: "builtin:conversation",
   },
   expertHeading: "Kuka olen?",
+  gallery: emptyGallery,
   bookingCta: { heading: home.bookingCta.heading, text: home.bookingCta.text, label: home.bookingCta.label },
   contactCta: { heading: home.contactCta.heading, text: home.contactCta.text, label: home.contactCta.label },
   seo: { title: "", description: "", ogImage: "" },
@@ -137,6 +152,7 @@ export const serviceFields = {
   approachHeading: { type: "text", label: "Toimintatavan otsikko", max: 80 },
   approach: { type: "richtext", label: "Miten työskentelemme" },
   detailImage: { type: "image", label: "Toinen kuva" },
+  gallery: galleryFields("palvelun kuvauksen jälkeen"),
   cta: ctaFields("Toimintakehotus"),
   secondaryCta: {
     type: "group",
@@ -175,6 +191,7 @@ function serviceDefaults(a: ServiceArea): ServiceContent {
     approachHeading: "Miten työskentelemme",
     approach: p(a.approach),
     detailImage: builtinFor[a.slug][1],
+    gallery: structuredClone(emptyGallery),
     cta: { heading: a.cta.heading, text: a.cta.text, label: a.cta.label },
     secondaryCta: a.secondaryCta
       ? { heading: a.secondaryCta.heading, text: a.secondaryCta.text, label: a.secondaryCta.label }
@@ -243,6 +260,7 @@ export const aboutFields = {
       points: { type: "stringList", label: "Hyödyt", itemLabel: "Hyöty", max: 8 },
     },
   },
+  gallery: galleryFields("sivun lopussa ennen yhteydenottokehotusta"),
   seo: seoFields,
 } as const satisfies Fields;
 
@@ -264,6 +282,7 @@ const aboutDefaults: AboutContent = {
     principles: about.philosophy.principles.map((x) => ({ title: x.title, text: x.text })),
   },
   benefit: { heading: about.benefit.heading, points: about.benefit.points },
+  gallery: structuredClone(emptyGallery),
   seo: { title: about.meta.title, description: about.meta.description, ogImage: "" },
 };
 

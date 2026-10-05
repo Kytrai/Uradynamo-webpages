@@ -30,6 +30,7 @@ export default async function ContentPage({ params }: PageProps<"/admin/sisalto/
       neverPublished={state.published === null}
       revisions={revisions}
       imageOptions={options}
+      defaults={def.defaults}
     />
   );
 }

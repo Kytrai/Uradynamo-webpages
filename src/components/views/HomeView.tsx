@@ -3,6 +3,7 @@ import { Hero } from "@/components/home/Hero";
 import { Idea } from "@/components/home/Idea";
 import { ServiceAreas } from "@/components/home/ServiceAreas";
 import { CtaBand } from "@/components/ui/CtaBand";
+import { GallerySection } from "@/components/ui/GallerySection";
 import type { loadHome } from "@/lib/cms/source";
 
 export function HomeView({ data }: { data: Awaited<ReturnType<typeof loadHome>> }) {
@@ -13,6 +14,7 @@ export function HomeView({ data }: { data: Awaited<ReturnType<typeof loadHome>> 
       <ServiceAreas heading={home.areasHeading} areas={areas} img={img} />
       <Idea idea={home.idea} image={img(home.idea.image)} />
       <ExpertTeaser heading={home.expertHeading} expert={about.expert} img={img} />
+      <GallerySection gallery={home.gallery} img={img} id="home-gallery" />
       <CtaBand
         primary={{ ...home.bookingCta, href: "/ajanvaraus" }}
         secondary={{ ...home.contactCta, href: "/yhteystiedot" }}

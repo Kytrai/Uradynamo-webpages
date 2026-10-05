@@ -8,7 +8,7 @@ import { buttonClass } from "@/components/ui/ButtonLink";
 import type { Fields } from "@/lib/cms/fields";
 import type { Revision } from "@/lib/cms/store";
 import { FieldEditor, type EditorContext } from "./FieldEditor";
-import type { ImageOption } from "./ImageField";
+import { mediaOption, type ImageOption } from "./MediaPicker";
 
 type Status = "saved" | "unsaved" | "saving" | "error";
 
@@ -39,6 +39,7 @@ export function ContentEditor(props: {
   neverPublished: boolean;
   revisions: Revision[];
   imageOptions: ImageOption[];
+  defaults: Record<string, unknown>;
 }) {
   const [content, setContent] = useState(props.initialContent);
   const [status, setStatus] = useState<Status>("saved");
@@ -160,8 +161,12 @@ export function ContentEditor(props: {
   const ctx: EditorContext = {
     errors,
     imageOptions,
-    onUploaded: (m) =>
-      setImageOptions((opts) => [{ ref: `media:${m.id}`, url: m.url, alt: m.alt, label: m.originalName || "Uusi kuva" }, ...opts]),
+    defaults: props.defaults,
+    onMediaChanged: (m) =>
+      setImageOptions((opts) => {
+        const opt = mediaOption(m);
+        return opts.some((o) => o.ref === opt.ref) ? opts.map((o) => (o.ref === opt.ref ? opt : o)) : [opt, ...opts];
+      }),
   };
 
   const statusText =
@@ -181,7 +186,7 @@ export function ContentEditor(props: {
         <div className="sticky top-16 z-10 -mx-4 mb-6 border-b border-line bg-paper/95 px-4 py-3 backdrop-blur sm:-mx-8 sm:px-8 lg:top-0">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div>
-              <h1 className="text-[1.625rem] leading-tight sm:text-[2rem]">{props.label}</h1>
+              <h1 className="text-[1.375rem] leading-tight sm:text-[2rem]">{props.label}</h1>
               <p className="mt-1 flex flex-wrap gap-x-3 text-sm" aria-live="polite">
                 <span className={status === "error" ? "text-error" : status === "unsaved" ? "text-rose-text" : "text-ink-soft"}>
                   {statusText}
@@ -195,14 +200,14 @@ export function ContentEditor(props: {
                 </span>
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={onSave} disabled={busy} className={buttonClass("secondary", "min-h-11 disabled:opacity-60")}>
+            <div className="flex shrink-0 gap-2">
+              <button type="button" onClick={onSave} disabled={busy} className={buttonClass("secondary", "min-h-11 max-sm:min-h-10 max-sm:flex-1 max-sm:px-3 max-sm:text-sm disabled:opacity-60")}>
                 Tallenna
               </button>
-              <button type="button" onClick={onPreview} disabled={busy} className={buttonClass("secondary", "min-h-11 disabled:opacity-60")}>
+              <button type="button" onClick={onPreview} disabled={busy} className={buttonClass("secondary", "min-h-11 max-sm:min-h-10 max-sm:flex-1 max-sm:px-3 max-sm:text-sm disabled:opacity-60")}>
                 Esikatsele
               </button>
-              <button type="button" onClick={onPublish} disabled={busy} className={buttonClass("primary", "min-h-11 disabled:opacity-60")}>
+              <button type="button" onClick={onPublish} disabled={busy} className={buttonClass("primary", "min-h-11 max-sm:min-h-10 max-sm:flex-1 max-sm:px-3 max-sm:text-sm disabled:opacity-60")}>
                 {busy ? "Odota…" : "Julkaise"}
               </button>
             </div>

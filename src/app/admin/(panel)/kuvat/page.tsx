@@ -12,7 +12,7 @@ export default async function MediaPage() {
     <>
       <PageHeader
         title="Kuvat"
-        lead="Lataa omat kuvasi tänne ja valitse ne sivuille sisällön muokkauksessa. Kuvat pienennetään ja optimoidaan automaattisesti."
+        lead="Kaikki sivuston kuvat yhdessä paikassa. Lataa kuvia vetämällä ne alla olevaan alueeseen. Avaa kuva lisätäksesi kuvauksen, valitaksesi rajauksen tai vaihtaaksesi tiedoston."
       />
       <MediaLibrary items={items.map((i) => ({ ...i, usedOn: usage.get(i.id) ?? [] }))} />
     </>

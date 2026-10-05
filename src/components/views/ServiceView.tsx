@@ -2,6 +2,7 @@ import Link from "next/link";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { Arrow, ButtonLink } from "@/components/ui/ButtonLink";
 import { CtaBand } from "@/components/ui/CtaBand";
+import { GallerySection } from "@/components/ui/GallerySection";
 import { Photo } from "@/components/ui/Photo";
 import { RichText } from "@/components/ui/RichText";
 import type { loadService } from "@/lib/cms/source";
@@ -100,6 +101,8 @@ export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadServ
           </div>
         </div>
       </section>
+
+      <GallerySection gallery={area.gallery} img={img} id="service-gallery" />
 
       <CtaBand
         primary={{ ...area.cta, href: route.cta.href }}

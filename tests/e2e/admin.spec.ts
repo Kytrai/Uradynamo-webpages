@@ -39,10 +39,14 @@ test.describe("admin acceptance (spec §22)", () => {
     // 7–8. Replaces the hero image with an uploaded one and publishes.
     const jpeg = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: "#be8c7e" } }).jpeg().toBuffer();
     await page.getByRole("button", { name: "Vaihda kuva" }).first().click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Kuvan kuvaus näkövammaisille (alt-teksti)").fill(`Testikuva ${unique}`);
-    await dialog.locator('input[type="file"]').setInputFiles({ name: "testikuva.jpg", mimeType: "image/jpeg", buffer: jpeg });
-    await expect(dialog).toBeHidden({ timeout: 20_000 });
+    const picker = page.getByRole("dialog", { name: /^Valitse kuva/ });
+    await picker.locator('input[type="file"]').setInputFiles({ name: "testikuva.jpg", mimeType: "image/jpeg", buffer: jpeg });
+    await expect(picker).toBeHidden({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Rajaa ja kuvaa" }).first().click();
+    const details = page.getByRole("dialog", { name: /^Muokkaa kuvaa/ });
+    await details.getByLabel("Kuvan kuvaus (alt-teksti)").fill(`Testikuva ${unique}`);
+    await details.getByRole("button", { name: "Tallenna" }).click();
+    await expect(details).toBeHidden();
     await page.getByRole("button", { name: "Julkaise" }).click();
     await expect(page.getByText("Julkaistu! Muutokset näkyvät nyt sivustolla.")).toBeVisible();
     const site = await page.context().newPage();

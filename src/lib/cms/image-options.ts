@@ -7,7 +7,14 @@ import { listMedia } from "./media";
 export async function imageOptions(sql: postgres.Sql) {
   const media = await listMedia(sql);
   return [
-    ...media.map((m) => ({ ref: `media:${m.id}`, url: m.url, alt: m.alt, label: m.originalName || m.alt || "Kuva" })),
+    ...media.map((m) => ({
+      ref: `media:${m.id}`,
+      url: m.url,
+      alt: m.alt,
+      label: m.originalName || m.alt || "Kuva",
+      focalX: m.focalX,
+      focalY: m.focalY,
+    })),
     ...Object.entries(images as Record<string, SiteImage>).map(([key, img]) => ({
       ref: `builtin:${key}`,
       url: img.src,
