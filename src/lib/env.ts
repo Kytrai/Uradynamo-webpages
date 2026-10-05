@@ -1,0 +1,31 @@
+import "server-only";
+
+/**
+ * Server-side configuration. Importing this module from a client component
+ * fails the build ("server-only"), so secrets cannot reach the browser bundle.
+ */
+function optional(name: string): string | undefined {
+  const value = process.env[name]?.trim();
+  return value ? value : undefined;
+}
+
+export const env = {
+  /** Postgres connection string (Supabase → Project Settings → Database → Connection pooling). */
+  databaseUrl: optional("DATABASE_URL"),
+  resendApiKey: optional("RESEND_API_KEY"),
+  /** Sender, e.g. "UraDynamo <ajanvaraus@uradynamo.fi>". Must be a Resend-verified domain. */
+  emailFrom: optional("EMAIL_FROM") ?? "UraDynamo <onboarding@resend.dev>",
+  /** Internal recipient(s) for contact messages and booking notifications, comma-separated. */
+  emailNotifyTo: (optional("EMAIL_NOTIFY_TO") ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
+  /** Optional Reply-To for customer emails (where customer replies should go). */
+  emailReplyTo: optional("EMAIL_REPLY_TO"),
+  /** "resend" sends real email; "log" prints a summary to the server log (development/tests). */
+  emailTransport: (optional("EMAIL_TRANSPORT") ??
+    (optional("RESEND_API_KEY") ? "resend" : "log")) as "resend" | "log",
+  /** Salt for hashing IP addresses in rate limiting. */
+  rateLimitSecret: optional("RATE_LIMIT_SECRET") ?? "uradynamo-dev-only-salt",
+  isProduction: process.env.NODE_ENV === "production",
+};

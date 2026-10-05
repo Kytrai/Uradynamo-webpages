@@ -1,0 +1,54 @@
+import Link from "next/link";
+import { connection } from "next/server";
+import { BookingFlow, type BookingServiceOption } from "@/components/booking/BookingFlow";
+import { buttonClass } from "@/components/ui/ButtonLink";
+import { bookingTexts } from "@/content/booking";
+import { listActiveServices } from "@/lib/booking/repository";
+import { getDb } from "@/lib/db";
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata({
+  title: bookingTexts.meta.title,
+  description: bookingTexts.meta.description,
+  path: "/ajanvaraus",
+});
+
+async function loadServices(): Promise<BookingServiceOption[] | null> {
+  const sql = getDb();
+  if (!sql) return null;
+  try {
+    const rows = await listActiveServices(sql);
+    return rows.map(({ slug, name, description, duration }) => ({ slug, name, description, duration }));
+  } catch (error) {
+    console.error("[ajanvaraus] loading services failed:", (error as Error).message);
+    return null;
+  }
+}
+
+export default async function BookingPage({ searchParams }: PageProps<"/ajanvaraus">) {
+  await connection(); // Always render at request time: services and times are live data.
+  const { palvelu } = await searchParams;
+  const services = await loadServices();
+
+  return (
+    <div className="container-site pb-24 pt-10 sm:pt-16 lg:pb-32 lg:pt-20">
+      <header className="max-w-3xl">
+        <p className="eyebrow">Ajanvaraus</p>
+        <h1 className="mt-5 text-headline">{bookingTexts.heading}</h1>
+        <p className="mt-5 text-lead text-ink-soft">{bookingTexts.lead}</p>
+      </header>
+      <div className="mt-12 lg:mt-16">
+        {services && services.length > 0 ? (
+          <BookingFlow services={services} initialService={typeof palvelu === "string" ? palvelu : undefined} />
+        ) : (
+          <div className="max-w-2xl rounded-[1.5rem] bg-paper-deep p-8 sm:p-10">
+            <p className="text-lead">{bookingTexts.unavailable}</p>
+            <Link href="/yhteystiedot" className={buttonClass("primary", "mt-8")}>
+              Ota yhteyttä
+            </Link>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

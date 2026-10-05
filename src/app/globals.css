@@ -1,0 +1,190 @@
+@import "tailwindcss";
+
+/*
+ * UraDynamo design tokens, taken from the brand identity: warm cream paper,
+ * deep green (logo figure), rose gold (logo crescent). Playfair Display for
+ * headings, Montserrat for text, Allura for the handwritten accent line.
+ */
+@theme {
+  /* Sampled from the UraDynamo logo and brand artwork. */
+  --color-paper: #f6efe8;
+  --color-paper-deep: #ede2d7;
+  --color-ink: #1c2e2a;
+  --color-ink-soft: #4d5a56;
+  --color-line: #dccfc3;
+  --color-pine: #1a352f;
+  --color-pine-deep: #12261f;
+  --color-pine-soft: #dfe5df;
+  --color-rose: #be8c7e;
+  --color-rose-light: #ddb3a5;
+  --color-rose-soft: #f1e0d7;
+  --color-rose-text: #8f5c4d;
+  --color-sage: #6f8a6d;
+  --color-error: #a3261b;
+
+  --font-sans: var(--nf-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--nf-display), ui-serif, Georgia, serif;
+  --font-script: var(--nf-script), cursive;
+
+  --text-display: clamp(2.5rem, 1.7rem + 3.9vw, 5.25rem);
+  --text-display--line-height: 1.04;
+  --text-display--letter-spacing: -0.02em;
+  --text-headline: clamp(2rem, 1.45rem + 2.2vw, 3.5rem);
+  --text-headline--line-height: 1.08;
+  --text-headline--letter-spacing: -0.015em;
+  --text-title: clamp(1.5rem, 1.25rem + 0.9vw, 2rem);
+  --text-title--line-height: 1.18;
+  --text-title--letter-spacing: -0.01em;
+  --text-lead: clamp(1.0625rem, 1rem + 0.3vw, 1.25rem);
+  --text-lead--line-height: 1.65;
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+    scroll-padding-top: 6rem;
+  }
+
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.7;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    color: var(--color-pine);
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: var(--color-pine);
+    color: var(--color-paper);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-pine);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+
+  .on-dark :focus-visible,
+  .on-dark:focus-visible {
+    outline-color: var(--color-paper);
+  }
+}
+
+@layer components {
+  .container-site {
+    width: 100%;
+    max-width: 88rem;
+    margin-inline: auto;
+    padding-inline: 1.25rem;
+  }
+  @media (min-width: 40rem) {
+    .container-site {
+      padding-inline: 2rem;
+    }
+  }
+  @media (min-width: 80rem) {
+    .container-site {
+      padding-inline: 3rem;
+    }
+  }
+
+  .eyebrow {
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--color-rose-text);
+  }
+
+  /* Handwritten accent line, as in the brand artwork. */
+  .script {
+    font-family: var(--font-script);
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.1;
+  }
+
+  .link-underline {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
+    text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+    transition: text-decoration-color 0.2s;
+  }
+  .link-underline:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .prose-legal h2 {
+    font-size: 1.375rem;
+    letter-spacing: -0.015em;
+    margin-top: 2.5rem;
+    margin-bottom: 0.75rem;
+  }
+  .prose-legal p,
+  .prose-legal ul {
+    margin-bottom: 1rem;
+    color: var(--color-ink-soft);
+  }
+  .prose-legal ul {
+    list-style: disc;
+    padding-left: 1.25rem;
+  }
+  .prose-legal li {
+    margin-bottom: 0.35rem;
+  }
+  .prose-legal a {
+    color: var(--color-pine);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
+/* Subtle entrance for hero text; disabled for reduced motion. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-rise {
+  animation: rise 0.9s var(--ease-out-soft) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

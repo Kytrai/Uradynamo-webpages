@@ -1,0 +1,149 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { buttonClass } from "@/components/ui/ButtonLink";
+import { Field } from "@/components/ui/Field";
+import { contactSchema, fieldErrors } from "@/lib/validation";
+
+type Status = "idle" | "sending" | "sent" | "error";
+type Topic = "koulutus" | "ryhma" | "yleinen";
+
+const prompts: Record<Topic, string> = {
+  koulutus: "Kerro organisaatiostanne, kohderyhmästä ja toivotusta aiheesta tai ajankohdasta.",
+  ryhma: "Kerro ryhmän koosta, toiveista ja sopivista ajoista.",
+  yleinen: "",
+};
+
+export function ContactForm({ topic }: { topic?: Topic }) {
+  const [values, setValues] = useState({ name: "", email: "", phone: "", message: "" });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [status, setStatus] = useState<Status>("idle");
+  const [errorText, setErrorText] = useState("");
+  const [honeypot, setHoneypot] = useState("");
+  const startedAt = useRef(0);
+  const doneRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    startedAt.current = Date.now();
+  }, []);
+
+  useEffect(() => {
+    if (status === "sent") doneRef.current?.focus();
+  }, [status]);
+
+  const set = (key: keyof typeof values) => (v: string) => setValues((s) => ({ ...s, [key]: v }));
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const parsed = contactSchema.safeParse({ ...values, topic });
+    if (!parsed.success) {
+      const errs = fieldErrors(parsed.error);
+      setErrors(errs);
+      const first = ["name", "email", "phone", "message"].find((k) => errs[k]);
+      if (first) document.getElementById(`contact-${first}`)?.focus();
+      return;
+    }
+    setErrors({});
+    setStatus("sending");
+    try {
+      const res = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...values,
+          topic,
+          website: honeypot,
+          elapsedMs: Date.now() - startedAt.current,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setStatus("sent");
+        return;
+      }
+      if (res.status === 422 && data.fields) {
+        setErrors(data.fields);
+        setStatus("idle");
+        return;
+      }
+      setErrorText(
+        res.status === 429
+          ? "Liian monta viestiä lyhyessä ajassa. Yritä hetken päästä uudelleen."
+          : "Viestin lähetys epäonnistui. Yritä hetken päästä uudelleen.",
+      );
+      setStatus("error");
+    } catch {
+      setErrorText("Yhteysvirhe. Tarkista verkkoyhteys ja yritä uudelleen.");
+      setStatus("error");
+    }
+  }
+
+  if (status === "sent") {
+    return (
+      <div ref={doneRef} tabIndex={-1} role="status" className="rounded-[1.5rem] bg-pine-soft p-8 outline-none sm:p-10">
+        <h2 className="text-title">Kiitos viestistäsi!</h2>
+        <p className="mt-4 text-lead text-ink-soft">Viesti on vastaanotettu. Palaamme sinulle mahdollisimman pian.</p>
+      </div>
+    );
+  }
+
+  return (
+    <form noValidate onSubmit={onSubmit} className="grid gap-6" aria-describedby="contact-required-note">
+      <p id="contact-required-note" className="text-sm text-ink-soft">
+        Tähdellä (<span className="text-rose-text">*</span>) merkityt kentät ovat pakollisia.
+      </p>
+      <Field id="contact-name" name="name" label="Nimi" required autoComplete="name" value={values.name} error={errors.name} onChange={set("name")} />
+      <Field
+        id="contact-email"
+        name="email"
+        label="Sähköposti"
+        type="email"
+        required
+        autoComplete="email"
+        inputMode="email"
+        value={values.email}
+        error={errors.email}
+        onChange={set("email")}
+      />
+      <Field
+        id="contact-phone"
+        name="phone"
+        label="Puhelin"
+        type="tel"
+        autoComplete="tel"
+        inputMode="tel"
+        value={values.phone}
+        error={errors.phone}
+        onChange={set("phone")}
+      />
+      <Field
+        id="contact-message"
+        name="message"
+        label="Viesti"
+        required
+        multiline
+        value={values.message}
+        error={errors.message}
+        hint={topic ? prompts[topic] || undefined : undefined}
+        onChange={set("message")}
+      />
+      <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+        <label htmlFor="contact-website">Jätä tämä kenttä tyhjäksi</label>
+        <input id="contact-website" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} />
+      </div>
+      <div role="alert" className="empty:hidden rounded-2xl bg-rose-soft px-5 py-4">
+        {status === "error" ? errorText : ""}
+      </div>
+      <div>
+        <button
+          type="submit"
+          disabled={status === "sending"}
+          aria-busy={status === "sending"}
+          className={buttonClass("primary", "w-full disabled:opacity-60 sm:w-auto")}
+        >
+          {status === "sending" ? "Lähetetään…" : "Lähetä viesti"}
+        </button>
+      </div>
+    </form>
+  );
+}

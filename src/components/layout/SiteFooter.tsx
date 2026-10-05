@@ -1,0 +1,87 @@
+import Link from "next/link";
+import { legalNav, mainNav, serviceNav, site } from "@/content/site";
+import { LogoStacked } from "./Logo";
+
+export function SiteFooter() {
+  const year = new Date().getFullYear();
+  return (
+    <footer className="border-t border-line bg-paper-deep">
+      <div className="container-site grid gap-12 py-16 md:grid-cols-12 md:py-20">
+        <div className="flex flex-col items-start md:col-span-5">
+          <LogoStacked knockout="var(--color-paper-deep)" />
+          <p className="script mt-6 text-[1.75rem] text-rose-text">{site.signature}</p>
+        </div>
+
+        <nav aria-label="Palvelut" className="md:col-span-3">
+          <h2 className="eyebrow mb-4 font-sans">Palvelut</h2>
+          <ul className="space-y-2.5">
+            {serviceNav.map((l) => (
+              <li key={l.href}>
+                <Link href={l.href} className="hover:text-rose-text">
+                  {l.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <nav aria-label="Sivusto" className="md:col-span-2">
+          <h2 className="eyebrow mb-4 font-sans">UraDynamo</h2>
+          <ul className="space-y-2.5">
+            {mainNav.map((l) => (
+              <li key={l.href}>
+                <Link href={l.href} className="hover:text-rose-text">
+                  {l.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <div className="md:col-span-2">
+          <h2 className="eyebrow mb-4 font-sans">Yhteys</h2>
+          <ul className="space-y-2.5">
+            <li>
+              <Link href="/yhteystiedot" className="hover:text-rose-text">
+                Ota yhteyttä
+              </Link>
+            </li>
+            {site.contact.publicPhone && (
+              <li>
+                <a href={`tel:${site.contact.publicPhone.replace(/\s/g, "")}`} className="hover:text-rose-text">
+                  {site.contact.publicPhone}
+                </a>
+              </li>
+            )}
+            {site.social.instagram && (
+              <li>
+                <a href={site.social.instagram} className="hover:text-rose-text" rel="noopener noreferrer" target="_blank">
+                  Instagram
+                  <span className="sr-only"> (avautuu uuteen välilehteen)</span>
+                </a>
+              </li>
+            )}
+          </ul>
+        </div>
+      </div>
+
+      <div className="border-t border-line">
+        <div className="container-site flex flex-col gap-3 py-6 text-sm text-ink-soft sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            © {year} {site.legalName}
+            {site.businessId ? ` · Y-tunnus ${site.businessId}` : ""}
+          </p>
+          <ul className="flex gap-6">
+            {legalNav.map((l) => (
+              <li key={l.href}>
+                <Link href={l.href} className="hover:text-ink">
+                  {l.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </footer>
+  );
+}
