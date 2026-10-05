@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingSchema, contactSchema, isLikelyBot } from "@/lib/validation";
+import { bookingSchema, contactSchema, idempotencyKeySchema, isLikelyBot } from "@/lib/validation";
 
 describe("contactSchema", () => {
   it("accepts a valid message and normalises email", () => {
@@ -40,5 +40,13 @@ describe("isLikelyBot", () => {
     expect(isLikelyBot({ website: "http://spam" })).toBe(true);
     expect(isLikelyBot({ elapsedMs: 300 })).toBe(true);
     expect(isLikelyBot({ website: "", elapsedMs: 8000 })).toBe(false);
+  });
+});
+
+describe("idempotencyKeySchema", () => {
+  it("accepts UUIDs only", () => {
+    expect(idempotencyKeySchema.safeParse("6f1c1f4e-2a2b-4c3d-8e9f-0a1b2c3d4e5f").success).toBe(true);
+    expect(idempotencyKeySchema.safeParse("1").success).toBe(false);
+    expect(idempotencyKeySchema.safeParse("' or 1=1 --").success).toBe(false);
   });
 });

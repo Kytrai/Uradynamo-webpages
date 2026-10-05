@@ -25,6 +25,20 @@ export const env = {
   /** "resend" sends real email; "log" prints a summary to the server log (development/tests). */
   emailTransport: (optional("EMAIL_TRANSPORT") ??
     (optional("RESEND_API_KEY") ? "resend" : "log")) as "resend" | "log",
+  /** Supabase project URL, e.g. https://<ref>.supabase.co (Auth + Storage). */
+  supabaseUrl: optional("SUPABASE_URL")?.replace(/\/+$/, ""),
+  /** Publishable (anon) key: used for Supabase Auth password sign-in. */
+  supabaseAnonKey: optional("SUPABASE_ANON_KEY"),
+  /** Service role key: server-only, used for Storage uploads. Never expose. */
+  supabaseServiceRoleKey: optional("SUPABASE_SERVICE_ROLE_KEY"),
+  /** Shared secret for scheduled jobs (Vercel Cron sends it as a Bearer token). */
+  cronSecret: optional("CRON_SECRET"),
+  /** Resend API base URL (overridable for tests). */
+  resendApiUrl: (optional("RESEND_API_URL") ?? "https://api.resend.com").replace(/\/+$/, ""),
+  /** Booking requests allowed per IP per hour. */
+  bookingRateLimitPerHour: Number(optional("RATE_LIMIT_BOOKINGS_PER_HOUR") ?? 10),
+  /** Admin sign-in attempts allowed per IP per 15 minutes. */
+  adminLoginRateLimit: Number(optional("RATE_LIMIT_ADMIN_LOGINS") ?? 10),
   /** Salt for hashing IP addresses in rate limiting. */
   rateLimitSecret: optional("RATE_LIMIT_SECRET") ?? "uradynamo-dev-only-salt",
   isProduction: process.env.NODE_ENV === "production",

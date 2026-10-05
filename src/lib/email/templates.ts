@@ -1,5 +1,5 @@
 import { site } from "@/content/site";
-import { bookingSettings, bookingTexts } from "@/content/booking";
+import { BOOKING_TIME_ZONE, bookingTexts } from "@/content/booking";
 import { formatDateFi, formatTimeFi, toMinutes, zonedToUtc } from "@/lib/booking/time";
 
 export function escapeHtml(value: string): string {
@@ -55,6 +55,7 @@ export type BookingEmailData = {
   email: string;
   phone?: string;
   notes?: string;
+  cancelReason?: string;
   siteUrl: string;
 };
 
@@ -96,9 +97,28 @@ export function bookingNotificationEmail(b: BookingEmailData) {
     ["Lisätiedot", b.notes],
     ["Varaus-ID", b.bookingId],
   ];
-  const outro = ["Varausta voi hallita Supabasen Table Editorissa (taulu bookings)."];
+  const outro = [`Varauksen tiedot ja hallinta: ${b.siteUrl}/admin/varaukset/${b.bookingId}`];
   return {
     subject: `Uusi varaus: ${b.serviceName} ${formatDateFi(b.date)} klo ${formatTimeFi(b.startTime)} – ${b.name}`,
+    text: plain(title, intro, rows, outro),
+    html: layout(title, intro, rows, outro),
+  };
+}
+
+export function bookingCancellationEmail(b: BookingEmailData) {
+  const when = `${formatDateFi(b.date)} klo ${formatTimeFi(b.startTime)}–${formatTimeFi(b.endTime)}`;
+  const title = "Varauksesi on peruttu";
+  const intro = `Hei ${b.name}, alla oleva varaus on peruttu.`;
+  const rows: Row[] = [
+    ["Palvelu", b.serviceName],
+    ["Aika", when],
+    ["Lisätieto", b.cancelReason],
+  ];
+  const outro = [
+    `Voit varata uuden ajan osoitteessa ${b.siteUrl}/ajanvaraus tai ottaa yhteyttä: ${b.siteUrl}/yhteystiedot`,
+  ];
+  return {
+    subject: `Varaus peruttu: ${b.serviceName} ${formatDateFi(b.date)} klo ${formatTimeFi(b.startTime)}`,
     text: plain(title, intro, rows, outro),
     html: layout(title, intro, rows, outro),
   };
@@ -143,7 +163,7 @@ function icsEscape(v: string): string {
 
 /** Calendar invite so the customer can add the appointment with one tap. */
 export function bookingIcs(b: BookingEmailData): string {
-  const tz = bookingSettings.timeZone;
+  const tz = BOOKING_TIME_ZONE;
   const start = zonedToUtc(b.date, toMinutes(b.startTime), tz);
   const end = zonedToUtc(b.date, toMinutes(b.endTime), tz);
   return [

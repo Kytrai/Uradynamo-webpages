@@ -1,10 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Allura, Montserrat, Playfair_Display } from "next/font/google";
-import { SiteFooter } from "@/components/layout/SiteFooter";
-import { SiteHeader } from "@/components/layout/SiteHeader";
-import { JsonLd } from "@/components/seo/JsonLd";
 import { site } from "@/content/site";
-import { organizationSchema } from "@/lib/seo";
 import { getSiteUrl, isIndexable } from "@/lib/site-url";
 import "./globals.css";
 
@@ -48,14 +44,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="fi" className={`${sans.variable} ${display.variable} ${script.variable}`}>
-      <body className="flex min-h-dvh flex-col">
-        <SiteHeader />
-        <main id="main" className="flex-1">
-          {children}
-        </main>
-        <SiteFooter />
-        <JsonLd data={organizationSchema()} />
-      </body>
+      <body className="flex min-h-dvh flex-col">{children}</body>
     </html>
   );
 }

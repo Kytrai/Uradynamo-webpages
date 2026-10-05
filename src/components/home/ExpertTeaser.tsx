@@ -2,24 +2,33 @@ import Link from "next/link";
 import { Crescent } from "@/components/brand/Crescent";
 import { Arrow } from "@/components/ui/ButtonLink";
 import { Photo } from "@/components/ui/Photo";
-import { expert } from "@/content/about";
+import type { ImageResolver } from "@/lib/cms/public";
+import type { AboutContent } from "@/lib/cms/pages";
 
-export function ExpertTeaser() {
+export function ExpertTeaser({
+  heading,
+  expert,
+  img,
+}: {
+  heading: string;
+  expert: AboutContent["expert"];
+  img: ImageResolver;
+}) {
   return (
     <section aria-labelledby="expert-title" className="overflow-hidden py-20 sm:py-28 lg:py-36">
       <div className="container-site grid gap-12 lg:grid-cols-12 lg:items-center lg:gap-16">
         <div className="relative mx-auto w-full max-w-sm lg:col-span-5 lg:max-w-md">
           <Crescent className="pointer-events-none absolute -left-12 -top-10 w-[85%] -scale-x-100" />
           <Photo
-            image={expert.activeImage}
+            image={img(expert.activeImage)}
             sizes="(min-width: 1024px) 28rem, 24rem"
             className="relative aspect-[4/5] rounded-t-[10rem] rounded-b-[1.5rem]"
           />
         </div>
         <div className="lg:col-span-7">
-          <p className="eyebrow">Kuka olen?</p>
+          <p className="eyebrow">{heading}</p>
           <h2 id="expert-title" className="mt-5 text-headline">
-            {expert.name ?? "Yksi asiantuntija, laaja näkökulma."}
+            {expert.name || "Yksi asiantuntija, laaja näkökulma."}
           </h2>
           <p className="mt-6 max-w-xl text-lead text-ink-soft">{expert.teaser}</p>
           <dl className="mt-10 grid border-t border-line sm:grid-cols-2">
@@ -30,7 +39,7 @@ export function ExpertTeaser() {
               </div>
             ))}
           </dl>
-          <p className="script mt-8 text-[2rem] text-pine">{expert.quote}</p>
+          {expert.quote && <p className="script mt-8 text-[2rem] text-pine">{expert.quote}</p>}
           <Link href="/uradynamo" className="group mt-6 inline-flex min-h-11 items-center gap-2 font-semibold text-pine">
             <span className="link-underline">Lue lisää UraDynamosta</span>
             <Arrow className="group-hover:translate-x-1" />

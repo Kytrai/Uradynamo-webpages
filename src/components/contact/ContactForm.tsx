@@ -14,7 +14,9 @@ const prompts: Record<Topic, string> = {
   yleinen: "",
 };
 
-export function ContactForm({ topic }: { topic?: Topic }) {
+type Texts = { formNote: string; successTitle: string; successText: string };
+
+export function ContactForm({ topic, texts }: { topic?: Topic; texts: Texts }) {
   const [values, setValues] = useState({ name: "", email: "", phone: "", message: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<Status>("idle");
@@ -81,8 +83,8 @@ export function ContactForm({ topic }: { topic?: Topic }) {
   if (status === "sent") {
     return (
       <div ref={doneRef} tabIndex={-1} role="status" className="rounded-[1.5rem] bg-pine-soft p-8 outline-none sm:p-10">
-        <h2 className="text-title">Kiitos viestistäsi!</h2>
-        <p className="mt-4 text-lead text-ink-soft">Viesti on vastaanotettu. Palaamme sinulle mahdollisimman pian.</p>
+        <h2 className="text-title">{texts.successTitle}</h2>
+        <p className="mt-4 text-lead text-ink-soft">{texts.successText}</p>
       </div>
     );
   }
@@ -90,7 +92,7 @@ export function ContactForm({ topic }: { topic?: Topic }) {
   return (
     <form noValidate onSubmit={onSubmit} className="grid gap-6" aria-describedby="contact-required-note">
       <p id="contact-required-note" className="text-sm text-ink-soft">
-        Tähdellä (<span className="text-rose-text">*</span>) merkityt kentät ovat pakollisia.
+        {texts.formNote}
       </p>
       <Field id="contact-name" name="name" label="Nimi" required autoComplete="name" value={values.name} error={errors.name} onChange={set("name")} />
       <Field

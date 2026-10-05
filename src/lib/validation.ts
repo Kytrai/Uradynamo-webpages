@@ -67,6 +67,9 @@ export const bookingSchema = z.object({
 
 export type BookingInput = z.infer<typeof bookingSchema>;
 
+/** Client-generated key that makes a booking request safe to retry. */
+export const idempotencyKeySchema = z.uuid({ error: "invalid_idempotency_key" });
+
 /** Spam-protection fields sent with every public form. */
 export const antiSpamSchema = z.object({
   // Honeypot: hidden from people, bots tend to fill it.

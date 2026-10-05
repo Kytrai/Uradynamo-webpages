@@ -17,7 +17,9 @@ for (const [path, heading] of pages) {
   test(`page ${path} renders`, async ({ page }) => {
     const res = await page.goto(path);
     expect(res?.status()).toBe(200);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+    // The home title is editable in the admin (other tests change it): check the fixed accent only.
+    if (path === "/") await expect(page.getByRole("heading", { level: 1 })).toContainText("suuntaa tulevaisuuteen.");
+    else await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
     await expect(page.locator("h1")).toHaveCount(1);
     expect(await page.title()).toContain("UraDynamo");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);

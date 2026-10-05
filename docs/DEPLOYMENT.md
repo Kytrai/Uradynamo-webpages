@@ -6,43 +6,35 @@ Vercelin Environment Variables -asetuksiin.
 
 ---
 
-## 1. Supabase (tietokanta)
+## 1. Supabase (tietokanta, kirjautuminen, kuvat)
 
 1. Luo projekti osoitteessa <https://supabase.com/dashboard> (Free).
-   - **Region: EU** (esim. *North EU (Stockholm)* tai *Central EU (Frankfurt)*) – tietosuojaseloste olettaa EU-alueen.
+   - **Region: EU** (esim. *North EU (Stockholm)* tai *Central EU (Frankfurt)*); tietosuojaseloste olettaa EU-alueen.
    - Tallenna tietokannan salasana salasanamanageriin.
-2. Aja migraatiot ja perusdata. Vaihtoehto A (ei vaadi Supabase CLI:tä):
+2. **Authentication → Sign In / Providers**:
+   - *Allow new users to sign up*: **pois päältä** (ei julkista rekisteröitymistä).
+   - *Email* provider: päällä (ylläpitäjät kirjautuvat sähköpostilla ja salasanalla).
+   - *Site URL*: `https://uradynamo.fi` (tai aluksi *.vercel.app-osoite).
+3. Aja migraatiot (tietokanta, RLS, Storage-bucket `media`) ja perusdata:
    ```bash
-   # Session pooler tai suora yhteys (portti 5432):
-   # Project Settings → Database → Connection string → Session pooler
-   DATABASE_URL='postgresql://postgres.<ref>:<salasana>@aws-0-<region>.pooler.supabase.com:5432/postgres' \
-     npm run db:migrate -- --seed
+   npx supabase link --project-ref <ref>
+   npx supabase db push            # supabase/migrations/*
+   psql "<session pooler url>" -f supabase/seed.sql
    ```
-   Vaihtoehto B: `supabase link --project-ref <ref>` → `supabase db push`, ja aja
-   `supabase/seed.sql` SQL Editorissa.
-3. Tarkista **Table Editorista**: taulut `services`, `availability_rules`,
-   `availability_exceptions`, `bookings`, `rate_limit_events`; jokaisessa **RLS enabled**.
-4. Tarkista **Authentication → Policies**: vain `services`-taululla on julkinen
-   lukupolitiikka (aktiiviset palvelut). Muilla tauluilla ei ole politiikkoja → julkinen API ei näe niitä.
-5. Sovelluksen yhteysosoite Verceliin (`DATABASE_URL`) on **Transaction pooler** (portti **6543**).
+   tai ilman CLI:tä: `DATABASE_URL='<session pooler, portti 5432>' npm run db:migrate -- --seed`.
+4. Luo ylläpitäjä (ainoa tapa saada pääsy /adminiin):
+   ```bash
+   SUPABASE_URL=https://<ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=… DATABASE_URL=… \
+   ADMIN_EMAIL=<osoite> ADMIN_PASSWORD='<vähintään 12 merkkiä>' npm run admin:create
+   ```
+   Pääsyn poisto: `delete from public.admin_users where email = '<osoite>';`
+5. Tarkista **Table Editorista**, että jokaisessa taulussa on **RLS enabled**, ja **Storage**-näkymästä
+   bucket `media` (public, sallitut tyypit JPEG/PNG/WebP, max 10 Mt).
+6. Sovelluksen `DATABASE_URL` Verceliin on **Transaction pooler** (portti **6543**).
+7. (Suositus) Sähköpostien uudelleenyritys 5 min välein pg_cronilla, ks. `docs/BOOKING.md`.
 
-### Varausten hallinta (MVP)
-
-Supabase-dashboard → Table Editor:
-
-| Tehtävä | Miten |
-| --- | --- |
-| Näe varaukset | `bookings`, lajittele `booking_date` |
-| Peru varaus | aseta `status` = `cancelled` (aika vapautuu heti) |
-| Muuta aukioloaikoja | `availability_rules` (weekday 1 = ma … 7 = su) |
-| Loma / estetty päivä | lisää rivi `availability_exceptions` (`date`, kellonajat tyhjiksi = koko päivä) |
-| Palvelut | `services` (nimi, kuvaus, kesto minuutteina, `active`) |
-
-Tuplavaraus on estetty tietokannassa (`bookings_no_overlap`-exclusion constraint):
-päällekkäistä aktiivista varausta ei voi syntyä edes käsin lisättäessä.
-Myöhempi `/admin`-näkymä voi käyttää samaa tietomallia (lisää RLS-politiikka admin-roolille).
-
----
+Varausten ja sisällön hallinta tapahtuu ylläpitopaneelissa (/admin, ks. `docs/ADMIN.md`).
+Supabase-dashboard on varalla teknisiin tarpeisiin.
 
 ## 2. Resend (sähköposti)
 
@@ -80,15 +72,23 @@ Myöhempi `/admin`-näkymä voi käyttää samaa tietomallia (lisää RLS-politi
    | `EMAIL_NOTIFY_TO` | UraDynamon sisäinen osoite (ei näy sivustolla) |
    | `EMAIL_REPLY_TO` | valinnainen |
    | `RATE_LIMIT_SECRET` | `openssl rand -hex 32` |
+   | `SUPABASE_URL` | `https://<ref>.supabase.co` |
+   | `SUPABASE_ANON_KEY` | Supabase publishable/anon key (ylläpidon kirjautuminen) |
+   | `SUPABASE_SERVICE_ROLE_KEY` | service role key (vain palvelimella: kuvien tallennus) |
+   | `CRON_SECRET` | `openssl rand -hex 32` (sähköpostien uudelleenyritys) |
    | `NEXT_PUBLIC_SITE_URL` | aluksi `https://<projekti>.vercel.app`, DNS-vaihdon jälkeen `https://uradynamo.fi` |
 
 3. Deploy. Production URL näkyy muodossa `https://<projekti>.vercel.app`.
-4. Smoke test productionia vastaan (ei kirjoita dataa):
+4. **Tuotantovarmistus** (pakollinen): oikea testivaraus, idempotenssi, tuplavarauksen esto,
+   admin, sähköposti ja peruutus automaattisesti:
    ```bash
-   E2E_BASE_URL=https://<projekti>.vercel.app npx playwright test --grep-invert @writes
+   BASE_URL=https://<projekti>.vercel.app ADMIN_EMAIL=… ADMIN_PASSWORD=… TEST_EMAIL=<luettava osoite> \
+     npm run verify:production
    ```
-   Tee lisäksi yksi oikea testivaraus ja yhteydenotto selaimella ja tarkista sähköpostit;
-   peru testivaraus Supabasessa (`status = cancelled`).
+   Tarkista lisäksi selaimella: etusivu, palvelusivut, ajanvaraus mobiilissa, yhteydenotto,
+   ylläpidon kirjautuminen, tekstin muutos + julkaisu, kuvan vaihto ja ajan estäminen (docs/ADMIN.md).
+5. Valvonta: Vercel → Logs → hälytykset tapahtumille `booking.db_unavailable`, `booking.error`,
+   `email.failed`, `server.exception` (ks. docs/BOOKING.md).
 
 ---
 

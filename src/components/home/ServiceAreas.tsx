@@ -1,26 +1,26 @@
 import Link from "next/link";
 import { Arrow } from "@/components/ui/ButtonLink";
 import { Photo } from "@/components/ui/Photo";
-import { home } from "@/content/home";
-import { serviceAreas } from "@/content/services";
+import type { ImageResolver } from "@/lib/cms/public";
+import type { ServiceArea } from "@/lib/cms/source";
 
-export function ServiceAreas() {
+export function ServiceAreas({ heading, areas, img }: { heading: string; areas: ServiceArea[]; img: ImageResolver }) {
   return (
     <section id="palvelut" aria-labelledby="palvelut-title" className="py-20 sm:py-28 lg:py-36">
       <div className="container-site">
         <div className="mb-12 grid gap-6 lg:mb-20 lg:grid-cols-12">
           <p className="eyebrow lg:col-span-3">Palvelut</p>
           <h2 id="palvelut-title" className="text-headline lg:col-span-9">
-            {home.areas.heading}
+            {heading}
           </h2>
         </div>
 
         <ul className="grid gap-x-8 gap-y-16 md:grid-cols-2 lg:gap-x-12 lg:gap-y-24">
-          {serviceAreas.map((area, i) => (
-            <li key={area.slug} className={i % 2 === 1 ? "md:mt-24" : ""}>
-              <Link href={area.href} className="group block">
+          {areas.map(({ slug, href, content: area }, i) => (
+            <li key={slug} className={i % 2 === 1 ? "md:mt-24" : ""}>
+              <Link href={href} className="group block">
                 <Photo
-                  image={area.image}
+                  image={img(area.image)}
                   sizes="(min-width: 768px) 46vw, 100vw"
                   className="aspect-[4/3] rounded-[1.5rem] lg:aspect-[5/4]"
                   imgClassName="transition-transform duration-[1200ms] ease-out-soft group-hover:scale-[1.03]"

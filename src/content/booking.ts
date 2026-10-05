@@ -1,20 +1,11 @@
 /**
- * Booking rules and texts. Services and weekly opening hours live in the
- * database (Supabase: `services`, `availability_rules`,
- * `availability_exceptions`) so they can be changed without a deploy.
+ * Booking texts. Booking rules (services, durations, buffers, opening hours,
+ * blocks, notice period, booking window) live in the database and are edited
+ * in the admin panel (/admin/kalenteri, /admin/palvelut).
  */
-export const bookingSettings = {
-  /** All booking times are wall-clock times in this zone. */
-  timeZone: "Europe/Helsinki",
-  /** Start times are offered on this grid, in minutes (e.g. 09:00, 09:30…). */
-  slotStepMinutes: 30,
-  /** Earliest bookable start, in hours from now. */
-  minNoticeHours: 12,
-  /** How far ahead bookings are accepted, in days. */
-  maxDaysAhead: 60,
-  /** Status given to new bookings: "confirmed" or "pending". */
-  defaultStatus: "confirmed" as "confirmed" | "pending",
-};
+
+/** Canonical business time zone. Must match the database (see migrations). */
+export const BOOKING_TIME_ZONE = "Europe/Helsinki";
 
 export const bookingTexts = {
   meta: {
@@ -27,6 +18,7 @@ export const bookingTexts = {
   cancellation:
     "Jos haluat perua tai siirtää aikasi, ilmoita siitä viimeistään 24 tuntia ennen yhteydenottolomakkeella tai vastaamalla vahvistusviestiin.",
   organisationNote: "Koulutukset, luennot ja ryhmät sovitaan erikseen.",
-  unavailable:
-    "Ajanvaraus ei ole juuri nyt käytettävissä. Ota yhteyttä yhteydenottolomakkeella, niin sovitaan aika.",
+  unavailable: "Ajanvaraus ei ole juuri nyt käytettävissä. Yritä hetken kuluttua uudelleen.",
+  slotTaken: "Tämä aika varattiin juuri. Valitse toinen aika.",
+  slotNotOpen: "Tämä aika ei ole enää vapaa. Valitse toinen aika.",
 };

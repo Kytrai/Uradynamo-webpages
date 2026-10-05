@@ -1,15 +1,18 @@
 import Link from "next/link";
 import { legalNav, mainNav, serviceNav, site } from "@/content/site";
+import type { SettingsContent } from "@/lib/cms/pages";
 import { LogoStacked } from "./Logo";
 
-export function SiteFooter() {
+export function SiteFooter({ settings }: { settings: SettingsContent }) {
+  const phone = settings.company.phone;
+  const instagram = settings.social.instagram;
   const year = new Date().getFullYear();
   return (
     <footer className="border-t border-line bg-paper-deep">
       <div className="container-site grid gap-12 py-16 md:grid-cols-12 md:py-20">
         <div className="flex flex-col items-start md:col-span-5">
-          <LogoStacked knockout="var(--color-paper-deep)" />
-          <p className="script mt-6 text-[1.75rem] text-rose-text">{site.signature}</p>
+          <LogoStacked knockout="var(--color-paper-deep)" motto={settings.brand.motto} />
+          <p className="script mt-6 text-[1.75rem] text-rose-text">{settings.brand.signature}</p>
         </div>
 
         <nav aria-label="Palvelut" className="md:col-span-3">
@@ -46,16 +49,16 @@ export function SiteFooter() {
                 Ota yhteyttä
               </Link>
             </li>
-            {site.contact.publicPhone && (
+            {phone && (
               <li>
-                <a href={`tel:${site.contact.publicPhone.replace(/\s/g, "")}`} className="hover:text-rose-text">
-                  {site.contact.publicPhone}
+                <a href={`tel:${phone.replace(/\s/g, "")}`} className="hover:text-rose-text">
+                  {phone}
                 </a>
               </li>
             )}
-            {site.social.instagram && (
+            {instagram && (
               <li>
-                <a href={site.social.instagram} className="hover:text-rose-text" rel="noopener noreferrer" target="_blank">
+                <a href={instagram} className="hover:text-rose-text" rel="noopener noreferrer" target="_blank">
                   Instagram
                   <span className="sr-only"> (avautuu uuteen välilehteen)</span>
                 </a>
@@ -69,7 +72,7 @@ export function SiteFooter() {
         <div className="container-site flex flex-col gap-3 py-6 text-sm text-ink-soft sm:flex-row sm:items-center sm:justify-between">
           <p>
             © {year} {site.legalName}
-            {site.businessId ? ` · Y-tunnus ${site.businessId}` : ""}
+            {settings.company.businessId ? ` · Y-tunnus ${settings.company.businessId}` : ""}
           </p>
           <ul className="flex gap-6">
             {legalNav.map((l) => (
