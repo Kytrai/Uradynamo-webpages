@@ -8,6 +8,8 @@ export type EmailMessage = {
   html: string;
   replyTo?: string;
   attachments?: { filename: string; content: string; contentType?: string }[];
+  /** Resend idempotency key: retries with the same key never send twice. */
+  idempotencyKey?: string;
 };
 
 export type SendResult = { ok: true; id?: string } | { ok: false; error: string };
@@ -18,21 +20,21 @@ export async function sendEmail(message: EmailMessage): Promise<SendResult> {
 
   if (env.emailTransport === "log") {
     // Development/test transport: never log message bodies (personal data).
-    console.info(`[email:log] to=${message.to.length} recipient(s) subject="${message.subject}"`);
+    console.info(JSON.stringify({ level: "info", event: "email.log_transport", recipients: message.to.length }));
     return { ok: true };
   }
 
   if (!env.resendApiKey) {
-    console.error("[email] RESEND_API_KEY is not configured; email not sent.");
-    return { ok: false, error: "not_configured" };
+    return { ok: false, error: "resend_not_configured" };
   }
 
   try {
-    const response = await fetch("https://api.resend.com/emails", {
+    const response = await fetch(`${env.resendApiUrl}/emails`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${env.resendApiKey}`,
         "Content-Type": "application/json",
+        ...(message.idempotencyKey ? { "Idempotency-Key": message.idempotencyKey } : {}),
       },
       body: JSON.stringify({
         from: env.emailFrom,
@@ -50,14 +52,11 @@ export async function sendEmail(message: EmailMessage): Promise<SendResult> {
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) {
-      const body = await response.text().catch(() => "");
-      console.error(`[email] Resend responded ${response.status}: ${body.slice(0, 300)}`);
-      return { ok: false, error: `resend_${response.status}` };
+      return { ok: false, error: `resend_http_${response.status}` };
     }
     const data = (await response.json().catch(() => ({}))) as { id?: string };
     return { ok: true, id: data.id };
   } catch (error) {
-    console.error("[email] Resend request failed:", (error as Error).message);
-    return { ok: false, error: "network" };
+    return { ok: false, error: (error as Error).name === "TimeoutError" ? "resend_timeout" : "resend_network" };
   }
 }

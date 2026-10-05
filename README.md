@@ -2,7 +2,10 @@
 
 UraDynamo Oy:n verkkosivusto: *Osaamista, hyvinvointia ja suuntaa tulevaisuuteen.*
 
-Next.js 16 (App Router, TypeScript) · Tailwind CSS 4 · Supabase Postgres · Resend · Vercel.
+Next.js 16 (App Router, TypeScript) · Tailwind CSS 4 · Supabase (Postgres, Auth, Storage) · Resend · Vercel · Cloudflare DNS.
+
+- **Ajanvaraus**: tuotantotasoinen, tietokantavetoinen ja testattu (docs/BOOKING.md)
+- **Ylläpito /admin**: sisällönhallinta (luonnos/julkaisu, esikatselu, versiot, kuvat) ja kalenterin hallinta (docs/ADMIN.md)
 
 ## Sivut
 
@@ -14,15 +17,19 @@ Next.js 16 (App Router, TypeScript) · Tailwind CSS 4 · Supabase Postgres · Re
 | `/ajanvaraus` | oma ajanvaraus (palvelu → päivä → aika → tiedot → tarkistus → vahvistus) |
 | `/yhteystiedot` | yhteydenottolomake |
 | `/tietosuoja`, `/ajanvarausehdot` | juridiset sivut |
+| `/admin` | ylläpito (vain kirjautuneet ylläpitäjät) |
 
 ## Rakenne
 
 ```
-src/content/      kaikki tekstit, yhteystiedot ja kuvat (docs/CONTENT.md)
+src/content/      oletussisältö (CMS:n lähtötilanne) ja kuvat (docs/CONTENT.md)
+src/lib/cms/      sisältömalli, luonnos/julkaisu, media, sanitointi
+src/lib/booking/  ajanvaraus: repository, atominen luonti, outbox
+src/lib/admin/    Supabase Auth -kirjautuminen ja admin-oikeuden tarkistus
 src/app/          sivut, API-reitit (api/booking, api/contact), sitemap, robots, OG-kuva
 src/components/   UI (brand/, layout/, home/, service/, booking/, contact/, ui/)
 src/lib/          ajanvarauslogiikka, tietokanta, sähköposti, validointi, rate limit
-supabase/         migraatiot (taulut, constraintit, RLS) ja seed-data
+supabase/         migraatiot (taulut, constraintit, triggerit, RLS, Storage) ja seed-data
 tests/            unit- ja integraatiotestit (Vitest), E2E (Playwright)
 docs/             DEPLOYMENT.md (Supabase, Resend, Vercel, Cloudflare), CONTENT.md
 ```
@@ -30,9 +37,10 @@ docs/             DEPLOYMENT.md (Supabase, Resend, Vercel, Cloudflare), CONTENT.
 ## Kehitys
 
 ```bash
-cp .env.example .env.local     # täytä DATABASE_URL; EMAIL_TRANSPORT=log kehityksessä
 npm install
-npm run db:migrate -- --seed   # luo taulut ja perusdatan
+npx supabase start             # paikallinen Supabase (Docker): Postgres, Auth, Storage, API
+npx supabase status -o env     # avaimet → .env.local (ks. .env.example), EMAIL_TRANSPORT=log
+ADMIN_EMAIL=… ADMIN_PASSWORD=… npm run admin:create   # (lisää myös SUPABASE_*/DATABASE_URL)
 npm run dev
 ```
 
@@ -41,10 +49,11 @@ npm run dev
 ```bash
 npm run typecheck
 npm run lint
-npm test                                   # unit; integraatiotestit kun TEST_DATABASE_URL on asetettu
-TEST_DATABASE_URL=postgres://... npm test  # + tietokanta: tuplavaraus, RLS, rate limit
+npm test                     # yksikkötestit
+npm run test:integration     # oikea Supabase: TEST_DATABASE_URL, TEST_SUPABASE_URL, TEST_SUPABASE_ANON_KEY, TEST_SUPABASE_SERVICE_ROLE_KEY
 npm run build
-npm run test:e2e                           # käynnistää next startin (aja build ensin)
+npm run test:e2e             # selain (desktop + mobiili), paikallinen Supabase + Resend-mock
+npm run verify:production    # tuotantovarmistus (ks. docs/BOOKING.md)
 ```
 
 ## Tietoturva lyhyesti
@@ -52,6 +61,9 @@ npm run test:e2e                           # käynnistää next startin (aja bui
 - Salaisuudet vain palvelimella (`src/lib/env.ts` on `server-only`), ei `NEXT_PUBLIC_`-avaimia.
 - Kaikki syötteet validoidaan palvelimella (Zod). Lomakkeissa on honeypot,
   minimitäyttöaika, same-origin-tarkistus ja IP-pohjainen rate limit (tiivisteenä, säilytys enintään 24 h).
-- Supabasessa RLS on päällä kaikissa tauluissa; julkinen API näkee vain aktiiviset palvelut.
-- Tuplavaraus on estetty tietokannan exclusion constraintilla (race-condition-turvallinen).
+- Supabasessa RLS on päällä kaikissa tauluissa; julkinen API näkee vain aktiiviset palvelut eikä voi
+  kutsua sisäisiä funktioita (testattu oikeaa Supabase-APIa vastaan).
+- Tuplavaraus on estetty tietokannan exclusion constraintilla ja kalenterilukolla (race-condition-turvallinen).
+- Ylläpito: Supabase Auth + palvelinpuolinen admin-roolin tarkistus jokaisessa sivussa, actionissa ja
+  API-kutsussa; ei julkista rekisteröitymistä; rich text sanitoidaan; kuvat validoidaan ja uudelleenkoodataan.
 - Ei seurantaevästeitä, joten evästebanneria ei tarvita.

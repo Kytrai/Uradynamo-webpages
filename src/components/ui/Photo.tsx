@@ -26,19 +26,19 @@ export function Photo({ image, sizes, priority, className = "", imgClassName = "
       <div aria-hidden="true" className="absolute inset-0 flex items-center justify-center">
         <BrandMark className="h-1/3 max-h-40 w-auto opacity-25" knockout="transparent" />
       </div>
-      {!failed && (
+      {!failed && image.src && (
         <Image
           src={image.src}
           alt={image.alt}
           fill
           sizes={sizes}
-          priority={priority}
+          preload={priority}
           onError={() => setFailed(true)}
           className={`object-cover ${imgClassName}`}
           style={{ objectPosition: image.position }}
         />
       )}
-      {failed && <span className="sr-only">{image.alt}</span>}
+      {(failed || !image.src) && image.alt && <span className="sr-only">{image.alt}</span>}
     </div>
   );
 }

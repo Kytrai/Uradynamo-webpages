@@ -2,13 +2,16 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { env } from "@/lib/env";
+import { errorInfo, logEvent } from "@/lib/log";
 
 type Limit = { windowSeconds: number; max: number };
 
 export const limits = {
   contact: { windowSeconds: 600, max: 5 },
-  booking: { windowSeconds: 3600, max: 8 },
-  availability: { windowSeconds: 60, max: 60 },
+  booking: { windowSeconds: 3600, max: env.bookingRateLimitPerHour },
+  availability: { windowSeconds: 60, max: 120 },
+  bookingStatus: { windowSeconds: 60, max: 30 },
+  adminLogin: { windowSeconds: 900, max: env.adminLoginRateLimit },
 } satisfies Record<string, Limit>;
 
 // Per-instance fallback (and first line of defence for cheap read endpoints).
@@ -57,7 +60,7 @@ export async function rateLimit(
     return row.allowed;
   } catch (error) {
     // Fail open on limiter errors; the form-level checks still apply.
-    console.error("[rate-limit] database check failed:", (error as Error).message);
+    logEvent("warn", "rate_limit.db_error", errorInfo(error));
     return true;
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingConfirmationEmail, contactNotificationEmail, escapeHtml } from "@/lib/email/templates";
+import { bookingCancellationEmail, bookingConfirmationEmail, contactNotificationEmail, escapeHtml } from "@/lib/email/templates";
 
 const booking = {
   bookingId: "b1",
@@ -31,5 +31,14 @@ describe("email templates", () => {
   it("builds the contact notification", () => {
     const mail = contactNotificationEmail({ name: "Maija", email: "m@x.fi", message: "Hei", topic: "koulutus" });
     expect(mail.subject).toBe("Yhteydenotto: Maija (Koulutus / organisaatio)");
+  });
+});
+
+describe("cancellation email", () => {
+  it("includes service, time and reason", () => {
+    const mail = bookingCancellationEmail({ ...booking, cancelReason: "Sairastuminen" });
+    expect(mail.subject).toBe("Varaus peruttu: Uraohjaus maanantai 7.1.2030 klo 9.00");
+    expect(mail.text).toContain("Sairastuminen");
+    expect(mail.text).toContain("https://uradynamo.fi/ajanvaraus");
   });
 });

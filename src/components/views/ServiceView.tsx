@@ -1,0 +1,134 @@
+import Link from "next/link";
+import { JsonLd } from "@/components/seo/JsonLd";
+import { Arrow, ButtonLink } from "@/components/ui/ButtonLink";
+import { CtaBand } from "@/components/ui/CtaBand";
+import { Photo } from "@/components/ui/Photo";
+import { RichText } from "@/components/ui/RichText";
+import type { loadService } from "@/lib/cms/source";
+import { serviceSchema } from "@/lib/seo";
+
+export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadService>> }) {
+  const { area: route, content: area, others, img } = data;
+  return (
+    <>
+      <section aria-labelledby="page-title">
+        <div className="container-site pb-12 pt-10 sm:pt-16 lg:pb-16 lg:pt-24">
+          <nav aria-label="Murupolku" className="mb-8 text-sm text-ink-soft">
+            <ol className="flex flex-wrap items-center gap-2">
+              <li>
+                <Link href="/" className="hover:text-ink">
+                  Etusivu
+                </Link>
+              </li>
+              <li aria-hidden="true">/</li>
+              <li>
+                <Link href="/#palvelut" className="hover:text-ink">
+                  Palvelut
+                </Link>
+              </li>
+              <li aria-hidden="true">/</li>
+              <li aria-current="page" className="text-ink">
+                {area.title}
+              </li>
+            </ol>
+          </nav>
+          <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
+            <div className="lg:col-span-8">
+              <p className="eyebrow animate-rise">{area.title}</p>
+              <h1 id="page-title" className="animate-rise mt-5 text-display [animation-delay:80ms]">
+                {area.headline}
+              </h1>
+            </div>
+            <div className="lg:col-span-4">
+              <p className="animate-rise text-lead text-ink-soft [animation-delay:160ms]">{area.lead}</p>
+              <ButtonLink href={route.cta.href} className="animate-rise mt-7 [animation-delay:240ms]">
+                {area.cta.label}
+              </ButtonLink>
+            </div>
+          </div>
+        </div>
+        <div className="container-site">
+          <Photo
+            image={img(area.image)}
+            sizes="(min-width: 88rem) 82rem, 100vw"
+            priority
+            className="aspect-[4/3] rounded-[1.75rem] sm:aspect-[16/9] lg:aspect-[21/9]"
+          />
+        </div>
+      </section>
+
+      <section aria-labelledby="items-title" className="py-20 sm:py-28 lg:py-32">
+        <div className="container-site grid gap-10 lg:grid-cols-12">
+          <h2 id="items-title" className="text-headline lg:col-span-4">
+            {area.itemsHeading}
+          </h2>
+          <ol className="border-t border-line lg:col-span-8">
+            {area.items.map((item, i) => (
+              <li key={item.title} className="grid gap-3 border-b border-line py-8 sm:grid-cols-12 sm:gap-6">
+                <span className="text-sm tabular-nums text-ink-soft sm:col-span-1 sm:pt-1.5">0{i + 1}</span>
+                <h3 className="text-title sm:col-span-4">{item.title}</h3>
+                <p className="text-ink-soft sm:col-span-7 sm:pt-1">{item.text}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section aria-labelledby="forwhom-title" className="pb-20 sm:pb-28 lg:pb-32">
+        <div className="container-site grid gap-12 lg:grid-cols-12 lg:items-center lg:gap-16">
+          <div className="order-2 lg:order-1 lg:col-span-6">
+            <Photo
+              image={img(area.detailImage)}
+              sizes="(min-width: 1024px) 45vw, 100vw"
+              className="aspect-[4/3] rounded-[1.5rem]"
+            />
+          </div>
+          <div className="order-1 lg:order-2 lg:col-span-6">
+            <h2 id="forwhom-title" className="text-title">
+              {area.forWhomHeading}
+            </h2>
+            <ul className="mt-6 space-y-3">
+              {area.forWhom.map((w) => (
+                <li key={w} className="flex gap-4 text-lg">
+                  <span aria-hidden="true" className="mt-3 h-px w-5 shrink-0 bg-rose" />
+                  {w}
+                </li>
+              ))}
+            </ul>
+            <h2 className="mt-12 text-title">{area.approachHeading}</h2>
+            <RichText html={area.approach} className="mt-5 max-w-xl text-lead text-ink-soft" />
+          </div>
+        </div>
+      </section>
+
+      <CtaBand
+        primary={{ ...area.cta, href: route.cta.href }}
+        secondary={
+          area.secondaryCta.heading
+            ? { ...area.secondaryCta, href: route.secondaryCta?.href ?? "/yhteystiedot" }
+            : undefined
+        }
+      />
+
+      <nav aria-labelledby="others-title" className="border-t border-line">
+        <div className="container-site py-16 sm:py-20">
+          <h2 id="others-title" className="eyebrow">
+            Muut palvelut
+          </h2>
+          <ul className="mt-6 grid gap-px overflow-hidden border-y border-line md:grid-cols-3 md:border-x md:border-y-0">
+            {others.map((o) => (
+              <li key={o.slug} className="border-b border-line last:border-b-0 md:border-b-0 md:border-r md:last:border-r-0">
+                <Link href={o.href} className="group flex min-h-20 items-center justify-between gap-4 py-5 md:px-6">
+                  <span className="font-display text-xl font-semibold text-pine">{o.title}</span>
+                  <Arrow className="text-rose group-hover:translate-x-1" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </nav>
+
+      <JsonLd data={serviceSchema(route.href, area)} />
+    </>
+  );
+}

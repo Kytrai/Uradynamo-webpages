@@ -1,6 +1,10 @@
 # Sisällön ja kuvien muokkaus
 
-Kaikki tekstit, yhteystiedot ja kuvat ovat hakemistossa `src/content/`:
+**Tekstit, kuvat, yhteystiedot ja some-linkit muokataan ylläpitopaneelissa (/admin), ks. `docs/ADMIN.md`.**
+Muutos julkaistaan napilla, eikä se vaadi uutta deployta.
+
+Hakemiston `src/content/` tiedostot ovat **oletussisältö**: sitä käytetään, kunnes sivu on julkaistu
+ylläpidosta, ja se toimii varmistuksena virhetilanteissa:
 
 | Tiedosto | Sisältö |
 | --- | --- |
@@ -27,6 +31,10 @@ Bookattavat palvelut ja aukioloajat ovat tietokannassa (ks. `docs/DEPLOYMENT.md`
 
 ## Kuvien vaihtaminen
 
+Suositus: ylläpito → Kuvat → lataa kuva → valitse se sivulle → Julkaise.
+
+Oletuskuvien vaihtaminen koodissa:
+
 1. Lisää kuva kansioon `public/images/` (JPG, vähintään 2000 px leveä vaakakuville,
    1200 px leveä pystykuville).
 2. Vaihda `src/content/images.ts`:ssä `src` (esim. `"/images/fysioterapia.jpg"`),
@@ -44,7 +52,8 @@ Brändimateriaalin somekuvia ei käytetty, koska niissä on tekstiä ja ne ovat 
 
 ## Vahvistettavat tiedot
 
-Nämä puuttuvat tai on päätelty annetusta materiaalista. Täydennä `src/content/`-tiedostoihin:
+Nämä puuttuvat tai on päätelty annetusta materiaalista. Täydennä ylläpidossa (Asetukset → Perustiedot ja some,
+UraDynamo-sivu) tai `src/content/`-tiedostoihin:
 
 - [ ] Y-tunnus (`site.businessId`): näkyy footerissa ja tietosuojaselosteessa, kun asetettu
 - [ ] Osoite / toiminta-alue (`site.address`)
