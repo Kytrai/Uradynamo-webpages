@@ -2,6 +2,9 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { cloudflareEnv } from "@/lib/cloudflare/context";
+import { first, sha256 } from "@/lib/cloudflare/types";
+import { SESSION_COOKIE as CF_COOKIE } from "@/lib/cloudflare/auth";
 import { getDb } from "@/lib/db";
 import { logEvent } from "@/lib/log";
 import { SESSION_COOKIE, decodeSession, getUser } from "./supabase-auth";
@@ -16,6 +19,13 @@ export type Admin = { userId: string; email: string };
  * Being signed in is not enough; the admin role is checked explicitly.
  */
 export const getAdmin = cache(async (): Promise<Admin | null> => {
+  const cf = cloudflareEnv();
+  if (cf) {
+    const token = (await cookies()).get(CF_COOKIE)?.value;
+    if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
+    const row = await first<{email:string}>(cf.DB,"SELECT email FROM admin_sessions WHERE token_hash = ? AND expires_at > ? AND revoked_at IS NULL",await sha256(token),Date.now());
+    return row && row.email === cf.ADMIN_EMAIL ? {userId:"owner",email:row.email} : null;
+  }
   const session = decodeSession((await cookies()).get(SESSION_COOKIE)?.value);
   if (!session) return null;
   const user = await getUser(session.accessToken).catch(() => null);

@@ -1,4 +1,11 @@
 import "server-only";
+import { connection } from "next/server";
+import { cloudflareEnv } from "@/lib/cloudflare/context";
+import { loadContent } from "@/lib/cloudflare/content";
+import { query } from "@/lib/cloudflare/types";
+import { mediaItem, type MediaRow } from "@/lib/cloudflare/media";
+import { images } from "@/content/images";
+import { listVideos as d1Videos } from "@/lib/cloudflare/videos";
 import type { SiteImage } from "@/content/images";
 import { getDb } from "@/lib/db";
 import { errorInfo, logEvent } from "@/lib/log";
@@ -41,6 +48,9 @@ const isBuild = () => process.env.NEXT_PHASE === "phase-production-build";
 const identity = (html: string) => html;
 
 export async function getPublished<K extends keyof ContentByKey>(key: K): Promise<ContentByKey[K]> {
+  await connection();
+  const cf = cloudflareEnv();
+  if (cf) return (await loadContent(cf.DB,key)).content as ContentByKey[K];
   const def = getPageDefinition(key)!;
   const defaults = structuredClone(def.defaults) as ContentByKey[K];
   const sql = getDb();
@@ -73,6 +83,15 @@ const missing: SiteImage = { src: "", alt: "", width: 1600, height: 1200 };
 export async function imageResolver(...contents: unknown[]): Promise<ImageResolver> {
   const refs = new Set<string>();
   for (const c of contents) collectImageRefs(c, refs);
+  const cf = cloudflareEnv();
+  if (cf) {
+    const uploaded = new Map((await query<MediaRow>(cf.DB,"SELECT * FROM media")).map(row => [row.id,mediaItem(row)]));
+    return ref => {
+      if (ref.startsWith("builtin:")) return (images as Record<string,SiteImage>)[ref.slice(8)] ?? missing;
+      const item = uploaded.get(ref.slice(6));
+      return item ? {src:item.url,alt:item.alt,width:item.width,height:item.height,position:`${item.focalX}% ${item.focalY}%`} : missing;
+    };
+  }
   let map = new Map<string, SiteImage>();
   try {
     map = await resolveImages(getDb(), refs);
@@ -90,6 +109,11 @@ export type VideoResolver = (ref: string) => ResolvedVideo | null;
 export async function videoResolver(...contents: unknown[]): Promise<VideoResolver> {
   const refs = new Set<string>();
   for (const c of contents) collectVideoRefs(c, refs);
+  const cf = cloudflareEnv();
+  if (cf) {
+    const items = new Map((await d1Videos(cf.DB)).map(row => [`video:${row.id}`,{src:`/media/${row.object_key}`,type:row.content_type === "video/quicktime" ? "video/mp4" : row.content_type,width:row.width,height:row.height} as ResolvedVideo]));
+    return ref => items.get(ref) ?? null;
+  }
   let map = new Map<string, ResolvedVideo>();
   try {
     map = await resolveVideos(getDb(), refs);

@@ -6,6 +6,8 @@ import { bookingTexts } from "@/content/booking";
 import { listActiveServices } from "@/lib/booking/repository";
 import { getDb } from "@/lib/db";
 import { pageMetadata } from "@/lib/seo";
+import { cloudflareEnv } from "@/lib/cloudflare/context";
+import { services as d1Services } from "@/lib/cloudflare/booking";
 
 export const metadata = pageMetadata({
   title: bookingTexts.meta.title,
@@ -14,6 +16,11 @@ export const metadata = pageMetadata({
 });
 
 async function loadServices(): Promise<BookingServiceOption[] | null> {
+  const cf = cloudflareEnv();
+  if (cf) {
+    try { return (await d1Services(cf.DB)).map(s => ({slug:s.slug,name:s.name,description:s.description,duration:s.duration_minutes})); }
+    catch { return null; }
+  }
   const sql = getDb();
   if (!sql) return null;
   try {

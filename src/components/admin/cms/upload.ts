@@ -1,4 +1,5 @@
 "use client";
+import { csrfToken } from "@/lib/cloudflare/client";
 
 export type UploadedMedia = {
   id: string;
@@ -60,6 +61,7 @@ function send(url: string, body: FormData, onProgress?: (p: number) => void): Pr
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", url);
+    xhr.setRequestHeader("X-CSRF-Token",csrfToken());
     xhr.responseType = "json";
     xhr.timeout = 120_000;
     xhr.upload.onprogress = (e) => {
@@ -100,7 +102,7 @@ export async function saveMediaDetails(
 ): Promise<UploadedMedia> {
   const res = await fetch(`/api/admin/media/${id}`, {
     method: "PATCH",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
     body: JSON.stringify(details),
   });
   const data = await res.json().catch(() => ({}));
@@ -176,6 +178,7 @@ function putFile(url: string, file: File, type: string, onProgress?: (p: number)
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
+    xhr.setRequestHeader("X-CSRF-Token",csrfToken());
     xhr.setRequestHeader("Content-Type", type);
     xhr.setRequestHeader("x-upsert", "false");
     xhr.timeout = 30 * 60_000;
@@ -190,7 +193,7 @@ function putFile(url: string, file: File, type: string, onProgress?: (p: number)
 }
 
 async function postJson<T>(url: string, body: unknown, fallback: string): Promise<T> {
-  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
   if (res.status === 401) throw new Error("Istunto on vanhentunut. Kirjaudu uudelleen.");
   if (!res.ok) throw new Error(data.message ?? fallback);
@@ -218,7 +221,7 @@ export async function uploadVideo(file: File, onProgress?: (p: number) => void):
 }
 
 export async function deleteVideo(id: string): Promise<void> {
-  const res = await fetch(`/api/admin/videos/${id}`, { method: "DELETE" });
+  const res = await fetch(`/api/admin/videos/${id}`, { method: "DELETE",headers:{"X-CSRF-Token":csrfToken()} });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.message ?? "Poisto epäonnistui.");
 }

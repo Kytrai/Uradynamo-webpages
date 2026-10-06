@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { BrandMark } from "@/components/brand/BrandMark";
 import { adminNav } from "./nav";
+import { adminApi } from "@/lib/cloudflare/client";
 
 export function AdminShell({ email, children }: { email: string; children: React.ReactNode }) {
   const pathname = usePathname();
@@ -40,7 +41,7 @@ export function AdminShell({ email, children }: { email: string; children: React
         <p className="truncate px-3 text-sm text-ink-soft" title={email}>
           {email}
         </p>
-        <form action="/api/admin/logout" method="post">
+        <form onSubmit={event => { event.preventDefault(); void adminApi('/api/admin/logout',{}).then(() => window.location.assign(new URL('/admin/login',window.location.origin).href)); }}>
           <button type="submit" className="mt-2 flex min-h-11 w-full items-center rounded-xl px-3 text-left text-[0.95rem] hover:bg-paper-deep">
             Kirjaudu ulos
           </button>

@@ -1,4 +1,6 @@
 import "server-only";
+import { cloudflareEnv } from "@/lib/cloudflare/context";
+import { loadContent } from "@/lib/cloudflare/content";
 import { serviceAreas } from "@/content/services";
 import { getDb } from "@/lib/db";
 import { getPageDefinition } from "./pages";
@@ -14,6 +16,8 @@ export type ContentMode = { previewKey?: string };
 
 async function load<T>(key: string, mode: ContentMode): Promise<T> {
   if (mode.previewKey === key) {
+    const cf = cloudflareEnv();
+    if (cf) return (await loadContent(cf.DB,key,true)).content as T;
     const sql = getDb();
     if (sql) return (await getPageState(sql, key)).draft as T;
   }

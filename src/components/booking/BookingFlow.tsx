@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/ButtonLink";
+import { Turnstile } from "@/components/ui/Turnstile";
 import { Field } from "@/components/ui/Field";
 import { bookingTexts } from "@/content/booking";
 import { addDays, formatDateFi, formatTimeFi, isoWeekday } from "@/lib/booking/time";
@@ -133,6 +134,8 @@ export function BookingFlow({
   const [unknownOutcome, setUnknownOutcome] = useState(false);
   const [confirmed, setConfirmed] = useState<Confirmed | null>(null);
   const [honeypot, setHoneypot] = useState("");
+  const [turnstileToken,setTurnstileToken] = useState("");
+  const [challengeReset,setChallengeReset] = useState(0);
   const startedAt = useRef<number>(0);
   const idempotencyKey = useRef<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -265,7 +268,7 @@ export function BookingFlow({
   }
 
   async function confirm() {
-    if (!service || !date || !time || submitting) return;
+    if (!service || !date || !time || submitting || !turnstileToken) return;
     const key = idempotencyKey.current ?? crypto.randomUUID();
     idempotencyKey.current = key;
     setSubmitting(true);
@@ -275,6 +278,7 @@ export function BookingFlow({
 
     const outcome = await submitWithRetry({
       idempotencyKey: key,
+      turnstileToken,
       service: service.slug,
       date,
       time,
@@ -282,6 +286,8 @@ export function BookingFlow({
       website: honeypot,
       elapsedMs: Date.now() - startedAt.current,
     });
+    setTurnstileToken("");
+    setChallengeReset(n => n + 1);
 
     if (outcome.kind === "confirmed") {
       writePending(null);
@@ -564,12 +570,13 @@ export function BookingFlow({
                 <button
                   type="button"
                   onClick={confirm}
-                  disabled={submitting || unknownOutcome}
+                  disabled={submitting || unknownOutcome || !turnstileToken}
                   aria-busy={submitting}
                   className={buttonClass("primary", "disabled:opacity-60")}
                 >
                   {submitting ? "Vahvistetaan…" : "Vahvista varaus"}
                 </button>
+                <Turnstile action="booking" onToken={setTurnstileToken} reset={challengeReset} />
               </div>
             </div>
           )}

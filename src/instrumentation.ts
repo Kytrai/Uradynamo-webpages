@@ -2,7 +2,7 @@ import type { Instrumentation } from "next";
 
 /** Logs every unhandled server error as structured JSON. */
 export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {
-  const e = error as { name?: string; message?: string; digest?: string; code?: string };
+  const e = error as { name?: string; digest?: string; code?: string };
   console.error(
     JSON.stringify({
       level: "error",
@@ -14,7 +14,6 @@ export const onRequestError: Instrumentation.onRequestError = async (error, requ
       routePath: context.routePath,
       errorName: e?.name,
       errorCode: e?.code,
-      errorMessage: e?.message?.slice(0, 200),
       digest: e?.digest,
     }),
   );

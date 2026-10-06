@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
+import { SECURITY_CSP } from "./src/lib/cloudflare/headers";
 
 initOpenNextCloudflareForDev();
 
@@ -11,7 +12,7 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
   {
     key: "Content-Security-Policy",
-    value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+    value: SECURITY_CSP,
   },
 ];
 
@@ -22,6 +23,7 @@ const supabaseIsLocal = supabaseUrl ? ["127.0.0.1", "localhost"].includes(supaba
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   images: {
+    unoptimized: true,
     formats: ["image/avif", "image/webp"],
     // Stock photos are served from Unsplash until the client's own photos are
     // added to /public/images (see src/content/images.ts).
