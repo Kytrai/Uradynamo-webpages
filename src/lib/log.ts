@@ -1,5 +1,6 @@
 /**
- * Structured, single-line JSON logs for Vercel's log viewer / log drains.
+ * Structured, single-line JSON logs for the deployment platform's log viewer
+ * or log drains.
  * Never pass personal data (names, emails, phone numbers, message bodies):
  * log ids, codes and counts only.
  */

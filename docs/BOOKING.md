@@ -97,7 +97,7 @@ Keskeiset testit:
 
 ## Valvonta (monitoring)
 
-Palvelin kirjoittaa rakenteiset JSON-lokit (näkyvät Vercelin Logs-näkymässä, ei henkilötietoja):
+Palvelin kirjoittaa rakenteiset JSON-lokit (näkyvät julkaisualustan lokinäkymässä, ei henkilötietoja):
 
 | Tapahtuma | Taso | Merkitys |
 | --- | --- | --- |
@@ -110,7 +110,7 @@ Palvelin kirjoittaa rakenteiset JSON-lokit (näkyvät Vercelin Logs-näkymässä
 | `email.failed` | error | **hälytys**: lähetys epäonnistui lopullisesti |
 | `server.exception` | error | käsittelemätön palvelinvirhe (`instrumentation.ts`) |
 
-Suositus: Vercel → Project → Logs → tallenna haut `level:error` ja aseta hälytys (tai log drain
+Suositus: tallenna lokihaku `level:error` ja aseta hälytys (tai log drain
 esim. Better Stackiin) tapahtumille `booking.db_unavailable`, `booking.error`, `email.failed` ja
 `server.exception`. Ylläpidon yleiskatsaus näyttää lisäksi epäonnistuneet viestit ja hylätyt
 varausyritykset.
@@ -119,8 +119,7 @@ varausyritykset.
 
 - Heti varauksen jälkeen (`after()`), ylläpidon yleiskatsauksen avautuessa, sekä ajastetusti
   `GET /api/cron/outbox` (vaatii `CRON_SECRET`).
-- Vercel Hobby -paketissa cron ajetaan kerran päivässä (`vercel.json`). Tiheämpi ajastus
-  (suositus 5 min) Supabasen pg_cronilla:
+- Tiheä ajastus (suositus 5 min) voidaan toteuttaa Supabasen pg_cronilla:
 
 ```sql
 -- Supabase → Database → Extensions: ota käyttöön pg_cron ja pg_net

@@ -48,7 +48,7 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      // www → apex (canonical). Vercel's domain settings do this too; this is a safety net.
+      // www → apex (canonical).
       {
         source: "/:path*",
         has: [{ type: "host", value: "www.uradynamo.fi" }],

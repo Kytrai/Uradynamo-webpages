@@ -16,8 +16,8 @@ function authorized(request: Request): boolean {
 }
 
 /**
- * GET /api/cron/outbox — retries due emails. Called by Vercel Cron and/or a
- * Supabase pg_cron job (see docs/BOOKING.md). Requires CRON_SECRET.
+ * GET /api/cron/outbox — retries due emails. Called by a scheduled job (for
+ * example Supabase pg_cron; see docs/BOOKING.md). Requires CRON_SECRET.
  * Also removes video uploads that were started but never completed.
  */
 export async function GET(request: Request) {

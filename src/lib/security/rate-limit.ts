@@ -30,7 +30,7 @@ function memoryHit(key: string, { windowSeconds, max }: Limit): boolean {
   return true;
 }
 
-/** Client IP as reported by the hosting platform (Vercel sets x-forwarded-for). */
+/** Client IP as reported by the hosting platform. */
 export function clientIp(headers: Headers): string {
   const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   return forwarded || headers.get("x-real-ip") || "unknown";

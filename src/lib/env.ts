@@ -31,7 +31,7 @@ export const env = {
   supabaseAnonKey: optional("SUPABASE_ANON_KEY"),
   /** Service role key: server-only, used for Storage uploads. Never expose. */
   supabaseServiceRoleKey: optional("SUPABASE_SERVICE_ROLE_KEY"),
-  /** Shared secret for scheduled jobs (Vercel Cron sends it as a Bearer token). */
+  /** Shared secret for scheduled jobs (sent as a Bearer token). */
   cronSecret: optional("CRON_SECRET"),
   /** Resend API base URL (overridable for tests). */
   resendApiUrl: (optional("RESEND_API_URL") ?? "https://api.resend.com").replace(/\/+$/, ""),

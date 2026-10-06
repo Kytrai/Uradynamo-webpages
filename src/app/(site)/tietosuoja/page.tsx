@@ -114,7 +114,7 @@ export default async function PrivacyPage() {
         <p>Käytämme luotettavia palveluntarjoajia, jotka käsittelevät tietoja puolestamme:</p>
         <ul>
           <li>
-            <strong>Vercel Inc.</strong> – verkkosivuston ylläpito ja palvelinympäristö.
+            <strong>Cloudflare, Inc.</strong> – verkkosivuston ylläpito ja palvelinympäristö.
           </li>
           <li>
             <strong>Supabase Inc.</strong> – ajanvarausten ja sivuston sisällön tietokanta, kuvien ja videoiden tallennus ja

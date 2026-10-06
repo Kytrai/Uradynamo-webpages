@@ -19,7 +19,7 @@ import { allStoredContent } from "./store";
  */
 
 export const MEDIA_LIMITS = {
-  maxUploadBytes: 4 * 1024 * 1024, // below Vercel's 4.5 MB request limit; the admin UI downsizes first
+  maxUploadBytes: 4 * 1024 * 1024, // the admin UI downsizes images before upload
   minDimension: 200,
   maxInputPixels: 50_000_000,
   maxStoredDimension: 2400,

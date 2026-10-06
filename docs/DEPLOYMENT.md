@@ -1,8 +1,8 @@
 # UraDynamo – tuotantoon vienti
 
-Järjestys: **Supabase → Resend → Vercel → smoke test → Cloudflare DNS**.
+Järjestys: **Supabase → Resend → Cloudflare Workers → smoke test → domain**.
 Älä tulosta salaisuuksia lokeihin tai commitoi niitä. Kaikki avaimet kuuluvat
-Vercelin Environment Variables -asetuksiin.
+Cloudflare Workersin salaisuuksiin tai ympäristömuuttujiin.
 
 ---
 
@@ -14,7 +14,7 @@ Vercelin Environment Variables -asetuksiin.
 2. **Authentication → Sign In / Providers**:
    - *Allow new users to sign up*: **pois päältä** (ei julkista rekisteröitymistä).
    - *Email* provider: päällä (ylläpitäjät kirjautuvat sähköpostilla ja salasanalla).
-   - *Site URL*: `https://uradynamo.fi` (tai aluksi *.vercel.app-osoite).
+   - *Site URL*: `https://uradynamo.fi`.
 3. Aja migraatiot (tietokanta, RLS, Storage-bucket `media`) ja perusdata:
    ```bash
    npx supabase link --project-ref <ref>
@@ -34,7 +34,7 @@ Vercelin Environment Variables -asetuksiin.
    suoraan Storageen kertakäyttöisellä allekirjoitetulla osoitteella).
    Videot kuluttavat tallennustilaa ja siirtokapasiteettia; Free-paketissa molemmat ovat rajallisia.
    Pitkät tai paljon katsotut videot kannattaa julkaista YouTubessa/Vimeossa ja lisätä linkkinä.
-6. Sovelluksen `DATABASE_URL` Verceliin on **Transaction pooler** (portti **6543**).
+6. Sovelluksen `DATABASE_URL` on Supabasen **Transaction pooler** (portti **6543**).
 7. (Suositus) Sähköpostien uudelleenyritys 5 min välein pg_cronilla, ks. `docs/BOOKING.md`.
 
 Varausten ja sisällön hallinta tapahtuu ylläpitopaneelissa (/admin, ks. `docs/ADMIN.md`).
@@ -62,11 +62,10 @@ Supabase-dashboard on varalla teknisiin tarpeisiin.
 
 ---
 
-## 3. Vercel
+## 3. Cloudflare Workers
 
-1. Vercel → Add New Project → tuo GitHub-repo `arcticpearl-tech/uradynamo-webpages`
-   (Framework: Next.js, oletusasetukset).
-2. Environment Variables (Production ja Preview):
+1. Luo Cloudflareen Workers-projekti ja yhdistä GitHub-repo `arcticpearl-tech/uradynamo-webpages`.
+2. Aseta tuotantoympäristöön ympäristömuuttujat:
 
    | Muuttuja | Arvo |
    | --- | --- |
@@ -80,43 +79,31 @@ Supabase-dashboard on varalla teknisiin tarpeisiin.
    | `SUPABASE_ANON_KEY` | Supabase publishable/anon key (ylläpidon kirjautuminen) |
    | `SUPABASE_SERVICE_ROLE_KEY` | service role key (vain palvelimella: kuvien tallennus) |
    | `CRON_SECRET` | `openssl rand -hex 32` (sähköpostien uudelleenyritys) |
-   | `NEXT_PUBLIC_SITE_URL` | aluksi `https://<projekti>.vercel.app`, DNS-vaihdon jälkeen `https://uradynamo.fi` |
+   | `NEXT_PUBLIC_SITE_URL` | `https://uradynamo.fi` |
 
-3. Deploy. Production URL näkyy muodossa `https://<projekti>.vercel.app`.
+3. Julkaise projekti ja liitä siihen `uradynamo.fi` sekä `www.uradynamo.fi`.
 4. **Tuotantovarmistus** (pakollinen): oikea testivaraus, idempotenssi, tuplavarauksen esto,
    admin, sähköposti ja peruutus automaattisesti:
    ```bash
-   BASE_URL=https://<projekti>.vercel.app ADMIN_EMAIL=… ADMIN_PASSWORD=… TEST_EMAIL=<luettava osoite> \
+   BASE_URL=https://uradynamo.fi ADMIN_EMAIL=… ADMIN_PASSWORD=… TEST_EMAIL=<luettava osoite> \
      npm run verify:production
    ```
    Tarkista lisäksi selaimella: etusivu, palvelusivut, ajanvaraus mobiilissa, yhteydenotto,
    ylläpidon kirjautuminen, tekstin muutos + julkaisu, kuvan vaihto ja ajan estäminen (docs/ADMIN.md).
-5. Valvonta: Vercel → Logs → hälytykset tapahtumille `booking.db_unavailable`, `booking.error`,
+5. Valvonta: aseta Cloudflaren lokeihin hälytykset tapahtumille `booking.db_unavailable`, `booking.error`,
    `email.failed`, `server.exception` (ks. docs/BOOKING.md).
 
 ---
 
-## 4. Cloudflare DNS → Vercel (uradynamo.fi)
+## 4. Cloudflare-domain (uradynamo.fi)
 
 **Ennen muutoksia:** vie nykyinen zone (Cloudflare → DNS → Records → Export) ja
 tallenna se. Älä poista tai muuta MX-, SPF-, DKIM-, DMARC- tai muita TXT-tietueita.
 
-1. Vercel → Project → Settings → Domains → lisää `uradynamo.fi` ja `www.uradynamo.fi`.
-   Valitse `www.uradynamo.fi` → **Redirect to `uradynamo.fi` (308)**.
-2. Vercel näyttää tarvittavat tietueet. Tyypillisesti:
-
-   | Tyyppi | Nimi | Arvo | Proxy |
-   | --- | --- | --- | --- |
-   | A | `@` (uradynamo.fi) | `76.76.21.21` | **DNS only** (harmaa pilvi) |
-   | CNAME | `www` | `cname.vercel-dns.com` | **DNS only** |
-
-   Käytä aina Vercelin näyttämiä arvoja, jos ne poikkeavat yllä olevista.
-   Korvaa vain nykyiset web-tietueet (`@` A/AAAA/CNAME ja `www`), älä muita.
-   Jos juuressa on vanhan sivuston AAAA-tietue, poista se (muuten osa liikenteestä menee vanhaan palvelimeen).
-3. Odota, että Vercel näyttää domainit *Valid Configuration* ja on myöntänyt
-   HTTPS-sertifikaatin (yleensä minuutteja).
-4. Päivitä `NEXT_PUBLIC_SITE_URL=https://uradynamo.fi` ja tee redeploy (canonical, sitemap ja robots).
-5. Tarkista:
+1. Liitä `uradynamo.fi` ja `www.uradynamo.fi` Workers-projektiin. Korvaa vain nykyiset
+   web-tietueet (`@` A/AAAA/CNAME ja `www`), älä sähköpostitietueita.
+2. Luo Cloudflaren Redirect Rule, joka ohjaa `www.uradynamo.fi` osoitteeseen `https://uradynamo.fi`.
+3. Tarkista:
    ```bash
    curl -sI https://uradynamo.fi | head -1            # 200
    curl -sI https://www.uradynamo.fi | grep -i location  # → https://uradynamo.fi/
@@ -128,6 +115,6 @@ Sovelluksessa on lisäksi varmistuksena `www → apex` -redirect (`next.config.t
 
 ### Myöhemmin: lsts.fi → uradynamo.fi
 
-Kun uusi sivusto on todettu toimivaksi: Cloudflaressa `lsts.fi`-zonelle
-*Rules → Redirect Rules* → kaikki pyynnöt 301 → `https://uradynamo.fi`
-(tai lisää `lsts.fi` Vercel-projektiin redirect-domainiksi). Säilytä lsts.fi:n sähköpostitietueet.
+Kun uusi sivusto on todettu toimivaksi, luo `lsts.fi`-zonelle Cloudflaressa
+Redirect Rule, joka ohjaa kaikki pyynnöt 301-tilakoodilla osoitteeseen
+`https://uradynamo.fi`. Säilytä lsts.fi:n sähköpostitietueet.

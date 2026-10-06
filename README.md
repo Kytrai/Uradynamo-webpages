@@ -2,7 +2,7 @@
 
 UraDynamo Oy:n verkkosivusto: *Osaamista, hyvinvointia ja suuntaa tulevaisuuteen.*
 
-Next.js 16 (App Router, TypeScript) · Tailwind CSS 4 · Supabase (Postgres, Auth, Storage) · Resend · Vercel · Cloudflare DNS.
+Next.js 16 (App Router, TypeScript) · Tailwind CSS 4 · Supabase (Postgres, Auth, Storage) · Resend · Cloudflare Workers.
 
 - **Ajanvaraus**: tuotantotasoinen, tietokantavetoinen ja testattu (docs/BOOKING.md)
 - **Ylläpito /admin**: sisällönhallinta (luonnos/julkaisu, esikatselu, versiot, kuvat, kuvagalleriat ja videot) ja kalenterin hallinta (docs/ADMIN.md)
@@ -31,7 +31,7 @@ src/components/   UI (brand/, layout/, home/, service/, booking/, contact/, ui/)
 src/lib/          ajanvarauslogiikka, tietokanta, sähköposti, validointi, rate limit
 supabase/         migraatiot (taulut, constraintit, triggerit, RLS, Storage) ja seed-data
 tests/            unit- ja integraatiotestit (Vitest), E2E (Playwright)
-docs/             DEPLOYMENT.md (Supabase, Resend, Vercel, Cloudflare), CONTENT.md
+docs/             DEPLOYMENT.md (Supabase, Resend, Cloudflare), CONTENT.md
 ```
 
 ## Kehitys

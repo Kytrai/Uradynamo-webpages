@@ -1,6 +1,6 @@
 import type { Instrumentation } from "next";
 
-/** Logs every unhandled server error as structured JSON (visible in Vercel logs). */
+/** Logs every unhandled server error as structured JSON. */
 export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {
   const e = error as { name?: string; message?: string; digest?: string; code?: string };
   console.error(
