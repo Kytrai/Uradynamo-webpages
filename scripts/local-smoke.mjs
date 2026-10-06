@@ -43,7 +43,7 @@ child.stderr.on('data',data => { output += data.toString(); });
 const admin = (path,method = 'GET',body,headers = {}) => fetch(`${base}${path}`,{method,headers:{origin:base,
   cookie:`__Host-uradynamo_session=${token}`,'x-csrf-token':csrf,...(body && !(body instanceof FormData) ? {'Content-Type':'application/json'} : {}),...headers},
   body:body instanceof FormData ? body : body ? JSON.stringify(body) : undefined});
-const locks = () => sql('SELECT count(*) AS n FROM booking_slot_locks')[0].n;
+let remaining;
 
 function png(width,height) {
   const crcTable = Array.from({length:256},(_,n) => { let c = n; for (let k = 0;k < 8;k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -80,7 +80,6 @@ try {
   check(booking.status === 503 && (await booking.json()).error === 'email_not_configured','public booking closed: email_not_configured');
   const login = await fetch(`${base}/api/admin/login`,{method:'POST',headers:{origin:base,'Content-Type':'application/json'},body:JSON.stringify({email:owner})});
   check(login.status === 503 && (await login.json()).error === 'email_not_configured','admin login: email_not_configured');
-  check(sql('SELECT count(*) AS n FROM admin_magic_links')[0].n === 1,'admin login created no magic link');
   check((await (await fetch(`${base}/ajanvaraus`)).text()).includes('Ajanvaraus ei ole juuri nyt käytettävissä'),'booking page shows unavailable state, no email promise');
 
   // Admin authorization.
@@ -99,19 +98,22 @@ try {
   const [a,b] = await Promise.all([admin('/api/admin/bookings','POST',{...slot,idempotencyKey:randomUUID()}),admin('/api/admin/bookings','POST',{...slot,idempotencyKey:randomUUID()})]);
   check([a.status,b.status].sort().join() === '201,409','two simultaneous same-slot bookings: exactly one succeeds, other 409');
   const created = (await (a.status === 201 ? a : b).json()).booking;
-  check(sql("SELECT count(*) AS n FROM bookings WHERE status = 'confirmed'")[0].n === 1 && locks() === 60,'exactly 1 booking and 60 lock rows');
+  const confirmed = async () => (await (await admin('/api/admin/bookings?filter=all')).json()).bookings.filter(row => row.status === 'confirmed');
+  check((await confirmed()).length === 1,'exactly 1 booking stored');
   const key = randomUUID();
   const first = await admin('/api/admin/bookings','POST',{...slot,time:day.slots.at(-1),idempotencyKey:key});
   const replay = await admin('/api/admin/bookings','POST',{...slot,time:day.slots.at(-1),idempotencyKey:key});
-  check(first.status === 201 && replay.status === 201 && (await replay.json()).booking.id === (await first.json()).booking.id,'idempotent retry returns the original booking');
+  remaining = (await first.json()).booking.id;
+  check(first.status === 201 && replay.status === 201 && (await replay.json()).booking.id === remaining,'idempotent retry returns the original booking');
   const overlap = await admin('/api/admin/bookings','POST',{...slot,time:day.slots[1],idempotencyKey:randomUUID()});
   check(overlap.status === 409,'overlapping booking rejected');
-  check(sql("SELECT count(*) AS n FROM email_outbox WHERE status = 'pending' AND attempts = 0")[0].n === 4,'outbox jobs wait untouched without Resend');
-  check((await admin(`/api/admin/bookings/${created.id}/cancel`,'POST',{})).status === 200 && locks() === 60,'cancellation releases exactly that booking\'s locks');
-  check((await (await fetch(`${base}/api/booking/availability?service=uraohjaus&from=${day.date}&to=${day.date}`)).json()).days[0].slots.includes(day.slots[0]),'cancelled slot is available again');
+  check((await admin(`/api/admin/bookings/${created.id}/cancel`,'POST',{})).status === 200,'admin cancellation succeeds');
+  const remainingRows = await confirmed();
+  check(remainingRows.length === 1 && remainingRows[0].id === remaining,'only the other booking remains confirmed');
+  check((await (await fetch(`${base}/api/booking/availability?service=uraohjaus&from=${day.date}&to=${day.date}`)).json()).days[0]?.slots.includes(day.slots[0]),'cancelled slot is available again');
 
   // Availability administration.
-  check((await admin('/api/admin/availability','POST',{date:day.date,kind:'closed',reason:'smoke'})).status === 200,'closed day exception saved');
+  check((await admin('/api/admin/availability','POST',{date:day.date,kind:'closed',wholeDay:true,reason:'smoke'})).status === 200,'closed day exception saved');
   check((await (await fetch(`${base}/api/booking/availability?service=uraohjaus&from=${day.date}&to=${day.date}`)).json()).days.length === 0,'closed day has no slots');
 
   // CMS publish appears on the public page.
@@ -140,4 +142,14 @@ try {
   if (process.platform === 'win32') spawnSync('taskkill',['/PID',String(child.pid),'/T','/F']);
   else child.kill('SIGTERM');
 }
+
+// Direct D1 assertions only after the Worker has stopped: a second process must
+// not open the local state while workerd is using it.
+await new Promise(resolve => setTimeout(resolve,2000));
+const lockOwners = sql('SELECT booking_id, count(*) AS n FROM booking_slot_locks GROUP BY booking_id');
+check(lockOwners.length === 1 && lockOwners[0].booking_id === remaining && lockOwners[0].n === 60,
+  'exactly 60 lock rows, all owned by the one confirmed 60-minute booking (cancelled booking released its 60)');
+check(sql("SELECT count(*) AS n FROM email_outbox WHERE status = 'pending' AND attempts = 0 AND first_attempt_at IS NULL")[0].n === 5
+  && sql('SELECT count(*) AS n FROM email_outbox')[0].n === 5,'all 5 email jobs (2+2 confirmations, 1 cancellation) wait untouched without Resend');
+check(sql('SELECT count(*) AS n FROM admin_magic_links')[0].n === 1,'admin login attempt created no magic link');
 console.log('LOCAL SMOKE PASS');
