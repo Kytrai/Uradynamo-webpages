@@ -1,0 +1,47 @@
+import { ApiError, first, sha256, type CloudflareEnv } from './types';
+
+export function requireOrigin(request: Request, env: CloudflareEnv) {
+  const origin = request.headers.get('origin');
+  const expected = new URL(env.APP_BASE_URL).origin;
+  if (!origin || origin !== expected || new URL(request.url).origin !== expected) throw new ApiError('forbidden',403);
+}
+export async function limitedBody(request: Request, max = 16_000): Promise<Uint8Array> {
+  const reader = request.body?.getReader();
+  if (!reader) throw new ApiError('invalid_request');
+  const chunks: Uint8Array[] = []; let length = 0;
+  while (true) {
+    const { done,value } = await reader.read();
+    if (done) break;
+    length += value.length;
+    if (length > max) { await reader.cancel(); throw new ApiError('too_large',413); }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(length); let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.length; }
+  return bytes;
+}
+export async function jsonBody(request: Request) {
+  if (!request.headers.get('content-type')?.includes('application/json')) throw new ApiError('invalid_request');
+  try { return JSON.parse(new TextDecoder().decode(await limitedBody(request))) as Record<string, unknown>; }
+  catch (error) { if (error instanceof ApiError) throw error; throw new ApiError('invalid_request'); }
+}
+export async function rateLimit(env: CloudflareEnv, request: Request, action: string, max: number, minutes: number, now = Date.now()) {
+  if (!env.RATE_LIMIT_SECRET) throw new ApiError('unavailable',503);
+  // CF-Connecting-IP is populated by Cloudflare, not a client-controlled XFF.
+  const key = await sha256(`${env.RATE_LIMIT_SECRET}:${action}:${request.headers.get('cf-connecting-ip') ?? 'local'}`);
+  const window = Math.floor(now / (minutes * 60_000));
+  const row = await first<{ count: number }>(env.DB, `INSERT INTO rate_limits(key,count,window_end) VALUES(?,1,?)
+    ON CONFLICT(key) DO UPDATE SET count = count + 1 RETURNING count`,`${key}:${window}`,(window + 1) * minutes * 60_000);
+  if (!row || row.count > max) throw new ApiError('rate_limited',429);
+}
+export async function turnstile(env: CloudflareEnv, request: Request, token: unknown, action: string, transport: typeof fetch = fetch) {
+  if (!env.TURNSTILE_SECRET_KEY || typeof token !== 'string' || token.length > 2048 || !token) throw new ApiError('turnstile_failed',403);
+  try {
+    const response = await transport('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret:env.TURNSTILE_SECRET_KEY,response:token,
+        remoteip:request.headers.get('cf-connecting-ip') ?? undefined}),signal:AbortSignal.timeout(10_000),
+    });
+    const result = await response.json() as { success: boolean; hostname: string; action: string };
+    if (!response.ok || !result.success || result.hostname !== new URL(env.APP_BASE_URL).hostname || result.action !== action) throw new Error();
+  } catch { throw new ApiError('turnstile_failed',403); }
+}
