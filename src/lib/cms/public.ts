@@ -39,7 +39,7 @@ const missing: SiteImage = { src: "", alt: "", width: 1600, height: 1200 };
 const builtin = (ref: string) => (images as Record<string, SiteImage>)[ref.slice(8)] ?? missing;
 
 /** Resolves image references ("builtin:<name>" or "media:<uuid>") to displayable images. */
-export async function imageResolver(..._contents: unknown[]): Promise<ImageResolver> {
+export async function imageResolver(): Promise<ImageResolver> {
   const cf = cloudflareEnv();
   if (!cf) return (ref) => (ref.startsWith("builtin:") ? builtin(ref) : missing);
   const uploaded = new Map((await query<MediaRow>(cf.DB, "SELECT * FROM media")).map((row) => [row.id, mediaItem(row)]));
@@ -54,7 +54,7 @@ export type ResolvedVideo = { src: string; type: "video/mp4" | "video/webm"; wid
 export type VideoResolver = (ref: string) => ResolvedVideo | null;
 
 /** Resolves uploaded videos ("video:<uuid>") to playable R2 files served by the Worker. */
-export async function videoResolver(..._contents: unknown[]): Promise<VideoResolver> {
+export async function videoResolver(): Promise<VideoResolver> {
   const cf = cloudflareEnv();
   if (!cf) return () => null;
   const items = new Map((await listVideos(cf.DB)).map((row) => [`video:${row.id}`, {

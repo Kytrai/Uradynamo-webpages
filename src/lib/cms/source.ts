@@ -42,7 +42,7 @@ export async function loadHome(mode: ContentMode = {}) {
     ...serviceAreas.map((a) => load<ServiceContent>(a.slug, mode)),
   ]);
   const areas: ServiceArea[] = serviceAreas.map((a, i) => ({ slug: a.slug, href: a.href, content: services[i] }));
-  const [img, vid] = await Promise.all([imageResolver(home, about, services), videoResolver(home.videos)]);
+  const [img, vid] = await Promise.all([imageResolver(), videoResolver()]);
   return { home, about, areas, img, vid };
 }
 
@@ -53,13 +53,13 @@ export async function loadService(slug: string, mode: ContentMode = {}) {
   const others = serviceAreas
     .map((a, i) => ({ slug: a.slug, href: a.href, title: contents[i].title }))
     .filter((o) => o.slug !== slug);
-  const [img, vid] = await Promise.all([imageResolver(content), videoResolver(content.videos)]);
+  const [img, vid] = await Promise.all([imageResolver(), videoResolver()]);
   return { area: serviceAreas[index], content, others, img: img as ImageResolver, vid };
 }
 
 export async function loadAbout(mode: ContentMode = {}) {
   const [about, home] = await Promise.all([load<AboutContent>("uradynamo", mode), load<HomeContent>("etusivu", mode)]);
-  const [img, vid] = await Promise.all([imageResolver(about), videoResolver(about.videos)]);
+  const [img, vid] = await Promise.all([imageResolver(), videoResolver()]);
   return { about, home, img, vid };
 }
 
