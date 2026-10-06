@@ -95,6 +95,13 @@ apex-osoitteeseen polku ja kyselyparametrit säilyttäen. Kun `uradynamo.fi`-zon
    tietueita tarkistamatta, mihin ne kuuluvat.
 3. Tarkista: `curl -I https://uradynamo.fi/`, `curl -I "https://www.uradynamo.fi/ajanvaraus?x=1"`
    (301 → `https://uradynamo.fi/ajanvaraus?x=1`), suora lataus `/ajanvaraus`, `/admin/login`, `/api/health`.
+4. Aja varmistukset oikeaa domainia vastaan:
+   `READINESS_BASE_URL=https://uradynamo.fi node scripts/readiness-smoke.mjs` ja
+   `BASE_URL=https://uradynamo.fi node .wrangler/production-verify.mjs --confirm-production` (ks. yllä).
+   Tarkista, että `https://uradynamo.fi/robots.txt` sallii indeksoinnin ja ettei vastauksissa ole `X-Robots-Tag`-otsaketta.
+5. Poista väliaikainen osoite: `"workers_dev": false` `wrangler.jsonc`:ssa ja `npm run deploy`.
+   (`https://uradynamo-webpages.t3jato02.workers.dev` on käytössä vain tuotantovarmennukseen, on noindex
+   eikä hyväksy kirjoituksia, koska POST-pyynnöt on sidottu osoitteeseen `https://uradynamo.fi`.)
 
 ## Resendin käyttöönotto (viimeinen vaihe)
 

@@ -1,8 +1,9 @@
 # Cloudflare migration record
 
-Status: **PARTIAL**. The Cloudflare backend is deployed and verified against production
-bindings; Supabase is removed. Remaining: the `uradynamo.fi` domain (not yet registered/delegated,
-NXDOMAIN on 2026-10-06) and Resend email configuration. Operating runbook: docs/DEPLOYMENT.md.
+Status: **PARTIAL_DOMAIN_AND_RESEND_ONLY**. The application runtime, D1, R2, Queue, Cloudflare HTTPS
+routing and browser rendering are proven on the deployed Worker (temporary workers.dev URL); Supabase
+is removed. Remaining: (1) register/delegate `uradynamo.fi` (NXDOMAIN on 2026-10-06) and attach it;
+(2) configure Resend and complete email and magic-link acceptance. Operating runbook: docs/DEPLOYMENT.md.
 
 ## Current production state (2026-10-06)
 
@@ -10,9 +11,9 @@ NXDOMAIN on 2026-10-06) and Resend email configuration. Operating runbook: docs/
 | --- | --- |
 | Account | `16945ab3a63add670c69246f14f317a5` |
 | Worker | `uradynamo-webpages` (the pre-existing Worker; no other Worker created) |
-| Deployed version | `d91bf5fd-f802-49b7-a661-2392a718c74f` from Git `556ac80` (Instagram icon links) |
-| Earlier versions (rollback) | `063f83dd-994f-45f1-8f7d-e791600c4369` (Git `dc5048a`); `f6930002-2703-48fd-bc73-e2b96623d157` (Git `05e5269`); `3afa884b-42d2-4937-a5b9-933666f69833` (original dashboard template + secrets) |
-| Public hostname | none yet: `workers_dev` and preview URLs are off and the domain does not exist |
+| Deployed version | `24bb814d-83b5-49a4-a591-1c44153606fe` from Git `c1bd54e` (later commits: scripts/docs only; a Cloudflare Git build of the pushed branch may add an equivalent version) |
+| Earlier versions (rollback) | `87c095d6-d002-414a-8747-b06c0446ea64` (Git `269e6fa`); `71ce7a59-3d6a-4d5b-b870-6004ed7bc989` (Git `12b32cc`); `d91bf5fd-f802-49b7-a661-2392a718c74f` (Git `556ac80`); `063f83dd-994f-45f1-8f7d-e791600c4369` (Git `dc5048a`); `f6930002-2703-48fd-bc73-e2b96623d157` (Git `05e5269`); `3afa884b-42d2-4937-a5b9-933666f69833` (original dashboard template + secrets) |
+| Public hostname | TEMPORARY `https://uradynamo-webpages.t3jato02.workers.dev` (noindex, robots Disallow all; POST APIs answer 403 there because writes are pinned to `https://uradynamo.fi`). Disable `workers_dev` once the domain is attached. Preview URLs off. |
 | D1 | `uradynamo-prod` `00ef88e3-ae18-4769-9624-896b0d754316`, jurisdiction `eu`, migrations 0001–0003 applied |
 | R2 | `uradynamo-media-prod`, jurisdiction `eu` (created 2026-10-06) |
 | Queues | `uradynamo-email-prod` (producer + consumer), DLQ `uradynamo-email-dlq` |
@@ -23,7 +24,8 @@ NXDOMAIN on 2026-10-06) and Resend email configuration. Operating runbook: docs/
 
 D1 Time Travel bookmarks: before migrations `00000004-00000000-000050fc-8b633f7bf14bdee38fab633cfac23625`;
 before the production verification runs `00000006-00000002-000050fc-8757c690314d5576e22934e399d0f97a`
-(version `f6930002`) and `00000009-00000000-000050fc-8c44f7912c5982babdceb34f204cd0b3` (version `063f83dd`).
+(version `f6930002`), `00000009-00000000-000050fc-8c44f7912c5982babdceb34f204cd0b3` (version `063f83dd`)
+and `00000014-00000000-000050fc-bd8edc809e94ad9f8f7e46b3563d01d3` (version `24bb814d`).
 After verification production holds only seed data (5 services, settings, 5 weekly rules) and no
 bookings, contacts, outbox rows, media, sessions or magic links.
 
@@ -74,6 +76,25 @@ actions and components, Supabase integration/E2E tests and mocks, `create-admin`
 `verify-production` scripts, the `postgres`, `supabase` and `sharp` packages, Supabase env variables,
 CI services and Next image host. The privacy notice lists Cloudflare (EU D1/R2, Turnstile) and Resend.
 No runtime, configuration or dependency reference to Supabase or Postgres remains.
+
+## HTTPS and browser verification on workers.dev (version `24bb814d`)
+
+- GET smoke 24/24: all public pages, booking, admin login, robots, sitemap, health, services,
+  admin APIs 401, admin redirect, 404, crawler user agents.
+- HTTP checks 37/37: security headers (nosniff, Referrer-Policy, Permissions-Policy, X-Frame-Options DENY,
+  CSP with frame-ancestors 'none'), noindex + Disallow-all robots on workers.dev, canonical/og:url/sitemap
+  only `https://uradynamo.fi`, JS/CSS/fonts/images 200, `/_next/static` immutable caching, direct
+  refresh, JSON 404 for unknown `/api/*`, `/media/*` 404 without HTML fallthrough, HTML 404 page,
+  malformed/cross-origin mutations 403, no Supabase reference in HTML, bundles or CSP.
+- Real browser (Chromium, 1440×900 and iPhone 13): 12 pages each, no horizontal overflow, fonts and images
+  loaded, no page errors, mobile menu and client navigation work, booking page shows the unavailable
+  state without any email promise, no admin session cookie. Only third-party hosts: images.unsplash.com
+  and challenges.cloudflare.com (Turnstile returns 400 on workers.dev because the widget is limited to
+  uradynamo.fi; expected).
+- `scripts/production-verify.ts` with `BASE_URL` 24/24, including HTTPS booking status, availability and
+  `/media` delivery/404-after-delete; cleanup 0 rows/objects.
+- Fixed during this run: canonical origin was `http://localhost:3000` in Cloudflare builds; hashed assets
+  were not cached; booking page lead still promised an emailed confirmation while booking was closed.
 
 ## Remaining steps
 
