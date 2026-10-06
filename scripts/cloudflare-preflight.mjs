@@ -15,9 +15,21 @@ try {
   console.error('Deployment blocked: cannot verify production secret names. Authenticate Wrangler and follow the migration runbook.');
   process.exit(1);
 }
-const required = ['RESEND_API_KEY','TURNSTILE_SECRET_KEY','RATE_LIMIT_SECRET','ADMIN_EMAIL','EMAIL_FROM','NEXT_PUBLIC_TURNSTILE_SITE_KEY'];
-const missing = required.filter(name => !names.has(name) && !new RegExp(`"${name}"\\s*:`).test(config));
+const configured = name => names.has(name) || new RegExp(`"${name}"\\s*:`).test(config);
+const required = ['TURNSTILE_SECRET_KEY','RATE_LIMIT_SECRET','NEXT_PUBLIC_TURNSTILE_SITE_KEY'];
+const missing = required.filter(name => !configured(name));
 if (missing.length) {
   console.error(`Deployment blocked: missing production configuration names: ${missing.join(', ')}.`);
   process.exit(1);
 }
+// Email is optional: without it the Worker runs with public booking and admin
+// login disabled (email_not_configured). Report it, never block on it.
+const email = ['RESEND_API_KEY','EMAIL_FROM','ADMIN_EMAIL'].filter(name => !configured(name));
+if (email.length) console.warn(`Email not configured (${email.join(', ')}): public booking and admin login stay disabled.`);
+// Deploy only committed code, so the deployed version maps to exactly one Git SHA.
+const dirty = execFileSync('git',['status','--porcelain','--untracked-files=no'],{encoding:'utf8'}).trim();
+if (dirty) {
+  console.error('Deployment blocked: commit or stash tracked changes first.');
+  process.exit(1);
+}
+console.log(`Preflight OK at ${execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()}`);

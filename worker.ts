@@ -11,7 +11,13 @@ import { serveMedia } from './src/lib/cloudflare/media-route';
 
 const worker = {
   async fetch(request: Request,env: CloudflareEnv,ctx: ExecutionContext) {
-    const path = new URL(request.url).pathname;
+    const url = new URL(request.url), path = url.pathname;
+    // www → canonical apex, permanently, keeping path and query string.
+    const canonical = new URL(env.APP_BASE_URL);
+    if (url.hostname === `www.${canonical.hostname}`) {
+      url.hostname = canonical.hostname;
+      return Response.redirect(url.toString(),301);
+    }
     let response: Response;
     if (path.startsWith('/api/')) response = await handleApi(request,env);
     else if (path.startsWith('/media/')) response = await serveMedia(request,env);
