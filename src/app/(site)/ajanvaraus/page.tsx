@@ -8,6 +8,7 @@ import { getDb } from "@/lib/db";
 import { pageMetadata } from "@/lib/seo";
 import { cloudflareEnv } from "@/lib/cloudflare/context";
 import { services as d1Services } from "@/lib/cloudflare/booking";
+import { emailConfigured } from "@/lib/cloudflare/types";
 
 export const metadata = pageMetadata({
   title: bookingTexts.meta.title,
@@ -18,6 +19,8 @@ export const metadata = pageMetadata({
 async function loadServices(): Promise<BookingServiceOption[] | null> {
   const cf = cloudflareEnv();
   if (cf) {
+    // Closed until email works: see the public booking gate in cloudflare/api.ts.
+    if (!emailConfigured(cf)) return null;
     try { return (await d1Services(cf.DB)).map(s => ({slug:s.slug,name:s.name,description:s.description,duration:s.duration_minutes})); }
     catch { return null; }
   }

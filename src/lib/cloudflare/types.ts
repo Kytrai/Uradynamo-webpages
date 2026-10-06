@@ -2,15 +2,27 @@ export interface CloudflareEnv {
   DB: D1Database;
   MEDIA: R2Bucket;
   EMAIL_QUEUE: { send(message: { outboxId: string }): Promise<unknown> };
-  RESEND_API_KEY: string;
-  ADMIN_EMAIL: string;
-  EMAIL_FROM: string;
+  // Email configuration is optional: the Worker, D1, R2 and admin APIs run
+  // without it, and email-dependent features report email_not_configured.
+  RESEND_API_KEY?: string;
+  ADMIN_EMAIL?: string;
+  EMAIL_FROM?: string;
   EMAIL_REPLY_TO?: string;
   APP_BASE_URL: string;
   TURNSTILE_SECRET_KEY: string;
   NEXT_PUBLIC_TURNSTILE_SITE_KEY?: string;
   RATE_LIMIT_SECRET: string;
 }
+
+/** True only when Resend can actually deliver to customers and to the owner. */
+export const emailConfigured = (env: CloudflareEnv) => Boolean(env.RESEND_API_KEY && env.EMAIL_FROM && env.ADMIN_EMAIL);
+
+/**
+ * Outbox recipient for owner notifications. Resolved to ADMIN_EMAIL at delivery
+ * time, so trusted server config (never the client) decides where they go and
+ * messages stored before email is configured are still delivered later.
+ */
+export const OWNER_RECIPIENT = 'owner';
 
 export class ApiError extends Error {
   constructor(public code: string, public status = 400) { super(code); }

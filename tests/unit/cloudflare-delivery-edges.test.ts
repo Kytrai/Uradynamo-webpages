@@ -27,7 +27,7 @@ beforeEach(async () => {
     .map(table => env.DB.prepare(`DELETE FROM ${table}`)));
 });
 async function loginJob() {
-  await requestMagicLink(env, env.ADMIN_EMAIL, now);
+  await requestMagicLink(env, env.ADMIN_EMAIL!, now);
   const job = await first<{ id: string; payload: string }>(env.DB, "SELECT id,payload FROM email_outbox WHERE event_type = 'admin-login'");
   return { ...job!, token: /token=([a-f0-9]{64})/.exec(JSON.parse(job!.payload).text)![1] };
 }

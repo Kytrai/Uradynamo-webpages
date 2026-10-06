@@ -21,6 +21,9 @@ export function CloudflareLogin() {
     try {
       const response = await fetch(magic ? '/api/admin/verify' : '/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify(magic ? {token:magic} : {email,turnstileToken:token})});
+      if (response.status === 503 && (await response.json().catch(() => ({}))).error === 'email_not_configured') {
+        setStatus('Kirjautuminen ei ole vielä käytössä: sähköpostipalvelua ei ole määritetty.'); return;
+      }
       if (!response.ok) throw new Error();
       if (magic) { router.push('/admin'); router.refresh(); return; }
       setStatus('Jos osoitteella on ylläpito-oikeus, saat kirjautumislinkin sähköpostiisi. Linkki on voimassa 15 minuuttia.');

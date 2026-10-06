@@ -1,12 +1,14 @@
-import { ApiError, first, randomToken, sha256, type CloudflareEnv } from './types';
+import { ApiError, emailConfigured, first, OWNER_RECIPIENT, randomToken, sha256, type CloudflareEnv } from './types';
 import { enqueueEntity, outboxStatement } from './booking';
 
 export const SESSION_COOKIE = '__Host-uradynamo_session';
 const tokenPattern = /^[a-f0-9]{64}$/;
 type Session = { email: string; csrf_token: string; expires_at: number; token_hash: string };
 export async function requestMagicLink(env: CloudflareEnv, email: string, now = Date.now()) {
-  if (!env.ADMIN_EMAIL || !env.EMAIL_FROM || !env.APP_BASE_URL) throw new ApiError('unavailable',503);
-  if (email.toLowerCase() !== env.ADMIN_EMAIL.toLowerCase()) return;
+  // Independent of the submitted address, so it reveals nothing about the admin.
+  // There is deliberately no fallback login while email is unavailable.
+  if (!emailConfigured(env) || !env.APP_BASE_URL) throw new ApiError('email_not_configured',503);
+  if (email.toLowerCase() !== env.ADMIN_EMAIL!.toLowerCase()) return;
   const id = crypto.randomUUID(), token = randomToken();
   const url = new URL('/admin/login',env.APP_BASE_URL);
   // Fragment stays out of HTTP access logs and referrer headers. Client submits
@@ -18,7 +20,7 @@ export async function requestMagicLink(env: CloudflareEnv, email: string, now = 
   await env.DB.batch([
     env.DB.prepare('INSERT INTO admin_magic_links(id,token_hash,email,expires_at,created_at) VALUES(?,?,?,?,?)')
       .bind(id,await sha256(token),env.ADMIN_EMAIL,now + 15 * 60_000,now),
-    outboxStatement(env.DB,'admin-login','magic-link',id,env.ADMIN_EMAIL,{subject:'UraDynamo – kirjautumislinkki',text,
+    outboxStatement(env.DB,'admin-login','magic-link',id,OWNER_RECIPIENT,{subject:'UraDynamo – kirjautumislinkki',text,
       html:`<p>Kirjaudu ylläpitoon:</p><p><a href="${url.toString().replaceAll('&','&amp;').replaceAll('"','&quot;')}">Kirjaudu</a></p><p>Linkki on voimassa 15 minuuttia.</p>`},now),
   ]);
   await enqueueEntity(env,id);
@@ -30,7 +32,7 @@ export async function redeemMagicLink(env: CloudflareEnv, token: string, now = D
   const result = await env.DB.batch([
     env.DB.prepare(`INSERT INTO admin_sessions(token_hash,email,csrf_token,expires_at,created_at,magic_link_id)
       SELECT ?,email,?,?,?,id FROM admin_magic_links WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? AND email = ?`)
-      .bind(sessionHash,csrf,expiry,now,hash,now,env.ADMIN_EMAIL),
+      .bind(sessionHash,csrf,expiry,now,hash,now,env.ADMIN_EMAIL ?? ''),
     env.DB.prepare(`UPDATE admin_magic_links SET used_at = ? WHERE token_hash = ? AND used_at IS NULL
       AND EXISTS(SELECT 1 FROM admin_sessions WHERE token_hash = ? AND magic_link_id = admin_magic_links.id)`)
       .bind(now,hash,sessionHash),

@@ -32,15 +32,19 @@ export async function putVideo(env:CloudflareEnv,id:string,request:Request) {
     await env.MEDIA.put(row.object_key,bytes,metadata);
   }
 }
+/** Container signature from the first 64 bytes; never trusts the declared type or filename. */
+export function sniffVideo(bytes:Uint8Array):'video/mp4'|'video/webm'|'video/quicktime'|null {
+  const ascii = (a:number,b:number) => String.fromCharCode(...bytes.subarray(a,b));
+  return bytes.length >= 12 && ascii(4,8) === 'ftyp' ? (ascii(8,12) === 'qt  ' ? 'video/quicktime' : 'video/mp4')
+    : bytes.length >= 4 && [26,69,223,163].every((n,i) => bytes[i] === n) && ascii(0,64).includes('webm') ? 'video/webm' : null;
+}
 export async function completeVideo(env:CloudflareEnv,id:string,meta:{width?:number;height?:number;durationSeconds?:number}) {
   const row = await first<VideoRow>(env.DB,'SELECT * FROM videos WHERE id = ?',id);
   if (!row) throw new ApiError('not_found',404);
   if (row.status === 'ready') return videoItem(row);
   const object = await env.MEDIA.get(row.object_key,{range:{offset:0,length:64}});
   if (!object) throw new ApiError('upload_missing',422);
-  const bytes = new Uint8Array(await object.arrayBuffer()), ascii = (a:number,b:number) => String.fromCharCode(...bytes.subarray(a,b));
-  const type = bytes.length >= 12 && ascii(4,8) === 'ftyp' ? (ascii(8,12) === 'qt  ' ? 'video/quicktime' : 'video/mp4')
-    : bytes.length >= 4 && [26,69,223,163].every((n,i) => bytes[i] === n) && ascii(0,64).includes('webm') ? 'video/webm' : null;
+  const type = sniffVideo(new Uint8Array(await object.arrayBuffer()));
   if (!type || object.size !== row.expected_size || (type === 'video/webm') !== (row.content_type === 'video/webm')) {
     await env.MEDIA.delete(row.object_key); throw new ApiError('invalid_video',422);
   }

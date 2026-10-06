@@ -1,6 +1,6 @@
 import { bookingSchema, idempotencyKeySchema, type BookingInput } from '@/lib/validation';
 import { bookingConfirmationEmail, bookingNotificationEmail } from '@/lib/email/templates';
-import { ApiError, first, query, sha256, type CloudflareEnv } from './types';
+import { ApiError, first, OWNER_RECIPIENT, query, sha256, type CloudflareEnv } from './types';
 import { addLocalDays, localInstant, localParts, TIMEZONE, weekday } from './time';
 
 export type Service = {
@@ -113,7 +113,6 @@ export async function enqueueEntity(env: CloudflareEnv, entityId: string) {
 export async function createD1Booking(env: CloudflareEnv, raw: unknown, key: string, source: 'web' | 'admin' = 'web', now = Date.now()) {
   const parsed = bookingSchema.safeParse(raw);
   if (!parsed.success || !idempotencyKeySchema.safeParse(key).success) throw new ApiError('validation', 422);
-  if (!env.ADMIN_EMAIL || !env.EMAIL_FROM) throw new ApiError('unavailable', 503);
   const input: BookingInput = parsed.data;
   const hash = await sha256(JSON.stringify([input.service,input.date,input.time.slice(0,5),input.name,input.email,input.phone ?? null,input.notes ?? null]));
   const replay = async () => {
@@ -152,7 +151,7 @@ export async function createD1Booking(env: CloudflareEnv, raw: unknown, key: str
     SELECT slot,? FROM slots`).bind(Math.floor(occupiedStart / 60_000) * 60_000,occupiedEnd,id));
   statements.push(
     outboxStatement(env.DB,'booking-confirmation','booking',id,input.email,{...customer,replyTo: env.EMAIL_REPLY_TO,attachments:[calendarAttachment]},now),
-    outboxStatement(env.DB,'booking-admin','booking',id,env.ADMIN_EMAIL,{...notification,replyTo: input.email},now),
+    outboxStatement(env.DB,'booking-admin','booking',id,OWNER_RECIPIENT,{...notification,replyTo: input.email},now),
     env.DB.prepare('INSERT INTO audit_log(action,entity_id,actor,created_at) VALUES(?,?,?,?)').bind('booking.created',id,source,now),
   );
   try { await env.DB.batch(statements); }

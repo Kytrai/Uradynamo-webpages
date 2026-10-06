@@ -1,10 +1,14 @@
-import { first, query, randomToken, type CloudflareEnv } from './types';
+import { emailConfigured, first, OWNER_RECIPIENT, query, randomToken, type CloudflareEnv } from './types';
 
 type Job = { id: string; event_type: string; entity_id: string; recipient: string; payload: string;
   attempts: number; first_attempt_at: number; created_at: number };
 const RETRY_WINDOW = 23 * 60 * 60 * 1000;
 
 export async function deliverOutbox(env: CloudflareEnv, id: string, now = Date.now(), transport: typeof fetch = fetch) {
+  // Without email configuration the job stays pending, untouched: no attempt is
+  // counted and the 23h idempotency window has not started, so it is delivered
+  // normally once Resend is configured.
+  if (!emailConfigured(env)) return;
   const lease = randomToken();
   const job = await first<Job>(env.DB, `UPDATE email_outbox SET status = 'sending', attempts = attempts + 1,
     lease_token = ?, lease_until = ?, first_attempt_at = COALESCE(first_attempt_at, ?)
@@ -27,13 +31,13 @@ export async function deliverOutbox(env: CloudflareEnv, id: string, now = Date.n
   }
   let error = 'resend_network', permanent = false;
   try {
-    if (!env.RESEND_API_KEY || !env.EMAIL_FROM) throw new Error('not_configured');
+    const recipient = job.recipient === OWNER_RECIPIENT ? env.ADMIN_EMAIL : job.recipient;
     const message = JSON.parse(job.payload) as { subject: string; text: string; html: string; replyTo?: string;
       attachments?:{filename:string;content:string;content_type:string}[] };
     const response = await transport('https://api.resend.com/emails', {
       method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json',
         'Idempotency-Key': `${job.event_type}/${job.entity_id}` },
-      body: JSON.stringify({ from: env.EMAIL_FROM,to: [job.recipient],subject: message.subject,text: message.text,
+      body: JSON.stringify({ from: env.EMAIL_FROM,to: [recipient],subject: message.subject,text: message.text,
         html: message.html,reply_to: message.replyTo,attachments:message.attachments }), signal: AbortSignal.timeout(10_000),
     });
     if (response.ok) {
@@ -55,7 +59,7 @@ export async function deliverOutbox(env: CloudflareEnv, id: string, now = Date.n
 }
 
 export async function recoverOutbox(env: CloudflareEnv, now = Date.now()) {
-  const jobs = await query<{ id: string }>(env.DB, `SELECT id FROM email_outbox
+  const jobs = !emailConfigured(env) ? [] : await query<{ id: string }>(env.DB, `SELECT id FROM email_outbox
     WHERE (status = 'pending' AND next_attempt_at <= ?) OR (status = 'sending' AND lease_until <= ?)
     ORDER BY next_attempt_at LIMIT 100`,now,now);
   for (const job of jobs) {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { idempotencyKeySchema, emailSchema } from '@/lib/validation';
 import { bookingCancellationEmail } from '@/lib/email/templates';
-import { ApiError, first, query, type CloudflareEnv } from './types';
+import { ApiError, emailConfigured, first, query, type CloudflareEnv } from './types';
 import { availabilityRange, createD1Booking, enqueueEntity, lookupBooking, publicBooking, services, type Settings } from './booking';
 import { addLocalDays, localParts } from './time';
 import { jsonBody, limitedBody, rateLimit, requireOrigin, turnstile } from './security';
@@ -16,7 +16,8 @@ const uuid = (value: unknown) => { const result = idempotencyKeySchema.safeParse
 
 async function route(request: Request, env: CloudflareEnv): Promise<Response> {
   const url = new URL(request.url), path = url.pathname, get = request.method === 'GET';
-  if (path === '/api/config' && get) return json({turnstileSiteKey:env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null});
+  if (path === '/api/config' && get) return json({turnstileSiteKey:env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null,
+    emailConfigured:emailConfigured(env),bookingEnabled:emailConfigured(env)});
   if (path === '/api/health' && get) {
     await first(env.DB,'SELECT id FROM booking_settings WHERE id = 1');
     return json({ok:true});
@@ -40,6 +41,10 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
   }
   if (!get) requireOrigin(request,env);
   if (path === '/api/booking' && request.method === 'POST') {
+    // Public booking promises an emailed confirmation and the owner learns of new
+    // bookings by email, so it stays closed until email is configured. The D1
+    // integrity path (createD1Booking) is identical either way.
+    if (!emailConfigured(env)) throw new ApiError('email_not_configured',503);
     const body = await jsonBody(request);
     await rateLimit(env,request,'booking',10,60);
     // A completed retry can be returned without consuming a second single-use

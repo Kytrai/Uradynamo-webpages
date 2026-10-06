@@ -170,7 +170,7 @@ describe('durable email',() => {
 });
 
 async function magicToken() {
-  await requestMagicLink(env,env.ADMIN_EMAIL,now);
+  await requestMagicLink(env,env.ADMIN_EMAIL!,now);
   const row = await first<{payload:string}>(env.DB,"SELECT payload FROM email_outbox WHERE event_type = 'admin-login'");
   return /token=([a-f0-9]{64})/.exec(JSON.parse(row!.payload).text)![1];
 }
@@ -287,5 +287,49 @@ describe('booking administration',() => {
     expect((await handleApi(req(),env)).status).toBe(200);
     expect(await count('booking_slot_locks')).toBe(0);expect(await count('email_outbox')).toBe(4);
     expect((await handleApi(req(),env)).status).toBe(409);expect(await count('email_outbox')).toBe(4);
+  });
+});
+
+describe('without Resend configuration',() => {
+  const noEmail = () => ({...env,RESEND_API_KEY:undefined,EMAIL_FROM:undefined,EMAIL_REPLY_TO:undefined,ADMIN_EMAIL:undefined});
+  it('stays healthy and reports email as not configured',async () => {
+    const e = noEmail();
+    expect((await handleApi(request('/api/health'),e)).status).toBe(200);
+    expect(await (await handleApi(request('/api/config'),e)).json()).toMatchObject({emailConfigured:false,bookingEnabled:false});
+  });
+  it('keeps public booking closed with a controlled error and stores nothing',async () => {
+    const response = await handleApi(request('/api/booking','POST',{...input,idempotencyKey:crypto.randomUUID(),turnstileToken:'t'}),noEmail());
+    expect(response.status).toBe(503); expect(await response.json()).toEqual({error:'email_not_configured'});
+    expect(await count('bookings')).toBe(0);
+  });
+  it('booking integrity core still persists bookings and locks; owner email waits untouched',async () => {
+    const e = noEmail(), transport = vi.fn<typeof fetch>();
+    const [a,b] = await Promise.allSettled([createD1Booking(e,input,crypto.randomUUID(),'admin',now),createD1Booking(e,input,crypto.randomUUID(),'admin',now)]);
+    expect([a.status,b.status].sort()).toEqual(['fulfilled','rejected']);
+    expect(await count('bookings')).toBe(1); expect(await count('booking_slot_locks')).toBe(60);
+    const jobs = await query<{id:string;recipient:string}>(env.DB,'SELECT id,recipient FROM email_outbox ORDER BY event_type');
+    expect(jobs.map(j => j.recipient)).toEqual(['owner','customer@example.com']);
+    for (const job of jobs) await deliverOutbox(e,job.id,now,transport);
+    vi.mocked(e.EMAIL_QUEUE.send).mockClear(); await recoverOutbox(e,now);
+    expect(transport).not.toHaveBeenCalled(); expect(e.EMAIL_QUEUE.send).not.toHaveBeenCalled();
+    const rows = await query<{status:string;attempts:number;first_attempt_at:number|null}>(env.DB,'SELECT status,attempts,first_attempt_at FROM email_outbox');
+    expect(rows.every(r => r.status === 'pending' && r.attempts === 0 && r.first_attempt_at === null)).toBe(true);
+  });
+  it('stores contact messages durably and delivers them to ADMIN_EMAIL once configured',async () => {
+    const key = crypto.randomUUID();
+    expect(await createContact(noEmail(),{name:'Test Person',email:'customer@example.com',message:'Stored while email is off.'},key,now)).toEqual({ok:true});
+    expect(await count('contact_requests')).toBe(1);
+    const job = (await first<{id:string}>(env.DB,'SELECT id FROM email_outbox'))!;
+    const transport = vi.fn<typeof fetch>().mockResolvedValue(Response.json({id:'resend-id'}));
+    await deliverOutbox(env,job.id,now + 86_400_000 * 3,transport);
+    expect(JSON.parse(String(transport.mock.calls[0][1]?.body)).to).toEqual(['owner@example.com']);
+    expect((await first<{status:string}>(env.DB,'SELECT status FROM email_outbox'))?.status).toBe('sent');
+  });
+  it('admin login returns email_not_configured without creating links or sessions',async () => {
+    vi.spyOn(globalThis,'fetch').mockResolvedValue(Response.json({success:true,hostname:'example.com',action:'admin-login'}));
+    const response = await handleApi(request('/api/admin/login','POST',{email:'owner@example.com',turnstileToken:'t'}),noEmail());
+    expect(response.status).toBe(503); expect(await response.json()).toEqual({error:'email_not_configured'});
+    expect(await count('admin_magic_links')).toBe(0); expect(await count('admin_sessions')).toBe(0);
+    expect((await handleApi(request('/api/admin/bookings'),noEmail())).status).toBe(401);
   });
 });
