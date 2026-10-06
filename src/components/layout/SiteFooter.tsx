@@ -10,13 +10,13 @@ export function SiteFooter({ settings }: { settings: SettingsContent }) {
   const year = new Date().getFullYear();
   return (
     <footer className="border-t border-line bg-paper-deep">
-      <div className="container-site grid gap-12 py-16 md:grid-cols-12 md:py-20">
-        <div className="flex flex-col items-start md:col-span-5">
+      <div className="container-site grid gap-12 py-16 md:grid-cols-3 md:py-20 lg:grid-cols-12">
+        <div className="flex flex-col items-start md:col-span-3 lg:col-span-5">
           <LogoStacked knockout="var(--color-paper-deep)" motto={settings.brand.motto} />
           <p className="script mt-6 text-[1.75rem] text-rose-text">{settings.brand.signature}</p>
         </div>
 
-        <nav aria-label="Palvelut" className="md:col-span-3">
+        <nav aria-label="Palvelut" className="lg:col-span-3">
           <h2 className="eyebrow mb-4 font-sans">Palvelut</h2>
           <ul className="space-y-2.5">
             {serviceNav.map((l) => (
@@ -29,7 +29,7 @@ export function SiteFooter({ settings }: { settings: SettingsContent }) {
           </ul>
         </nav>
 
-        <nav aria-label="Sivusto" className="md:col-span-2">
+        <nav aria-label="Sivusto" className="lg:col-span-2">
           <h2 className="eyebrow mb-4 font-sans">UraDynamo</h2>
           <ul className="space-y-2.5">
             {mainNav.map((l) => (
@@ -42,7 +42,7 @@ export function SiteFooter({ settings }: { settings: SettingsContent }) {
           </ul>
         </nav>
 
-        <div className="md:col-span-2">
+        <div className="lg:col-span-2">
           <h2 className="eyebrow mb-4 font-sans">Yhteys</h2>
           <ul className="space-y-2.5">
             <li>

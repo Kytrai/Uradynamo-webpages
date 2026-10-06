@@ -79,7 +79,7 @@ export function SiteHeader({ instagram }: { instagram?: string | null }) {
       {/* The blur lives on this inner bar: backdrop-filter on the header itself
           would trap the fixed-position mobile menu inside the header box. */}
       <div className="border-b border-line/70 bg-paper/90 backdrop-blur-md supports-[backdrop-filter]:bg-paper/80">
-      <div className="container-site flex h-16 items-center justify-between gap-6 lg:h-20">
+      <div className="container-site flex h-16 items-center justify-between gap-3 sm:gap-6 lg:h-20">
         <Logo />
 
         {/* Desktop navigation */}

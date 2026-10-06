@@ -66,10 +66,10 @@ export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadServ
           </h2>
           <ol className="border-t border-line lg:col-span-8">
             {area.items.map((item, i) => (
-              <li key={item.title} className="grid gap-3 border-b border-line py-8 sm:grid-cols-12 sm:gap-6">
+              <li key={item.title} className="grid gap-3 border-b border-line py-8 sm:grid-cols-12 sm:gap-x-6">
                 <span className="text-sm tabular-nums text-ink-soft sm:col-span-1 sm:pt-1.5">0{i + 1}</span>
-                <h3 className="text-title sm:col-span-4">{item.title}</h3>
-                <p className="text-ink-soft sm:col-span-7 sm:pt-1">{item.text}</p>
+                <h3 className="text-title sm:col-span-11">{item.title}</h3>
+                <p className="max-w-2xl text-ink-soft sm:col-span-11 sm:col-start-2">{item.text}</p>
               </li>
             ))}
           </ol>
