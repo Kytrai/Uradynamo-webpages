@@ -97,7 +97,7 @@ export async function availabilityRange(db: D1Database, serviceId: string, from:
 }
 
 export function outboxStatement(db: D1Database, event: string, entityType: string, entityId: string,
-  recipient: string, message: { subject: string; text: string; html: string; replyTo?: string }, now: number, id = crypto.randomUUID()) {
+  recipient: string, message: { subject: string; text: string; html: string; replyTo?: string; attachments?: {filename:string;content:string;content_type:string}[] }, now: number, id = crypto.randomUUID()) {
   return db.prepare(`INSERT INTO email_outbox(id,event_type,entity_type,entity_id,recipient,payload,next_attempt_at,created_at)
     VALUES(?,?,?,?,?,?,?,?)`).bind(id, event, entityType, entityId, recipient, JSON.stringify(message), now, now);
 }
@@ -135,6 +135,12 @@ export async function createD1Booking(env: CloudflareEnv, raw: unknown, key: str
   const data = { bookingId: id, serviceName: service.name, date, startTime: time, endTime,
     name: input.name, email: input.email, phone: input.phone, notes: input.notes, siteUrl: env.APP_BASE_URL };
   const customer = bookingConfirmationEmail(data), notification = bookingNotificationEmail(data);
+  // Use the canonical instants for ICS too, including an end time that falls
+  // in the repeated autumn hour. Never re-infer an ambiguous local end time.
+  const utcStamp = (value:number) => new Date(value).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
+  const calendarFile = customer.ics.split(/\r?\n/).map(line => line.startsWith('DTSTART:') ? `DTSTART:${utcStamp(starts)}`
+    : line.startsWith('DTEND:') ? `DTEND:${utcStamp(ends)}` : line).join('\r\n');
+  const calendarAttachment = {filename:'varaus.ics',content:btoa(String.fromCharCode(...new TextEncoder().encode(calendarFile))),content_type:'text/calendar'};
   const statements = [env.DB.prepare(`INSERT INTO bookings(id,public_reference,service_id,customer_name,customer_email,customer_phone,
     starts_at,ends_at,occupied_start,occupied_end,timezone,booking_date,start_time,end_time,status,source,notes,
     idempotency_key,request_hash,calendar_revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
@@ -145,7 +151,7 @@ export async function createD1Booking(env: CloudflareEnv, raw: unknown, key: str
     WITH RECURSIVE slots(slot) AS (SELECT ? UNION ALL SELECT slot + 60000 FROM slots WHERE slot + 60000 < ?)
     SELECT slot,? FROM slots`).bind(Math.floor(occupiedStart / 60_000) * 60_000,occupiedEnd,id));
   statements.push(
-    outboxStatement(env.DB,'booking-confirmation','booking',id,input.email,{...customer,replyTo: env.EMAIL_REPLY_TO},now),
+    outboxStatement(env.DB,'booking-confirmation','booking',id,input.email,{...customer,replyTo: env.EMAIL_REPLY_TO,attachments:[calendarAttachment]},now),
     outboxStatement(env.DB,'booking-admin','booking',id,env.ADMIN_EMAIL,{...notification,replyTo: input.email},now),
     env.DB.prepare('INSERT INTO audit_log(action,entity_id,actor,created_at) VALUES(?,?,?,?)').bind('booking.created',id,source,now),
   );

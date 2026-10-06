@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type postgres from "postgres";
-import sharp from "sharp";
+import type sharpType from "sharp";
 import { images, type SiteImage } from "@/content/images";
 import { env } from "@/lib/env";
 import { collectImageRefs } from "./fields";
@@ -66,11 +66,14 @@ export function sniffImageType(buf: Uint8Array): "image/jpeg" | "image/png" | "i
 export type ProcessedImage = { data: Buffer; width: number; height: number; mime: "image/webp"; ext: "webp" };
 
 export async function processImage(input: Uint8Array): Promise<ProcessedImage> {
+  // The legacy Node image decoder is loaded only by its legacy upload path.
+  // Public D1/R2 image resolution must not initialize a native module in Workers.
+  const { default: sharp } = await import("sharp");
   if (input.byteLength > MEDIA_LIMITS.maxUploadBytes) throw new MediaError("too_large");
   const type = sniffImageType(input);
   if (!type) throw new MediaError("unsupported_type");
 
-  let meta: Awaited<ReturnType<ReturnType<typeof sharp>["metadata"]>>;
+  let meta: Awaited<ReturnType<ReturnType<typeof sharpType>["metadata"]>>;
   try {
     meta = await sharp(input, { limitInputPixels: MEDIA_LIMITS.maxInputPixels, failOn: "error" }).metadata();
   } catch {

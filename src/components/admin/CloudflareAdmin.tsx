@@ -21,6 +21,8 @@ const fmt = (instant:number) => new Intl.DateTimeFormat('fi-FI',{dateStyle:'medi
 const btn = buttonClass('secondary','disabled:opacity-50');
 const weekdays = ['Maanantai','Tiistai','Keskiviikko','Torstai','Perjantai','Lauantai','Sunnuntai'];
 const builtinImageOptions = Object.entries(images as Record<string,SiteImage>).map(([key,image]) => ({ref:`builtin:${key}`,url:image.src,alt:image.alt,label:`Oletuskuva: ${image.alt}`}));
+const emailLabels:Record<string,string> = {'booking-confirmation':'Varausvahvistus','booking-admin':'Ilmoitus uudesta varauksesta','booking-cancellation':'Peruutusilmoitus',contact:'Yhteydenotto','admin-login':'Kirjautumislinkki'};
+const deliveryLabels:Record<string,string> = {pending:'Odottaa lähetystä',sending:'Lähetetään',sent:'Lähetetty',failed:'Lähetys epäonnistui',uncertain:'Lähetys pitää tarkistaa'};
 
 export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string;pageKey?:string}) {
   const [ready,setReady] = useState(false), [status,setStatus] = useState(''), [busy,setBusy] = useState(false);
@@ -67,7 +69,7 @@ export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string
     <PageHeader title={({overview:'Yleiskatsaus',bookings:'Varaukset',content:'Sisältö',media:'Kuvat',availability:'Aukioloajat ja poikkeukset',services:'Palvelut',settings:'Ajanvarauksen säännöt',videos:'Videot'} as Record<string,string>)[section] ?? 'Ylläpito'} />
     {status && <p role="status" className="rounded-xl bg-paper-deep p-4">{status}</p>}
     {section === 'overview' && <><Card title="Tulevat varaukset"><p>{bookings.filter(b => b.status === 'confirmed').length} tulevaa varausta.</p><Link href="/admin/varaukset" className="underline">Avaa varaukset</Link></Card>
-      <Card title="Sähköpostit"><p>Varaukset pysyvät voimassa myös lähetyshäiriön aikana.</p><ul>{jobs.filter(j => j.status !== 'sent').map(j => <li key={j.id} className="py-2">{j.event_type}: {j.status} · {j.attempts} yritystä {j.last_error && `(${j.last_error})`}</li>)}</ul></Card>
+      <Card title="Sähköpostit"><p>Varaukset pysyvät voimassa myös lähetyshäiriön aikana. Odottavia viestejä yritetään lähettää uudelleen automaattisesti.</p><ul>{jobs.filter(j => j.status !== 'sent').map(j => <li key={j.id} className="py-2">{emailLabels[j.event_type] ?? 'Sähköposti'}: {deliveryLabels[j.status] ?? 'Tarkista lähetys'} · {j.attempts} yritystä</li>)}</ul></Card>
       <Card title="Muokkaa sisältöä">{pageDefinitions.map(d => <Link key={d.key} href={`/admin/sisalto/${d.key}`} className="block py-2 underline">{d.label}</Link>)}</Card></>}
     {section === 'content' && def && <><Card title={def.label}>
       <p className="mb-6">Tallenna luonnos, tarkista esikatselu ja julkaise.</p>

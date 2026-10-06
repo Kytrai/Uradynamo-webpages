@@ -12,6 +12,7 @@ import { localInstant, localParts } from '@/lib/cloudflare/time';
 import { getPageDefinition } from '@/lib/cms/pages';
 import type { Field } from '@/lib/cms/fields';
 import { startVideo,putVideo,completeVideo,deleteVideo } from '@/lib/cloudflare/videos';
+import { serveMedia } from '@/lib/cloudflare/media-route';
 import { ApiError, first, query, type CloudflareEnv } from '@/lib/cloudflare/types';
 
 const now = Date.parse('2026-10-06T06:00:00Z');
@@ -52,6 +53,10 @@ describe('D1 booking integrity in workerd', () => {
     const b = await createD1Booking(env,input,crypto.randomUUID(),'web',now);
     expect(b.booking.status).toBe('confirmed'); expect(await count('bookings')).toBe(1);
     expect(await count('booking_slot_locks')).toBe(60); expect(await count('email_outbox')).toBe(2);
+    const confirmation = await first<{payload:string}>(env.DB,"SELECT payload FROM email_outbox WHERE event_type = 'booking-confirmation'");
+    const attachment = JSON.parse(confirmation!.payload).attachments[0];
+    const calendar = new TextDecoder().decode(Uint8Array.from(atob(attachment.content),(character:string) => character.charCodeAt(0)));
+    expect(calendar).toContain('DTSTART:20261007T060000Z');expect(calendar).toContain('DTEND:20261007T070000Z');
   });
   it('rejects an unavailable slot', async () => {
     await createD1Booking(env,input,crypto.randomUUID(),'web',now);
@@ -237,6 +242,9 @@ describe('CMS and media',() => {
     await putVideo(env,start.id,new Request(`https://example.com${start.uploadUrl}`,{method:'PUT',headers:{'content-type':'video/mp4','content-length':String(bytes.length)},body:bytes}));
     const video = await completeVideo(env,start.id,{width:640,height:360});
     expect(video.mimeType).toBe('video/mp4');expect(await env.MEDIA.get(video.url.slice('/media/'.length))).toBeTruthy();
+    const range = await serveMedia(new Request(`https://example.com${video.url}`,{headers:{Range:'bytes=0-63'}}),env);
+    expect(range.status).toBe(206);expect((await range.arrayBuffer()).byteLength).toBe(64);
+    expect((await serveMedia(new Request(`https://example.com${video.url}`,{headers:{Range:'bytes=999999999-'}}),env)).status).toBe(416);
     await deleteVideo(env,start.id); expect(await count('videos')).toBe(0);
   });
 });

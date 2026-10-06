@@ -31,5 +31,5 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", ".open-next", ".wrangler", ".cloudflare-linux"]
+  "exclude": ["node_modules", ".open-next", ".wrangler", ".cloudflare-linux", "playwright-report", "test-results"]
 }

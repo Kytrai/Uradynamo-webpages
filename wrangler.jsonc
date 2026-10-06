@@ -1,12 +1,16 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "uradynamo-webpages",
-  "main": ".open-next/worker.js",
+  "main": "worker.ts",
+  "account_id": "16945ab3a63add670c69246f14f317a5",
+  "workers_dev": false,
+  "preview_urls": false,
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": {
     "directory": ".open-next/assets",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/media/*"]
   },
   "services": [
     {
@@ -17,6 +21,18 @@
   "images": {
     "binding": "IMAGES"
   },
+  "d1_databases": [{
+    "binding": "DB", "database_name": "uradynamo-prod",
+    "database_id": "00ef88e3-ae18-4769-9624-896b0d754316",
+    "migrations_dir": "migrations"
+  }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "uradynamo-media-prod", "jurisdiction": "eu" }],
+  "queues": {
+    "producers": [{ "binding": "EMAIL_QUEUE", "queue": "uradynamo-email-prod" }],
+    "consumers": [{ "queue": "uradynamo-email-prod", "max_batch_size": 10, "max_retries": 5, "dead_letter_queue": "uradynamo-email-dlq" }]
+  },
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "vars": { "APP_BASE_URL": "https://uradynamo.fi" },
   "observability": {
     "enabled": true
   }

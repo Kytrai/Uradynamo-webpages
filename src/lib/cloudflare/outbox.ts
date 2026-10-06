@@ -28,12 +28,13 @@ export async function deliverOutbox(env: CloudflareEnv, id: string, now = Date.n
   let error = 'resend_network', permanent = false;
   try {
     if (!env.RESEND_API_KEY || !env.EMAIL_FROM) throw new Error('not_configured');
-    const message = JSON.parse(job.payload) as { subject: string; text: string; html: string; replyTo?: string };
+    const message = JSON.parse(job.payload) as { subject: string; text: string; html: string; replyTo?: string;
+      attachments?:{filename:string;content:string;content_type:string}[] };
     const response = await transport('https://api.resend.com/emails', {
       method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json',
         'Idempotency-Key': `${job.event_type}/${job.entity_id}` },
       body: JSON.stringify({ from: env.EMAIL_FROM,to: [job.recipient],subject: message.subject,text: message.text,
-        html: message.html,reply_to: message.replyTo }), signal: AbortSignal.timeout(10_000),
+        html: message.html,reply_to: message.replyTo,attachments:message.attachments }), signal: AbortSignal.timeout(10_000),
     });
     if (response.ok) {
       const result = await response.json() as { id?: string };
