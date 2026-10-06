@@ -10,8 +10,8 @@ NXDOMAIN on 2026-10-06) and Resend email configuration. Operating runbook: docs/
 | --- | --- |
 | Account | `16945ab3a63add670c69246f14f317a5` |
 | Worker | `uradynamo-webpages` (the pre-existing Worker; no other Worker created) |
-| Deployed version | `063f83dd-994f-45f1-8f7d-e791600c4369` from Git `dc5048a` (later commits: docs only) |
-| Earlier versions (rollback) | `f6930002-2703-48fd-bc73-e2b96623d157` (Git `05e5269`); `3afa884b-42d2-4937-a5b9-933666f69833` (original dashboard template + secrets) |
+| Deployed version | `d91bf5fd-f802-49b7-a661-2392a718c74f` from Git `556ac80` (Instagram icon links) |
+| Earlier versions (rollback) | `063f83dd-994f-45f1-8f7d-e791600c4369` (Git `dc5048a`); `f6930002-2703-48fd-bc73-e2b96623d157` (Git `05e5269`); `3afa884b-42d2-4937-a5b9-933666f69833` (original dashboard template + secrets) |
 | Public hostname | none yet: `workers_dev` and preview URLs are off and the domain does not exist |
 | D1 | `uradynamo-prod` `00ef88e3-ae18-4769-9624-896b0d754316`, jurisdiction `eu`, migrations 0001–0003 applied |
 | R2 | `uradynamo-media-prod`, jurisdiction `eu` (created 2026-10-06) |
