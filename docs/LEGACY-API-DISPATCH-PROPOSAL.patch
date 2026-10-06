@@ -1,0 +1,675 @@
+diff --git a/src/lib/cloudflare/dispatch.ts b/src/lib/cloudflare/dispatch.ts
+new file mode 100644
+--- /dev/null
++++ b/src/lib/cloudflare/dispatch.ts
+@@ -0,0 +1,7 @@
++import { cloudflareEnv } from './context';
++import { handleApi } from './api';
++export async function dispatch(request: Request) {
++  const env = cloudflareEnv();
++  if (!env?.DB) return Response.json({error:'unavailable'},{status:503});
++  return handleApi(request,env);
++}
+diff --git a/src/app/api/[...path]/route.ts b/src/app/api/[...path]/route.ts
+new file mode 100644
+--- /dev/null
++++ b/src/app/api/[...path]/route.ts
+@@ -0,0 +1,2 @@
++export const dynamic = 'force-dynamic';
++export { dispatch as GET,dispatch as POST,dispatch as PUT,dispatch as PATCH,dispatch as DELETE } from '@/lib/cloudflare/dispatch';
+diff --git a/src/app/api/cron/outbox/route.ts b/src/app/api/cron/outbox/route.ts
+--- a/src/app/api/cron/outbox/route.ts
++++ b/src/app/api/cron/outbox/route.ts
+@@ -1,39 +1,2 @@
+-import { timingSafeEqual } from "node:crypto";
+-import { processOutbox } from "@/lib/booking/outbox";
+-import { cleanupPendingVideos } from "@/lib/cms/videos";
+-import { getDb } from "@/lib/db";
+-import { env } from "@/lib/env";
+-import { json } from "@/lib/http";
+-import { errorInfo, logEvent } from "@/lib/log";
+-
+-export const dynamic = "force-dynamic";
+-
+-function authorized(request: Request): boolean {
+-  if (!env.cronSecret) return false;
+-  const given = Buffer.from(request.headers.get("authorization") ?? "");
+-  const expected = Buffer.from(`Bearer ${env.cronSecret}`);
+-  return given.length === expected.length && timingSafeEqual(given, expected);
+-}
+-
+-/**
+- * GET /api/cron/outbox — retries due emails. Called by a scheduled job (for
+- * example Supabase pg_cron; see docs/BOOKING.md). Requires CRON_SECRET.
+- * Also removes video uploads that were started but never completed.
+- */
+-export async function GET(request: Request) {
+-  if (!authorized(request)) return json({ error: "unauthorized" }, 401);
+-  const sql = getDb();
+-  if (!sql) return json({ error: "unavailable" }, 503);
+-  try {
+-    const result = await processOutbox(sql, { limit: 50 });
+-    logEvent("info", "email.outbox_run", result);
+-    const abandonedVideos = await cleanupPendingVideos(sql).catch((error) => {
+-      logEvent("error", "cms.video_cleanup_error", errorInfo(error));
+-      return 0;
+-    });
+-    return json({ ...result, abandonedVideos });
+-  } catch (error) {
+-    logEvent("error", "email.outbox_error", errorInfo(error));
+-    return json({ error: "server_error" }, 500);
+-  }
+-}
++export const dynamic = 'force-dynamic';
++export { dispatch as GET,dispatch as POST,dispatch as PUT,dispatch as PATCH,dispatch as DELETE } from '@/lib/cloudflare/dispatch';
+diff --git a/src/app/api/contact/route.ts b/src/app/api/contact/route.ts
+--- a/src/app/api/contact/route.ts
++++ b/src/app/api/contact/route.ts
+@@ -1,43 +1,2 @@
+-import { env } from "@/lib/env";
+-import { sendEmail } from "@/lib/email/send";
+-import { contactNotificationEmail } from "@/lib/email/templates";
+-import { isSameOrigin, json, readJson } from "@/lib/http";
+-import { clientIp, rateLimit } from "@/lib/security/rate-limit";
+-import { antiSpamSchema, contactSchema, fieldErrors, isLikelyBot } from "@/lib/validation";
+-
+-/** POST /api/contact → forwards the message to UraDynamo by email. */
+-export async function POST(request: Request) {
+-  if (!isSameOrigin(request)) return json({ error: "forbidden" }, 403);
+-
+-  const body = await readJson(request);
+-  if (!body || typeof body !== "object") return json({ error: "invalid_request" }, 400);
+-
+-  const spam = antiSpamSchema.safeParse(body);
+-  // Bots get a normal-looking success so they do not learn to adapt.
+-  if (!spam.success || isLikelyBot(spam.data)) return json({ ok: true });
+-
+-  const parsed = contactSchema.safeParse(body);
+-  if (!parsed.success) {
+-    return json({ error: "validation", fields: fieldErrors(parsed.error) }, 422);
+-  }
+-
+-  if (!(await rateLimit("contact", clientIp(request.headers)))) {
+-    return json({ error: "rate_limited" }, 429);
+-  }
+-
+-  if (env.emailNotifyTo.length === 0 && env.emailTransport === "resend") {
+-    console.error("[contact] EMAIL_NOTIFY_TO is not configured.");
+-    return json({ error: "unavailable" }, 503);
+-  }
+-
+-  const email = contactNotificationEmail(parsed.data);
+-  const result = await sendEmail({
+-    to: env.emailNotifyTo.length ? env.emailNotifyTo : ["dev@localhost"],
+-    subject: email.subject,
+-    text: email.text,
+-    html: email.html,
+-    replyTo: parsed.data.email,
+-  });
+-  if (!result.ok) return json({ error: "send_failed" }, 502);
+-  return json({ ok: true });
+-}
++export const dynamic = 'force-dynamic';
++export { dispatch as GET,dispatch as POST,dispatch as PUT,dispatch as PATCH,dispatch as DELETE } from '@/lib/cloudflare/dispatch';
+diff --git a/src/app/api/booking/status/route.ts b/src/app/api/booking/status/route.ts
+--- a/src/app/api/booking/status/route.ts
++++ b/src/app/api/booking/status/route.ts
+@@ -1,42 +1,2 @@
+-import { findBookingByIdempotencyKey } from "@/lib/booking/repository";
+-import { getDb } from "@/lib/db";
+-import { json } from "@/lib/http";
+-import { errorInfo, logEvent } from "@/lib/log";
+-import { clientIp, rateLimit } from "@/lib/security/rate-limit";
+-import { idempotencyKeySchema } from "@/lib/validation";
+-
+-export const dynamic = "force-dynamic";
+-
+-/**
+- * GET /api/booking/status?key=<idempotency key>
+- * Lets the browser find out whether a request whose response was lost (network
+- * drop, timeout, page reload) created a booking. The key is a random UUID known
+- * only to that browser; the response contains no personal data.
+- */
+-export async function GET(request: Request) {
+-  const sql = getDb();
+-  if (!sql) return json({ error: "unavailable" }, 503);
+-  if (!(await rateLimit("bookingStatus", clientIp(request.headers), { persistent: false }))) {
+-    return json({ error: "rate_limited" }, 429);
+-  }
+-  const key = idempotencyKeySchema.safeParse(new URL(request.url).searchParams.get("key"));
+-  if (!key.success) return json({ error: "invalid_key" }, 400);
+-  try {
+-    const booking = await findBookingByIdempotencyKey(sql, key.data);
+-    if (!booking) return json({ status: "not_found" });
+-    return json({
+-      status: booking.status,
+-      booking: {
+-        id: booking.id,
+-        service: booking.serviceName,
+-        date: booking.date,
+-        startTime: booking.startTime,
+-        endTime: booking.endTime,
+-        status: booking.status,
+-      },
+-    });
+-  } catch (error) {
+-    logEvent("error", "booking.status_error", errorInfo(error));
+-    return json({ error: "unavailable" }, 503);
+-  }
+-}
++export const dynamic = 'force-dynamic';
++export { dispatch as GET,dispatch as POST,dispatch as PUT,dispatch as PATCH,dispatch as DELETE } from '@/lib/cloudflare/dispatch';
+diff --git a/src/app/api/booking/route.ts b/src/app/api/booking/route.ts
+--- a/src/app/api/booking/route.ts
++++ b/src/app/api/booking/route.ts
+@@ -1,97 +1,2 @@
+-import { after } from "next/server";
+-import { BookingRequestError, createBooking, isConnectionError } from "@/lib/booking/booking-service";
+-import { processOutbox } from "@/lib/booking/outbox";
+-import { recordBookingEvent } from "@/lib/booking/repository";
+-import { getDb } from "@/lib/db";
+-import { isSameOrigin, json, readJson } from "@/lib/http";
+-import { errorInfo, logEvent } from "@/lib/log";
+-import { clientIp, rateLimit } from "@/lib/security/rate-limit";
+-import { antiSpamSchema, bookingSchema, fieldErrors, idempotencyKeySchema, isLikelyBot } from "@/lib/validation";
+-
+-export const dynamic = "force-dynamic";
+-
+-const messages = {
+-  unavailable: "Ajanvaraus ei ole juuri nyt käytettävissä. Yritä hetken kuluttua uudelleen.",
+-  slot_taken: "Tämä aika varattiin juuri. Valitse toinen aika.",
+-  slot_not_open: "Tämä aika ei ole enää vapaa. Valitse toinen aika.",
+-  unknown_service: "Palvelua ei löytynyt. Valitse palvelu uudelleen.",
+-  idempotency_mismatch: "Varauspyyntö oli ristiriitainen. Lataa sivu ja yritä uudelleen.",
+-};
+-
+-/**
+- * POST /api/booking — creates a booking.
+- * 201 created · 200 same request replayed (idempotency) · 409 slot taken/closed
+- * · 422 invalid fields · 429 rate limited · 503 temporarily unavailable.
+- * A success response is only ever sent after the database commit.
+- */
+-export async function POST(request: Request) {
+-  if (!isSameOrigin(request)) return json({ error: "forbidden" }, 403);
+-
+-  const sql = getDb();
+-  if (!sql) return json({ error: "unavailable", message: messages.unavailable }, 503);
+-
+-  const body = await readJson(request);
+-  if (!body || typeof body !== "object") return json({ error: "invalid_request" }, 400);
+-
+-  const spam = antiSpamSchema.safeParse(body);
+-  if (!spam.success || isLikelyBot(spam.data)) return json({ error: "invalid_request" }, 400);
+-
+-  const key = idempotencyKeySchema.safeParse((body as { idempotencyKey?: unknown }).idempotencyKey);
+-  if (!key.success) return json({ error: "invalid_request" }, 400);
+-
+-  const parsed = bookingSchema.safeParse(body);
+-  if (!parsed.success) {
+-    return json({ error: "validation", fields: fieldErrors(parsed.error) }, 422);
+-  }
+-
+-  if (!(await rateLimit("booking", clientIp(request.headers)))) {
+-    logEvent("warn", "booking.rate_limited");
+-    return json({ error: "rate_limited" }, 429);
+-  }
+-
+-  try {
+-    const { booking, replayed } = await createBooking(sql, parsed.data, key.data);
+-    logEvent("info", replayed ? "booking.idempotent_replay" : "booking.created", { bookingId: booking.id });
+-
+-    // Deliver the confirmation emails after the response; failures are retried.
+-    after(async () => {
+-      try {
+-        await processOutbox(sql, { bookingId: booking.id });
+-      } catch (error) {
+-        logEvent("error", "email.outbox_error", { bookingId: booking.id, ...errorInfo(error) });
+-      }
+-    });
+-
+-    return json(
+-      {
+-        replayed,
+-        booking: {
+-          id: booking.id,
+-          service: booking.serviceName,
+-          date: booking.date,
+-          startTime: booking.startTime,
+-          endTime: booking.endTime,
+-          status: booking.status,
+-        },
+-      },
+-      replayed ? 200 : 201,
+-    );
+-  } catch (error) {
+-    if (error instanceof BookingRequestError) {
+-      logEvent("warn", `booking.rejected.${error.code}`, { service: parsed.data.service, date: parsed.data.date });
+-      if (error.code === "slot_taken" || error.code === "slot_not_open") {
+-        after(() =>
+-          recordBookingEvent(sql, {
+-            type: `booking.rejected.${error.code}`,
+-            actor: "web",
+-            detail: { service: parsed.data.service, date: parsed.data.date, start: parsed.data.time },
+-          }).catch(() => undefined),
+-        );
+-      }
+-      const status = error.code === "unknown_service" ? 404 : 409;
+-      return json({ error: error.code, message: messages[error.code] }, status);
+-    }
+-    logEvent("error", isConnectionError(error) ? "booking.db_unavailable" : "booking.error", errorInfo(error));
+-    return json({ error: "unavailable", message: messages.unavailable }, 503);
+-  }
+-}
++export const dynamic = 'force-dynamic';
++export { dispatch as GET,dispatch as POST,dispatch as PUT,dispatch as PATCH,dispatch as DELETE } from '@/lib/cloudflare/dispatch';
+diff --git a/src/app/api/booking/availability/route.ts b/src/app/api/booking/availability/route.ts
+--- a/src/app/api/booking/availability/route.ts
++++ b/src/app/api/booking/availability/route.ts
+@@ -1,42 +1,2 @@
+-import { getActiveServiceBySlug, getAvailability, getBookingWindow } from "@/lib/booking/repository";
+-import { isValidDateString } from "@/lib/booking/time";
+-import { getDb } from "@/lib/db";
+-import { json } from "@/lib/http";
+-import { errorInfo, logEvent } from "@/lib/log";
+-import { clientIp, rateLimit } from "@/lib/security/rate-limit";
+-
+-export const dynamic = "force-dynamic";
+-
+-/**
+- * GET /api/booking/availability?service=<slug>[&from=YYYY-MM-DD&to=YYYY-MM-DD]
+- * Bookable days and start times, computed by the database on every request
+- * (never cached: availability must always reflect canonical data).
+- */
+-export async function GET(request: Request) {
+-  const sql = getDb();
+-  if (!sql) return json({ error: "unavailable" }, 503);
+-
+-  if (!(await rateLimit("availability", clientIp(request.headers), { persistent: false }))) {
+-    return json({ error: "rate_limited" }, 429);
+-  }
+-
+-  const params = new URL(request.url).searchParams;
+-  const slug = params.get("service") ?? "";
+-  if (!/^[a-z0-9-]{1,60}$/.test(slug)) return json({ error: "invalid_service" }, 400);
+-  const from = params.get("from");
+-  const to = params.get("to");
+-  if ((from && !isValidDateString(from)) || (to && !isValidDateString(to))) {
+-    return json({ error: "invalid_date" }, 400);
+-  }
+-
+-  try {
+-    const service = await getActiveServiceBySlug(sql, slug);
+-    if (!service) return json({ error: "invalid_service" }, 404);
+-    const window = await getBookingWindow(sql);
+-    const days = await getAvailability(sql, service.id, from ?? window.today, to ?? window.lastDate);
+-    return json({ service: { slug: service.slug, duration: service.duration }, window, days });
+-  } catch (error) {
+-    logEvent("error", "availability.error", errorInfo(error));
+-    return json({ error: "unavailable" }, 503);
+-  }
+-}
++export const dynamic = 'force-dynamic';
++export { dispatch as GET,dispatch as POST,dispatch as PUT,dispatch as PATCH,dispatch as DELETE } from '@/lib/cloudflare/dispatch';
+diff --git a/src/app/api/admin/videos/[id]/route.ts b/src/app/api/admin/videos/[id]/route.ts
+--- a/src/app/api/admin/videos/[id]/route.ts
++++ b/src/app/api/admin/videos/[id]/route.ts
+@@ -1,24 +1,2 @@
+-import { z } from "zod";
+-import { requireAdminRequest } from "@/lib/admin/auth";
+-import { VideoError, deleteVideo, videoErrorMessages } from "@/lib/cms/videos";
+-import { getDb } from "@/lib/db";
+-import { json } from "@/lib/http";
+-
+-export const dynamic = "force-dynamic";
+-
+-/** DELETE /api/admin/videos/:id — only when the video is not used on any page (admin only). */
+-export async function DELETE(request: Request, ctx: RouteContext<"/api/admin/videos/[id]">) {
+-  const admin = await requireAdminRequest(request);
+-  if (admin instanceof Response) return admin;
+-  const { id } = await ctx.params;
+-  if (!z.uuid().safeParse(id).success) return json({ error: "invalid_id" }, 400);
+-  try {
+-    await deleteVideo(getDb()!, id);
+-    return json({ ok: true });
+-  } catch (error) {
+-    if (error instanceof VideoError) {
+-      return json({ error: error.code, message: videoErrorMessages[error.code] }, error.code === "not_found" ? 404 : 409);
+-    }
+-    throw error;
+-  }
+-}
++export const dynamic = 'force-dynamic';
++export { dispatch as GET,dispatch as POST,dispatch as PUT,dispatch as PATCH,dispatch as DELETE } from '@/lib/cloudflare/dispatch';
+diff --git a/src/app/api/admin/videos/[id]/complete/route.ts b/src/app/api/admin/videos/[id]/complete/route.ts
+--- a/src/app/api/admin/videos/[id]/complete/route.ts
++++ b/src/app/api/admin/videos/[id]/complete/route.ts
+@@ -1,36 +1,2 @@
+-import { z } from "zod";
+-import { requireAdminRequest } from "@/lib/admin/auth";
+-import { VideoError, completeVideoUpload, videoErrorMessages } from "@/lib/cms/videos";
+-import { getDb } from "@/lib/db";
+-import { json, readJson } from "@/lib/http";
+-import { errorInfo, logEvent } from "@/lib/log";
+-
+-export const dynamic = "force-dynamic";
+-
+-const meta = z.object({
+-  width: z.number().optional(),
+-  height: z.number().optional(),
+-  durationSeconds: z.number().optional(),
+-});
+-
+-/** POST /api/admin/videos/:id/complete — verifies the uploaded file (admin only). */
+-export async function POST(request: Request, ctx: RouteContext<"/api/admin/videos/[id]/complete">) {
+-  const admin = await requireAdminRequest(request);
+-  if (admin instanceof Response) return admin;
+-  const { id } = await ctx.params;
+-  if (!z.uuid().safeParse(id).success) return json({ error: "invalid_id" }, 400);
+-  const parsed = meta.safeParse((await readJson(request)) ?? {});
+-  if (!parsed.success) return json({ error: "invalid_request" }, 400);
+-  try {
+-    const item = await completeVideoUpload(getDb()!, id, parsed.data);
+-    logEvent("info", "cms.video_uploaded", { videoId: item.id, userId: admin.userId, bytes: item.sizeBytes });
+-    return json({ item }, 201);
+-  } catch (error) {
+-    if (error instanceof VideoError) {
+-      const status = error.code === "not_found" ? 404 : error.code === "storage_failed" ? 502 : 422;
+-      return json({ error: error.code, message: videoErrorMessages[error.code] }, status);
+-    }
+-    logEvent("error", "cms.video_complete_error", errorInfo(error));
+-    return json({ error: "server_error", message: videoErrorMessages.storage_failed }, 500);
+-  }
+-}
++export const dynamic = 'force-dynamic';
++export { dispatch as GET,dispatch as POST,dispatch as PUT,dispatch as PATCH,dispatch as DELETE } from '@/lib/cloudflare/dispatch';
+diff --git a/src/app/api/admin/videos/route.ts b/src/app/api/admin/videos/route.ts
+--- a/src/app/api/admin/videos/route.ts
++++ b/src/app/api/admin/videos/route.ts
+@@ -1,42 +1,2 @@
+-import { z } from "zod";
+-import { requireAdminRequest } from "@/lib/admin/auth";
+-import { VideoError, listVideos, startVideoUpload, videoErrorMessages } from "@/lib/cms/videos";
+-import { getDb } from "@/lib/db";
+-import { json, readJson } from "@/lib/http";
+-import { errorInfo, logEvent } from "@/lib/log";
+-
+-export const dynamic = "force-dynamic";
+-
+-/** GET /api/admin/videos — uploaded videos (admin only). */
+-export async function GET(request: Request) {
+-  const admin = await requireAdminRequest(request);
+-  if (admin instanceof Response) return admin;
+-  return json({ items: await listVideos(getDb()!) });
+-}
+-
+-const start = z.object({
+-  name: z.string().max(500),
+-  size: z.number().int().positive(),
+-  type: z.string().max(100),
+-});
+-
+-/**
+- * POST /api/admin/videos — starts an upload: returns a one-time signed URL the
+- * browser uploads the file to, then POST /api/admin/videos/:id/complete.
+- */
+-export async function POST(request: Request) {
+-  const admin = await requireAdminRequest(request);
+-  if (admin instanceof Response) return admin;
+-  const parsed = start.safeParse(await readJson(request));
+-  if (!parsed.success) return json({ error: "invalid_request", message: "Tarkista tiedosto." }, 400);
+-  try {
+-    const upload = await startVideoUpload(getDb()!, parsed.data, admin.userId);
+-    return json(upload, 201);
+-  } catch (error) {
+-    if (error instanceof VideoError) {
+-      return json({ error: error.code, message: videoErrorMessages[error.code] }, error.code === "storage_failed" ? 502 : 422);
+-    }
+-    logEvent("error", "cms.video_start_error", errorInfo(error));
+-    return json({ error: "server_error", message: videoErrorMessages.storage_failed }, 500);
+-  }
+-}
++export const dynamic = 'force-dynamic';
++export { dispatch as GET,dispatch as POST,dispatch as PUT,dispatch as PATCH,dispatch as DELETE } from '@/lib/cloudflare/dispatch';
+diff --git a/src/app/api/admin/media/[id]/route.ts b/src/app/api/admin/media/[id]/route.ts
+--- a/src/app/api/admin/media/[id]/route.ts
++++ b/src/app/api/admin/media/[id]/route.ts
+@@ -1,29 +1,2 @@
+-import { revalidatePath } from "next/cache";
+-import { z } from "zod";
+-import { requireAdminRequest } from "@/lib/admin/auth";
+-import { getMedia, updateMediaDetails } from "@/lib/cms/media";
+-import { getDb } from "@/lib/db";
+-import { json, readJson } from "@/lib/http";
+-
+-export const dynamic = "force-dynamic";
+-
+-const details = z.object({
+-  alt: z.string().max(300).optional(),
+-  focalX: z.number().min(0).max(100).optional(),
+-  focalY: z.number().min(0).max(100).optional(),
+-});
+-
+-/** PATCH /api/admin/media/:id — alt text and focal point (admin only). */
+-export async function PATCH(request: Request, ctx: RouteContext<"/api/admin/media/[id]">) {
+-  const admin = await requireAdminRequest(request);
+-  if (admin instanceof Response) return admin;
+-  const { id } = await ctx.params;
+-  if (!z.uuid().safeParse(id).success) return json({ error: "invalid_id" }, 400);
+-  const parsed = details.safeParse(await readJson(request));
+-  if (!parsed.success) return json({ error: "invalid_request", message: "Tarkista tiedot." }, 400);
+-  const sql = getDb()!;
+-  if (!(await getMedia(sql, id))) return json({ error: "not_found", message: "Kuvaa ei löytynyt." }, 404);
+-  await updateMediaDetails(sql, id, parsed.data);
+-  revalidatePath("/", "layout"); // alt text / crop of published images changes immediately
+-  return json({ item: await getMedia(sql, id) });
+-}
++export const dynamic = 'force-dynamic';
++export { dispatch as GET,dispatch as POST,dispatch as PUT,dispatch as PATCH,dispatch as DELETE } from '@/lib/cloudflare/dispatch';
+diff --git a/src/app/api/admin/media/[id]/replace/route.ts b/src/app/api/admin/media/[id]/replace/route.ts
+--- a/src/app/api/admin/media/[id]/replace/route.ts
++++ b/src/app/api/admin/media/[id]/replace/route.ts
+@@ -1,35 +1,2 @@
+-import { revalidatePath } from "next/cache";
+-import { z } from "zod";
+-import { requireAdminRequest } from "@/lib/admin/auth";
+-import { MEDIA_LIMITS, MediaError, mediaErrorMessages, replaceMediaFile } from "@/lib/cms/media";
+-import { getDb } from "@/lib/db";
+-import { json } from "@/lib/http";
+-import { errorInfo, logEvent } from "@/lib/log";
+-
+-export const dynamic = "force-dynamic";
+-
+-/** POST /api/admin/media/:id/replace — new file for an existing image, everywhere it is used. */
+-export async function POST(request: Request, ctx: RouteContext<"/api/admin/media/[id]/replace">) {
+-  const admin = await requireAdminRequest(request);
+-  if (admin instanceof Response) return admin;
+-  const { id } = await ctx.params;
+-  if (!z.uuid().safeParse(id).success) return json({ error: "invalid_id" }, 400);
+-  if (Number(request.headers.get("content-length") ?? 0) > MEDIA_LIMITS.maxUploadBytes + 64 * 1024) {
+-    return json({ error: "too_large", message: mediaErrorMessages.too_large }, 413);
+-  }
+-  const form = await request.formData().catch(() => null);
+-  const file = form?.get("file");
+-  if (!(file instanceof File)) return json({ error: "invalid_request", message: "Valitse kuva." }, 400);
+-  try {
+-    const item = await replaceMediaFile(getDb()!, id, { bytes: new Uint8Array(await file.arrayBuffer()), name: file.name });
+-    logEvent("info", "cms.media_replaced", { mediaId: id, userId: admin.userId });
+-    revalidatePath("/", "layout");
+-    return json({ item });
+-  } catch (error) {
+-    if (error instanceof MediaError) {
+-      return json({ error: error.code, message: mediaErrorMessages[error.code] }, error.code === "not_found" ? 404 : 422);
+-    }
+-    logEvent("error", "cms.media_replace_error", errorInfo(error));
+-    return json({ error: "server_error", message: "Kuvan vaihto epäonnistui." }, 500);
+-  }
+-}
++export const dynamic = 'force-dynamic';
++export { dispatch as GET,dispatch as POST,dispatch as PUT,dispatch as PATCH,dispatch as DELETE } from '@/lib/cloudflare/dispatch';
+diff --git a/src/app/api/admin/media/route.ts b/src/app/api/admin/media/route.ts
+--- a/src/app/api/admin/media/route.ts
++++ b/src/app/api/admin/media/route.ts
+@@ -1,41 +1,2 @@
+-import { requireAdminRequest } from "@/lib/admin/auth";
+-import { MEDIA_LIMITS, MediaError, listMedia, mediaErrorMessages, uploadMedia } from "@/lib/cms/media";
+-import { getDb } from "@/lib/db";
+-import { json } from "@/lib/http";
+-import { errorInfo, logEvent } from "@/lib/log";
+-
+-export const dynamic = "force-dynamic";
+-
+-/** GET /api/admin/media — media library (admin only). */
+-export async function GET(request: Request) {
+-  const admin = await requireAdminRequest(request);
+-  if (admin instanceof Response) return admin;
+-  return json({ items: await listMedia(getDb()!) });
+-}
+-
+-/** POST /api/admin/media — uploads one image (multipart: file, alt). Admin only. */
+-export async function POST(request: Request) {
+-  const admin = await requireAdminRequest(request);
+-  if (admin instanceof Response) return admin;
+-
+-  const length = Number(request.headers.get("content-length") ?? 0);
+-  if (length > MEDIA_LIMITS.maxUploadBytes + 64 * 1024) {
+-    return json({ error: "too_large", message: mediaErrorMessages.too_large }, 413);
+-  }
+-  const form = await request.formData().catch(() => null);
+-  const file = form?.get("file");
+-  if (!(file instanceof File)) return json({ error: "invalid_request", message: "Valitse kuva." }, 400);
+-  const alt = String(form?.get("alt") ?? "").slice(0, 300);
+-
+-  try {
+-    const item = await uploadMedia(getDb()!, { bytes: new Uint8Array(await file.arrayBuffer()), name: file.name }, alt, admin.userId);
+-    logEvent("info", "cms.media_uploaded", { mediaId: item.id, userId: admin.userId, bytes: item.sizeBytes });
+-    return json({ item }, 201);
+-  } catch (error) {
+-    if (error instanceof MediaError) {
+-      return json({ error: error.code, message: mediaErrorMessages[error.code] }, error.code === "storage_failed" ? 502 : 422);
+-    }
+-    logEvent("error", "cms.media_upload_error", errorInfo(error));
+-    return json({ error: "server_error", message: "Kuvan tallennus epäonnistui." }, 500);
+-  }
+-}
++export const dynamic = 'force-dynamic';
++export { dispatch as GET,dispatch as POST,dispatch as PUT,dispatch as PATCH,dispatch as DELETE } from '@/lib/cloudflare/dispatch';
+diff --git a/src/app/api/admin/logout/route.ts b/src/app/api/admin/logout/route.ts
+--- a/src/app/api/admin/logout/route.ts
++++ b/src/app/api/admin/logout/route.ts
+@@ -1,21 +1,2 @@
+-import { NextResponse } from "next/server";
+-import { SESSION_COOKIE, decodeSession, signOut } from "@/lib/admin/supabase-auth";
+-import { isSameOrigin } from "@/lib/http";
+-import { logEvent } from "@/lib/log";
+-
+-export const dynamic = "force-dynamic";
+-
+-/** POST /api/admin/logout → revokes the Supabase session and clears the cookie. */
+-export async function POST(request: Request) {
+-  if (!request.headers.get("origin") || !isSameOrigin(request)) {
+-    return NextResponse.json({ error: "forbidden" }, { status: 403 });
+-  }
+-  const cookie = request.headers.get("cookie") ?? "";
+-  const match = cookie.match(new RegExp(`(?:^|; )${SESSION_COOKIE}=([^;]+)`));
+-  const session = decodeSession(match?.[1]);
+-  if (session) await signOut(session.accessToken);
+-  logEvent("info", "admin.logout");
+-  const res = NextResponse.redirect(new URL("/admin/login?uloskirjattu=1", request.url), 303);
+-  res.cookies.delete(SESSION_COOKIE);
+-  return res;
+-}
++export const dynamic = 'force-dynamic';
++export { dispatch as GET,dispatch as POST,dispatch as PUT,dispatch as PATCH,dispatch as DELETE } from '@/lib/cloudflare/dispatch';
+diff --git a/src/app/api/admin/login/route.ts b/src/app/api/admin/login/route.ts
+--- a/src/app/api/admin/login/route.ts
++++ b/src/app/api/admin/login/route.ts
+@@ -1,54 +1,2 @@
+-import { NextResponse } from "next/server";
+-import { z } from "zod";
+-import { isAdminUser } from "@/lib/admin/auth";
+-import { SESSION_COOKIE, encodeSession, sessionCookieOptions, signInWithPassword, signOut } from "@/lib/admin/supabase-auth";
+-import { isSameOrigin } from "@/lib/http";
+-import { errorInfo, logEvent } from "@/lib/log";
+-import { clientIp, rateLimit } from "@/lib/security/rate-limit";
+-
+-export const dynamic = "force-dynamic";
+-
+-const credentials = z.object({
+-  email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
+-  password: z.string().min(1).max(200),
+-});
+-
+-const back = (request: Request, error: string) =>
+-  NextResponse.redirect(new URL(`/admin/login?virhe=${error}`, request.url), 303);
+-
+-/** POST /api/admin/login (form post) → session cookie for admins only. */
+-export async function POST(request: Request) {
+-  const origin = request.headers.get("origin");
+-  if (!origin || !isSameOrigin(request)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
+-
+-  if (!(await rateLimit("adminLogin", clientIp(request.headers)))) {
+-    logEvent("warn", "admin.login_rate_limited");
+-    return back(request, "liikaa");
+-  }
+-
+-  const form = await request.formData().catch(() => null);
+-  const parsed = credentials.safeParse({ email: form?.get("email"), password: form?.get("password") });
+-  if (!parsed.success) return back(request, "tunnus");
+-
+-  try {
+-    const result = await signInWithPassword(parsed.data.email, parsed.data.password);
+-    if (!result) {
+-      logEvent("warn", "admin.login_failed");
+-      return back(request, "tunnus");
+-    }
+-    const admin = await isAdminUser(result.user.id);
+-    if (!admin) {
+-      // Valid account without admin rights: end the session immediately.
+-      await signOut(result.session.accessToken);
+-      logEvent("warn", "admin.login_not_admin", { userId: result.user.id });
+-      return back(request, "tunnus");
+-    }
+-    logEvent("info", "admin.login", { userId: admin.userId });
+-    const res = NextResponse.redirect(new URL("/admin", request.url), 303);
+-    res.cookies.set(SESSION_COOKIE, encodeSession(result.session), sessionCookieOptions(new URL(request.url).protocol === "https:"));
+-    return res;
+-  } catch (error) {
+-    logEvent("error", "admin.login_error", errorInfo(error));
+-    return back(request, "palvelu");
+-  }
+-}
++export const dynamic = 'force-dynamic';
++export { dispatch as GET,dispatch as POST,dispatch as PUT,dispatch as PATCH,dispatch as DELETE } from '@/lib/cloudflare/dispatch';
+diff --git a/src/app/api/admin/bookings/[id]/cancel/route.ts b/src/app/api/admin/bookings/[id]/cancel/route.ts
+--- a/src/app/api/admin/bookings/[id]/cancel/route.ts
++++ b/src/app/api/admin/bookings/[id]/cancel/route.ts
+@@ -1,27 +1,2 @@
+-import { z } from "zod";
+-import { requireAdminRequest } from "@/lib/admin/auth";
+-import { cancelBooking } from "@/lib/admin/booking-admin";
+-import { processOutbox } from "@/lib/booking/outbox";
+-import { getDb } from "@/lib/db";
+-import { json, readJson } from "@/lib/http";
+-import { logEvent } from "@/lib/log";
+-
+-export const dynamic = "force-dynamic";
+-
+-const body = z.object({ reason: z.string().trim().max(200).optional().default(""), notify: z.boolean().optional().default(true) });
+-
+-/** POST /api/admin/bookings/:id/cancel — admin only, same-origin (used by tooling and verification). */
+-export async function POST(request: Request, ctx: RouteContext<"/api/admin/bookings/[id]/cancel">) {
+-  const admin = await requireAdminRequest(request);
+-  if (admin instanceof Response) return admin;
+-  const { id } = await ctx.params;
+-  if (!z.uuid().safeParse(id).success) return json({ error: "invalid_id" }, 400);
+-  const parsed = body.safeParse((await readJson(request)) ?? {});
+-  if (!parsed.success) return json({ error: "invalid_request" }, 400);
+-  const sql = getDb()!;
+-  const result = await cancelBooking(sql, id, parsed.data.reason, admin.userId, parsed.data.notify);
+-  if (result !== "ok") return json({ error: result }, result === "not_found" ? 404 : 409);
+-  logEvent("info", "booking.cancelled", { bookingId: id, via: "api" });
+-  if (parsed.data.notify) await processOutbox(sql, { bookingId: id }).catch(() => undefined);
+-  return json({ ok: true });
+-}
++export const dynamic = 'force-dynamic';
++export { dispatch as GET,dispatch as POST,dispatch as PUT,dispatch as PATCH,dispatch as DELETE } from '@/lib/cloudflare/dispatch';

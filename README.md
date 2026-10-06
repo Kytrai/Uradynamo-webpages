@@ -2,6 +2,11 @@
 
 UraDynamo Oy:n verkkosivusto: *Osaamista, hyvinvointia ja suuntaa tulevaisuuteen.*
 
+Cloudflare-migraation tilanne, nykyiset resurssit ja varmennetut kehityskomennot:
+[CLOUDFLARE-MIGRATION.md](docs/CLOUDFLARE-MIGRATION.md). Tuotantoon siirtyminen odottaa
+R2:n käyttöönottoa ja sähköpostipalvelun asetuksia. Alla olevat Supabase-ohjeet
+säilytetään vanhan toteutuksen varmistusta ja hallittua poistamista varten.
+
 Next.js 16 (App Router, TypeScript) · Tailwind CSS 4 · Supabase (Postgres, Auth, Storage) · Resend · Cloudflare Workers.
 
 - **Ajanvaraus**: tuotantotasoinen, tietokantavetoinen ja testattu (docs/BOOKING.md)
