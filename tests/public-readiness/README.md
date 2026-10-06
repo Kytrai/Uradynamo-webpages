@@ -1,6 +1,6 @@
 # Public readiness browser checks
 
-This suite is separate from `playwright.config.ts`: it never invokes Supabase setup, resets data, submits forms, logs in, or uploads files. Its target must be a loopback origin. Browser mutation requests are blocked; APIRequestContext tests only issue GET requests. GET rendering can still perform normal application work, so use an isolated local environment without production bindings.
+This suite never resets data, submits forms, logs in, or uploads files. Its target must be a loopback origin. Browser mutation requests are blocked; APIRequestContext tests only issue GET requests. GET rendering can still perform normal application work, so use an isolated local environment without production bindings.
 
 Start a local production build or Cloudflare preview, then run:
 

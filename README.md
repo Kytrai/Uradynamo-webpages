@@ -2,15 +2,13 @@
 
 UraDynamo Oy:n verkkosivusto: *Osaamista, hyvinvointia ja suuntaa tulevaisuuteen.*
 
-Cloudflare-migraation tilanne, nykyiset resurssit ja varmennetut kehityskomennot:
-[CLOUDFLARE-MIGRATION.md](docs/CLOUDFLARE-MIGRATION.md). Tuotantoon siirtyminen odottaa
-R2:n käyttöönottoa ja sähköpostipalvelun asetuksia. Alla olevat Supabase-ohjeet
-säilytetään vanhan toteutuksen varmistusta ja hallittua poistamista varten.
+Next.js 16 (App Router, TypeScript) · Tailwind CSS 4 · yksi Cloudflare Worker (OpenNext) ·
+Cloudflare D1, R2, Queues ja Turnstile · Resend (sähköposti).
 
-Next.js 16 (App Router, TypeScript) · Tailwind CSS 4 · Supabase (Postgres, Auth, Storage) · Resend · Cloudflare Workers.
-
-- **Ajanvaraus**: tuotantotasoinen, tietokantavetoinen ja testattu (docs/BOOKING.md)
-- **Ylläpito /admin**: sisällönhallinta (luonnos/julkaisu, esikatselu, versiot, kuvat, kuvagalleriat ja videot) ja kalenterin hallinta (docs/ADMIN.md)
+- **Ajanvaraus**: tietokantavetoinen, tuplavaraukset estetty tietokannassa, testattu (docs/BOOKING.md)
+- **Ylläpito /admin**: sisällönhallinta (luonnos/julkaisu, esikatselu, versiot, kuvat, galleriat,
+  videot) ja kalenterin hallinta (docs/ADMIN.md); kirjautuminen sähköpostin kertakäyttölinkillä
+- **Julkaisu ja ylläpito**: docs/DEPLOYMENT.md (runbook) ja docs/CLOUDFLARE-MIGRATION.md (tila, resurssit, historia)
 
 ## Sivut
 
@@ -22,54 +20,65 @@ Next.js 16 (App Router, TypeScript) · Tailwind CSS 4 · Supabase (Postgres, Aut
 | `/ajanvaraus` | oma ajanvaraus (palvelu → päivä → aika → tiedot → tarkistus → vahvistus) |
 | `/yhteystiedot` | yhteydenottolomake |
 | `/tietosuoja`, `/ajanvarausehdot` | juridiset sivut |
-| `/admin` | ylläpito (vain kirjautuneet ylläpitäjät) |
+| `/admin` | ylläpito (vain kirjautunut ylläpitäjä) |
 
-## Rakenne
+## Arkkitehtuuri
 
 ```
-src/content/      oletussisältö (CMS:n lähtötilanne) ja kuvat (docs/CONTENT.md)
-src/lib/cms/      sisältömalli, luonnos/julkaisu, media, sanitointi
-src/lib/booking/  ajanvaraus: repository, atominen luonti, outbox
-src/lib/admin/    Supabase Auth -kirjautuminen ja admin-oikeuden tarkistus
-src/app/          sivut, API-reitit (api/booking, api/contact), sitemap, robots, OG-kuva
-src/components/   UI (brand/, layout/, home/, service/, booking/, contact/, ui/)
-src/lib/          ajanvarauslogiikka, tietokanta, sähköposti, validointi, rate limit
-supabase/         migraatiot (taulut, constraintit, triggerit, RLS, Storage) ja seed-data
-tests/            unit- ja integraatiotestit (Vitest), E2E (Playwright)
-docs/             DEPLOYMENT.md (Supabase, Resend, Cloudflare), CONTENT.md
+selain ──▶ Cloudflare Worker uradynamo-webpages (worker.ts)
+             ├─ /api/*    D1-rajapinta (src/lib/cloudflare/api.ts), ei koskaan Next.js-sivuja
+             ├─ /media/*  R2-tiedostot (immutable-avaimet)
+             ├─ muut      Next.js-sivut (OpenNext) + staattiset tiedostot
+             ├─ queue     EMAIL_QUEUE-kuluttaja ──▶ Resend
+             └─ cron      5 min: jumiin jääneet sähköpostit takaisin jonoon
+```
+
+Bindingit: `DB` → D1 `uradynamo-prod` (EU), `MEDIA` → R2 `uradynamo-media-prod` (EU),
+`EMAIL_QUEUE` → `uradynamo-email-prod` (DLQ `uradynamo-email-dlq`). D1 on ainoa totuuden lähde.
+
+```
+worker.ts               Workerin sisääntulo: API, media, www→apex, jonot ja cron
+src/lib/cloudflare/     D1-ajanvaraus, outbox, kirjautuminen, sisältö, media, videot, turvallisuus
+src/lib/cms/            sisältömalli, sanitointi, julkisen sisällön luku
+src/content/            oletussisältö ja kuvat (docs/CONTENT.md)
+src/app/                sivut; api/[...path] ajaa saman D1-rajapinnan `next dev` -tilassa
+src/components/         UI (brand/, layout/, home/, service/, booking/, contact/, admin/, ui/)
+migrations/             versioidut D1-migraatiot (taulut, constraintit, triggerit)
+tests/unit/             Vitest; D1/R2-testit ajetaan oikeassa workerd-ajoympäristössä (Miniflare)
+tests/public-readiness/ Playwright-tarkistukset paikallista Workeria vastaan
+scripts/                preflight, paikallinen smoke, tuotantovarmistus
 ```
 
 ## Kehitys
 
 ```bash
-npm install
-npx supabase start             # paikallinen Supabase (Docker): Postgres, Auth, Storage, API
-npx supabase status -o env     # avaimet → .env.local (ks. .env.example), EMAIL_TRANSPORT=log
-ADMIN_EMAIL=… ADMIN_PASSWORD=… npm run admin:create   # (lisää myös SUPABASE_*/DATABASE_URL)
-npm run dev
+npm ci
+cp .env.example .dev.vars           # paikalliset arvot (ei koskaan oikeita salaisuuksia gitiin)
+npm run db:migrate:local            # D1-migraatiot paikalliseen kantaan
+npm run dev                         # Next.js + paikalliset Cloudflare-bindingit
 ```
+
+Ilman `RESEND_API_KEY`/`EMAIL_FROM`/`ADMIN_EMAIL`-arvoja sovellus toimii, mutta julkinen ajanvaraus
+ja ylläpidon kirjautuminen ovat pois päältä (`email_not_configured`), ja yhteydenotot tallentuvat D1:een.
 
 ## Laatutarkistukset
 
 ```bash
 npm run typecheck
 npm run lint
-npm test                     # yksikkötestit
-npm run test:integration     # oikea Supabase: TEST_DATABASE_URL, TEST_SUPABASE_URL, TEST_SUPABASE_ANON_KEY, TEST_SUPABASE_SERVICE_ROLE_KEY
-npm run build
-npm run test:e2e             # selain (desktop + mobiili), paikallinen Supabase + Resend-mock
-npm run verify:production    # tuotantovarmistus (ks. docs/BOOKING.md)
+npm test                            # kaikki Vitest-testit (ml. D1/R2 workerdissä, rinnakkaisvaraukset)
+npm run build:cloudflare            # oikea Worker-build (OpenNext)
+SMOKE_PORT=8799 node scripts/local-smoke.mjs   # tuore D1, Worker HTTP-smoke (vaatii buildin)
 ```
 
 ## Tietoturva lyhyesti
 
-- Salaisuudet vain palvelimella (`src/lib/env.ts` on `server-only`), ei `NEXT_PUBLIC_`-avaimia.
-- Kaikki syötteet validoidaan palvelimella (Zod). Lomakkeissa on honeypot,
-  minimitäyttöaika, same-origin-tarkistus ja IP-pohjainen rate limit (tiivisteenä, säilytys enintään 24 h).
-- Supabasessa RLS on päällä kaikissa tauluissa; julkinen API näkee vain aktiiviset palvelut eikä voi
-  kutsua sisäisiä funktioita (testattu oikeaa Supabase-APIa vastaan).
-- Tuplavaraus on estetty tietokannan exclusion constraintilla ja kalenterilukolla (race-condition-turvallinen).
-- Ylläpito: Supabase Auth + palvelinpuolinen admin-roolin tarkistus jokaisessa sivussa, actionissa ja
-  API-kutsussa; ei julkista rekisteröitymistä; rich text sanitoidaan; kuvat validoidaan ja uudelleenkoodataan; videoiden tiedostotyyppi tarkistetaan
-  sisällöstä, ja upotukset on rajattu YouTubeen ja Vimeoon.
+- Salaisuudet ovat Workerin secrettejä; selaimelle annetaan vain julkinen Turnstile-avain (`/api/config`).
+- Kaikki syötteet validoidaan palvelimella (Zod); julkiset lomakkeet suojaa Turnstile (palvelinpuolinen
+  tarkistus), same-origin-tarkistus ja IP-tiivisteeseen perustuva rate limit (säilytys enintään 24 h).
+- Tuplavaraus on estetty tietokannassa: minuuttikohtaiset UNIQUE-lukot ja päällekkäisyystriggeri
+  samassa transaktiossa varauksen kanssa.
+- Ylläpito: kertakäyttöinen sähköpostilinkki (vain tiiviste tallennetaan), palvelinpuolinen istunto
+  `__Host-`-evästeessä (Secure, HttpOnly, SameSite=Strict), CSRF-token ja Origin-tarkistus
+  muutoksissa; rich text sanitoidaan; kuvien ja videoiden tyyppi tarkistetaan sisällöstä.
 - Ei seurantaevästeitä, joten evästebanneria ei tarvita.

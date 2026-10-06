@@ -1,5 +1,7 @@
 # Architecture and test gaps — 2026-10-06
 
+> Historical snapshot taken before Supabase was removed. Current state: docs/CLOUDFLARE-MIGRATION.md.
+
 Starting branch: `ccr-e59b745f-7jl4vp`; HEAD `3327468820e9add51bdabc714085d1e275e03471`.
 The checkout contains prior uncommitted Cloudflare migration edits. Preserve them.
 

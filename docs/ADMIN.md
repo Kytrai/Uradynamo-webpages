@@ -4,9 +4,13 @@ Ylläpito löytyy osoitteesta **/admin** (esim. https://uradynamo.fi/admin).
 
 ## Kirjautuminen
 
-- Kirjaudu sähköpostilla ja salasanalla. Tunnuksen luo sivuston tekninen ylläpitäjä
-  (`npm run admin:create`); sivustolla ei ole julkista rekisteröitymistä.
-- Istunto päättyy 12 tunnin kuluttua. Muista **Kirjaudu ulos**, kun käytät yhteistä laitetta.
+- Kirjautumiseen ei ole salasanaa. Kirjoita ylläpidon sähköpostiosoite ja paina
+  **Lähetä kirjautumislinkki**. Linkki tulee sähköpostiisi, on voimassa 15 minuuttia ja toimii
+  kerran. Avaa linkki ja paina **Kirjaudu**. Vain sivuston asetuksiin määritetty osoite
+  (`ADMIN_EMAIL`) voi kirjautua; julkista rekisteröitymistä ei ole.
+- Kirjautuminen otetaan käyttöön, kun sähköpostipalvelu (Resend) on määritetty. Sitä ennen
+  kirjautumissivu kertoo, ettei kirjautuminen ole vielä käytössä.
+- Istunto päättyy 8 tunnin kuluttua. Muista **Kirjaudu ulos**, kun käytät yhteistä laitetta.
 
 ## Sisällön muokkaus
 

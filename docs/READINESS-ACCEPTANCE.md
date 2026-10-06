@@ -31,8 +31,8 @@ HEURISTIC_PASS; real-user status stays MANUAL_REQUIRED until observed.
 ## Controlled staging and provider verification
 
 Use an isolated staging deployment with synthetic data, provider sandbox or
-approved test recipients. Never run the legacy `verify:production` automatically:
-it mutates data and uses obsolete password login. Confirm magic-link inbox delivery,
+approved test recipients. Never run `scripts/production-verify.ts` automatically:
+it writes (and removes) marked production rows. Confirm magic-link inbox delivery,
 single-use/expiry, logout across tabs, CSRF rejection and direct protected routes.
 Edit/save/cancel/publish content and inspect public rendering; test image MIME,
 extension, corruption, size/dimension limits and content references.
@@ -56,8 +56,7 @@ social preview and accidental indexing of preview environments.
 
 ## Release gates
 
-`npm run test:fast` runs typecheck/lint/isolated tests. `npm run test:integration`
-requires a local disposable Supabase; its skipped tests are not passes.
+`npm run test:fast` runs typecheck/lint/tests (including D1/R2 in workerd).
 `npm run build:cloudflare` builds the actual Worker. Run migrated local D1 and
 Worker preview before `test:public`, `test:a11y`, `test:visual` and
 `test:performance`; set READINESS_BASE_URL to the local origin. Browser tests
@@ -72,7 +71,7 @@ LHCI_DESKTOP=1 independently. TBT is a lab signal, not a measurement of field IN
 Field INP ≤200 ms and real-user LCP/CLS require CrUX or first-party measurement.
 
 CI retains evidence and fails on high dependency advisories; it never autofixes,
-weakens auth or deploys. The existing Supabase CI is retained alongside target
-Worker checks. A completed CI config is not evidence that hosted CI passed.
+weakens auth or deploys. CI runs typecheck, lint, tests, fresh local D1
+migrations and the Worker build. A completed CI config is not evidence that hosted CI passed.
 Release status remains PARTIAL/BLOCKED until all critical automated gates and
 required human acceptance items have recorded passes.
