@@ -3,8 +3,6 @@ import { connection } from "next/server";
 import { BookingFlow, type BookingServiceOption } from "@/components/booking/BookingFlow";
 import { buttonClass } from "@/components/ui/ButtonLink";
 import { bookingTexts } from "@/content/booking";
-import { listActiveServices } from "@/lib/booking/repository";
-import { getDb } from "@/lib/db";
 import { pageMetadata } from "@/lib/seo";
 import { cloudflareEnv } from "@/lib/cloudflare/context";
 import { services as d1Services } from "@/lib/cloudflare/booking";
@@ -18,21 +16,10 @@ export const metadata = pageMetadata({
 
 async function loadServices(): Promise<BookingServiceOption[] | null> {
   const cf = cloudflareEnv();
-  if (cf) {
-    // Closed until email works: see the public booking gate in cloudflare/api.ts.
-    if (!emailConfigured(cf)) return null;
-    try { return (await d1Services(cf.DB)).map(s => ({slug:s.slug,name:s.name,description:s.description,duration:s.duration_minutes})); }
-    catch { return null; }
-  }
-  const sql = getDb();
-  if (!sql) return null;
-  try {
-    const rows = await listActiveServices(sql);
-    return rows.map(({ slug, name, description, duration }) => ({ slug, name, description, duration }));
-  } catch (error) {
-    console.error("[ajanvaraus] loading services failed:", (error as Error).message);
-    return null;
-  }
+  // Closed until email works: see the public booking gate in cloudflare/api.ts.
+  if (!cf || !emailConfigured(cf)) return null;
+  try { return (await d1Services(cf.DB)).map(s => ({slug:s.slug,name:s.name,description:s.description,duration:s.duration_minutes})); }
+  catch { return null; }
 }
 
 export default async function BookingPage({ searchParams }: PageProps<"/ajanvaraus">) {

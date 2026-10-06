@@ -4,7 +4,7 @@ import { contentSchema } from "@/lib/cms/fields";
 import { pageDefinitions } from "@/lib/cms/pages";
 import { sanitizeRichText } from "@/lib/cms/sanitize";
 import { collectVideoRefs, parseVideoLink, VIDEO_REF, videoEmbed } from "@/lib/cms/video-ref";
-import { sniffVideoType } from "@/lib/cms/videos";
+import { sniffVideo as sniffVideoType } from "@/lib/cloudflare/videos";
 
 describe("video links", () => {
   it.each([
