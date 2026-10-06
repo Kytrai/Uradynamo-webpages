@@ -17,6 +17,9 @@
 /.next/
 /out/
 /.open-next/
+/.wrangler/
+/.cloudflare-linux/
+.dev.vars
 
 # production
 /build
@@ -44,3 +47,7 @@ next-env.d.ts
 # playwright
 /test-results/
 /playwright-report/
+
+# generated readiness evidence
+/readiness-*-results.json
+/.lighthouseci/
