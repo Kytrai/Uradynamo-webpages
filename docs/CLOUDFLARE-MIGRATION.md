@@ -10,8 +10,8 @@ NXDOMAIN on 2026-10-06) and Resend email configuration. Operating runbook: docs/
 | --- | --- |
 | Account | `16945ab3a63add670c69246f14f317a5` |
 | Worker | `uradynamo-webpages` (the pre-existing Worker; no other Worker created) |
-| Deployed version | `f6930002-2703-48fd-bc73-e2b96623d157` from Git `05e5269` |
-| Previous version (rollback) | `3afa884b-42d2-4937-a5b9-933666f69833` (dashboard template + secrets) |
+| Deployed version | `063f83dd-994f-45f1-8f7d-e791600c4369` from Git `dc5048a` (later commits: docs only) |
+| Earlier versions (rollback) | `f6930002-2703-48fd-bc73-e2b96623d157` (Git `05e5269`); `3afa884b-42d2-4937-a5b9-933666f69833` (original dashboard template + secrets) |
 | Public hostname | none yet: `workers_dev` and preview URLs are off and the domain does not exist |
 | D1 | `uradynamo-prod` `00ef88e3-ae18-4769-9624-896b0d754316`, jurisdiction `eu`, migrations 0001–0003 applied |
 | R2 | `uradynamo-media-prod`, jurisdiction `eu` (created 2026-10-06) |
@@ -22,7 +22,8 @@ NXDOMAIN on 2026-10-06) and Resend email configuration. Operating runbook: docs/
 | Turnstile | managed widget "UraDynamo production" for `uradynamo.fi` / `www.uradynamo.fi` |
 
 D1 Time Travel bookmarks: before migrations `00000004-00000000-000050fc-8b633f7bf14bdee38fab633cfac23625`;
-before the production verification run `00000006-00000002-000050fc-8757c690314d5576e22934e399d0f97a`.
+before the production verification runs `00000006-00000002-000050fc-8757c690314d5576e22934e399d0f97a`
+(version `f6930002`) and `00000009-00000000-000050fc-8c44f7912c5982babdceb34f204cd0b3` (version `063f83dd`).
 After verification production holds only seed data (5 services, settings, 5 weekly rules) and no
 bookings, contacts, outbox rows, media, sessions or magic links.
 
@@ -45,11 +46,14 @@ email promise); admin login returns 503 `email_not_configured` before Turnstile,
 contact messages are stored in D1; outbox jobs stay `pending` with zero attempts (consumer and cron
 skip them) and are delivered normally once Resend is configured.
 
-## Verification evidence (Git `05e5269`, deployed)
+## Verification evidence (Git `dc5048a`, deployed)
 
-- Clean `npm ci` + `npm ls` in a fresh worktree; typecheck; lint (0 warnings); Vitest 130/130
+`dc5048a` merges the remote build fixes (`npm run build` = OpenNext build, esbuild 0.28.1, npm 10 lockfile).
+The same gates passed on `05e5269` (first deployment) and again on `dc5048a`:
+
+- Clean `npm ci` (npm 10) + `npm ls` in a fresh worktree; typecheck; lint (0 warnings); Vitest 130/130
   (D1/R2 in workerd, concurrency, idempotency, DST, outage/recovery, auth, CSRF, CMS, media, no-email).
-- OpenNext production build.
+- OpenNext production build (`npm run build`).
 - `scripts/local-smoke.mjs`: fresh local D1 migrations; 51/51 HTTP checks against the built Worker with
   `RESEND_API_KEY` unset (pages and direct refresh, assets, JSON 404 for unknown API, admin lockout,
   CSRF/Origin, concurrent same-slot bookings 201+409, 60 locks, idempotency, overlap, cancellation,
