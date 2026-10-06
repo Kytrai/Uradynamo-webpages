@@ -110,7 +110,7 @@ try {
   const item = await uploadImage(env,new Uint8Array(image),'tuotantotesti.png','image/png','Tuotantotesti');
   mediaId = item.id; objects.push(item.url.slice('/media/'.length));
   const stored = await env.MEDIA.head(objects[0]);
-  check(stored?.size === image.length && stored.httpMetadata?.contentType === 'image/png' && /immutable/.test(stored.httpMetadata?.cacheControl ?? ''),'R2 object stored with type and immutable cache metadata');
+  check(stored?.size === image.length && stored?.httpMetadata?.contentType === 'image/png' && /immutable/.test(stored?.httpMetadata?.cacheControl ?? ''),'R2 object stored with type and immutable cache metadata');
   const meta = await first<{alt_text:string;width:number;height:number}>(env.DB,'SELECT alt_text,width,height FROM media WHERE id = ?',item.id);
   check(meta?.alt_text === 'Tuotantotesti' && meta.width === 240 && meta.height === 240,'media metadata row in D1');
   const served = await serveMedia(new Request(`https://uradynamo.fi${item.url}`),env);
