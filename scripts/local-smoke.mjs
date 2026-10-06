@@ -80,7 +80,8 @@ try {
   check(booking.status === 503 && (await booking.json()).error === 'email_not_configured','public booking closed: email_not_configured');
   const login = await fetch(`${base}/api/admin/login`,{method:'POST',headers:{origin:base,'Content-Type':'application/json'},body:JSON.stringify({email:owner})});
   check(login.status === 503 && (await login.json()).error === 'email_not_configured','admin login: email_not_configured');
-  check((await (await fetch(`${base}/ajanvaraus`)).text()).includes('Ajanvaraus ei ole juuri nyt käytettävissä'),'booking page shows unavailable state, no email promise');
+  const bookingPage = await (await fetch(`${base}/ajanvaraus`)).text();
+  check(bookingPage.includes('Ajanvaraus ei ole juuri nyt käytettävissä') && !/sähköpostiisi|Vahvistus lähetetään/.test(bookingPage),'booking page shows unavailable state, no email promise');
 
   // Admin authorization.
   for (const path of ['/api/admin/bookings','/api/admin/media','/api/admin/content?key=etusivu','/api/admin/availability','/api/admin/outbox']) {
