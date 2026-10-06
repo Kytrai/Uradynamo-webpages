@@ -29,6 +29,9 @@ if (!process.argv.includes('--confirm-production')) {
 const TEST_EMAIL = 'tuotantotesti@example.invalid';
 const TEST_NAME = 'TUOTANTOTESTI poistetaan';
 const SERVICE = 'uraohjaus';
+// Optional public origin of the deployed Worker (e.g. the temporary workers.dev
+// URL or https://uradynamo.fi): adds checks through the real HTTPS routes.
+const BASE_URL = process.env.BASE_URL?.replace(/\/+$/,'');
 const config = '.wrangler/production-verify.jsonc';
 writeFileSync(config,JSON.stringify({
   name:'uradynamo-production-verify',compatibility_date:'2026-10-01',compatibility_flags:['nodejs_compat'],
@@ -83,6 +86,13 @@ try {
   const row = await first<{status:string;starts_at:number;ends_at:number;timezone:string}>(env.DB,'SELECT status,starts_at,ends_at,timezone FROM bookings WHERE id = ?',winner);
   check(row?.status === 'confirmed' && row.timezone === 'Europe/Helsinki' && row.ends_at - row.starts_at === service.duration_minutes * 60_000,'booking row stored with UTC instants and Europe/Helsinki');
   check((await first<{n:number}>(env.DB,'SELECT count(*) AS n FROM booking_slot_locks WHERE booking_id = ?',winner))!.n === expectedLocks,`exactly ${expectedLocks} slot lock rows`);
+  if (BASE_URL) {
+    // The deployed Worker sees the same booking over real HTTPS.
+    const status = await (await fetch(`${BASE_URL}/api/booking/status?key=${winnerKey}`)).json() as {status:string;booking?:{id:string}};
+    check(status.status === 'confirmed' && status.booking?.id === winner,'HTTPS /api/booking/status returns the confirmed booking');
+    const avail = await (await fetch(`${BASE_URL}/api/booking/availability?service=${SERVICE}&from=${day!.date}&to=${day!.date}`)).json() as {days:{slots:string[]}[]};
+    check(!(avail.days[0]?.slots ?? []).includes(day!.slots[0]),'HTTPS availability no longer offers the booked slot');
+  }
   const replay = await createD1Booking(env,slot,winnerKey,'admin');
   check(replay.replayed && replay.booking.id === winner,'idempotent retry returns the original booking');
   await createD1Booking(env,{...slot,time:day!.slots[1]},crypto.randomUUID(),'admin').then(
@@ -115,11 +125,17 @@ try {
   check(meta?.alt_text === 'Tuotantotesti' && meta.width === 240 && meta.height === 240,'media metadata row in D1');
   const served = await serveMedia(new Request(`https://uradynamo.fi${item.url}`),env);
   check(served.status === 200 && Buffer.from(await served.arrayBuffer()).equals(image),'media delivery returns the exact bytes');
+  if (BASE_URL) {
+    const http = await fetch(`${BASE_URL}${item.url}`);
+    check(http.status === 200 && http.headers.get('content-type') === 'image/png' && /immutable/.test(http.headers.get('cache-control') ?? '')
+      && Buffer.from(await http.arrayBuffer()).equals(image),'HTTPS /media delivery: exact bytes, image/png, immutable caching');
+  }
   const replacement = await uploadImage(env,new Uint8Array(png(260,260,0x7a)),'tuotantotesti.png','image/png','Tuotantotesti',item.id);
   objects.push(replacement.url.slice('/media/'.length));
   check(replacement.id === item.id && replacement.url !== item.url && replacement.width === 260,'replacement uses a new immutable key for the same media id');
   await deleteImage(env,item.id); mediaId = undefined;
   check(!(await env.MEDIA.head(objects[1])) && !(await first(env.DB,'SELECT id FROM media WHERE id = ?',item.id)),'delete removes the current R2 object and its D1 row');
+  if (BASE_URL) check((await fetch(`${BASE_URL}${replacement.url}`)).status === 404,'HTTPS /media returns 404 after delete');
 } finally {
   // Remove only marked test data, by exact id AND marker.
   if (mediaId) await deleteImage(env,mediaId).catch(() => undefined);
