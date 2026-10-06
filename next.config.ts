@@ -18,6 +18,10 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Canonical origin for canonical tags, sitemap, robots, Open Graph and JSON-LD.
+  // Inlined at build time; never derived from the request host, so a temporary
+  // hostname (workers.dev) can never become canonical.
+  env: { NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://uradynamo.fi" },
   images: {
     // Uploaded images are served same-origin from R2 by the Worker (/media/*).
     unoptimized: true,

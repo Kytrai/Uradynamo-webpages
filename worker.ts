@@ -18,6 +18,13 @@ const worker = {
       url.hostname = canonical.hostname;
       return Response.redirect(url.toString(),301);
     }
+    // Only the canonical host may be indexed. Any other hostname (the temporary
+    // workers.dev verification URL) is noindex and disallows all crawling.
+    const indexable = url.hostname === canonical.hostname;
+    if (!indexable && path === '/robots.txt') {
+      return new Response('User-agent: *\nDisallow: /\n',{headers:{'Content-Type':'text/plain; charset=utf-8',
+        'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store'}});
+    }
     let response: Response;
     if (path.startsWith('/api/')) response = await handleApi(request,env);
     else if (path.startsWith('/media/')) response = await serveMedia(request,env);
@@ -28,6 +35,7 @@ const worker = {
     result.headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');
     result.headers.set('X-Frame-Options','DENY');
     result.headers.set('Content-Security-Policy',SECURITY_CSP);
+    if (!indexable) result.headers.set('X-Robots-Tag','noindex, nofollow');
     return result;
   },
   async queue(batch: MessageBatch<{outboxId:string}>,env: CloudflareEnv) {
