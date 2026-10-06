@@ -4,13 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { mainNav, serviceNav } from "@/content/site";
+import { InstagramIcon } from "@/components/brand/InstagramIcon";
 import { buttonClass } from "@/components/ui/ButtonLink";
 import { Logo } from "./Logo";
 
 const isActive = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`);
 
-export function SiteHeader() {
+export function SiteHeader({ instagram }: { instagram?: string | null }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [servicesOpen, setServicesOpen] = useState(false);
@@ -137,7 +138,19 @@ export function SiteHeader() {
           </ul>
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 sm:gap-2">
+          {instagram && (
+            <a
+              href={instagram}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="UraDynamo Instagramissa (avautuu uuteen välilehteen)"
+              title="UraDynamo Instagramissa"
+              className="inline-flex size-11 items-center justify-center rounded-full transition-[background-color,transform] hover:scale-105 hover:bg-paper-deep max-[379px]:hidden"
+            >
+              <InstagramIcon className="size-6" />
+            </a>
+          )}
           <Link href="/ajanvaraus" className={buttonClass("primary", "min-h-11 max-sm:hidden")}>
             Varaa aika
           </Link>
@@ -197,7 +210,19 @@ export function SiteHeader() {
               </li>
             ))}
           </ul>
-          <Link href="/ajanvaraus" className={buttonClass("primary", "mt-auto w-full")}>
+          {instagram && (
+            <a
+              href={instagram}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mb-6 mt-auto flex min-h-14 items-center gap-3 border-y border-line text-lg"
+            >
+              <InstagramIcon className="size-7" />
+              Seuraa meitä Instagramissa
+              <span className="sr-only"> (avautuu uuteen välilehteen)</span>
+            </a>
+          )}
+          <Link href="/ajanvaraus" className={buttonClass("primary", `w-full ${instagram ? "" : "mt-auto"}`)}>
             Varaa aika
           </Link>
         </nav>

@@ -9,7 +9,7 @@ export async function SiteChrome({ children, mode }: { children: React.ReactNode
   const settings = await loadSettings(mode);
   return (
     <>
-      <SiteHeader />
+      <SiteHeader instagram={settings.social.instagram} />
       <main id="main" className="flex-1">
         {children}
       </main>

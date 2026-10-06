@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { legalNav, mainNav, serviceNav, site } from "@/content/site";
 import type { SettingsContent } from "@/lib/cms/pages";
+import { InstagramIcon } from "@/components/brand/InstagramIcon";
 import { LogoStacked } from "./Logo";
 
 export function SiteFooter({ settings }: { settings: SettingsContent }) {
@@ -58,7 +59,13 @@ export function SiteFooter({ settings }: { settings: SettingsContent }) {
             )}
             {instagram && (
               <li>
-                <a href={instagram} className="hover:text-rose-text" rel="noopener noreferrer" target="_blank">
+                <a
+                  href={instagram}
+                  className="inline-flex items-center gap-2 hover:text-rose-text"
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  <InstagramIcon className="size-5" />
                   Instagram
                   <span className="sr-only"> (avautuu uuteen välilehteen)</span>
                 </a>
