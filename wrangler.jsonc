@@ -3,7 +3,7 @@
   "name": "uradynamo-webpages",
   "main": "worker.ts",
   "account_id": "16945ab3a63add670c69246f14f317a5",
-  "workers_dev": false,
+  "workers_dev": true,
   "preview_urls": false,
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
