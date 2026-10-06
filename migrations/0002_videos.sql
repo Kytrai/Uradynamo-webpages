@@ -5,7 +5,6 @@ CREATE TABLE videos (
   width INTEGER, height INTEGER, duration_seconds REAL, created_at INTEGER NOT NULL
 );
 CREATE TRIGGER video_in_use BEFORE DELETE ON videos BEGIN
-  SELECT CASE WHEN EXISTS(SELECT 1 FROM content_entries c, json_tree(c.draft) j WHERE j.type = 'text' AND j.value = 'video:' || OLD.id)
-    OR EXISTS(SELECT 1 FROM content_entries c, json_tree(c.published_value) j WHERE j.type = 'text' AND j.value = 'video:' || OLD.id)
-    THEN RAISE(ABORT, 'VIDEO_IN_USE') END;
+  SELECT RAISE(ABORT, 'VIDEO_IN_USE') WHERE EXISTS(SELECT 1 FROM content_entries c, json_tree(c.draft) j WHERE j.type = 'text' AND j.value = 'video:' || OLD.id)
+    OR EXISTS(SELECT 1 FROM content_entries c, json_tree(c.published_value) j WHERE j.type = 'text' AND j.value = 'video:' || OLD.id);
 END;

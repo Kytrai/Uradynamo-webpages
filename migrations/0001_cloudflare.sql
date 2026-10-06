@@ -47,11 +47,9 @@ CREATE TABLE booking_slot_locks (
 CREATE INDEX booking_locks_owner ON booking_slot_locks(booking_id);
 -- Exact interval enforcement also protects non-aligned durations/buffers.
 CREATE TRIGGER booking_no_overlap BEFORE INSERT ON bookings WHEN NEW.status = 'confirmed' BEGIN
-  SELECT CASE WHEN NEW.calendar_revision != (SELECT revision FROM booking_settings WHERE id = 1)
-    THEN RAISE(ABORT, 'CALENDAR_CHANGED') END;
-  SELECT CASE WHEN EXISTS(SELECT 1 FROM bookings WHERE status = 'confirmed'
-    AND occupied_start < NEW.occupied_end AND occupied_end > NEW.occupied_start)
-    THEN RAISE(ABORT, 'SLOT_UNAVAILABLE') END;
+  SELECT RAISE(ABORT, 'CALENDAR_CHANGED') WHERE NEW.calendar_revision != (SELECT revision FROM booking_settings WHERE id = 1);
+  SELECT RAISE(ABORT, 'SLOT_UNAVAILABLE') WHERE EXISTS(SELECT 1 FROM bookings WHERE status = 'confirmed'
+    AND occupied_start < NEW.occupied_end AND occupied_end > NEW.occupied_start);
 END;
 CREATE TRIGGER booking_interval_immutable BEFORE UPDATE OF starts_at, ends_at, occupied_start, occupied_end, service_id ON bookings BEGIN
   SELECT RAISE(ABORT, 'RESCHEDULE_REQUIRES_ATOMIC_REPLACEMENT');
@@ -103,19 +101,16 @@ CREATE TABLE audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL, entity_id TEXT, actor TEXT NOT NULL, created_at INTEGER NOT NULL
 );
 CREATE TRIGGER media_in_use BEFORE DELETE ON media BEGIN
-  SELECT CASE WHEN EXISTS(SELECT 1 FROM content_entries c, json_tree(c.draft) j WHERE j.type = 'text' AND j.value = 'media:' || OLD.id)
-    OR EXISTS(SELECT 1 FROM content_entries c, json_tree(c.published_value) j WHERE j.type = 'text' AND j.value = 'media:' || OLD.id)
-    THEN RAISE(ABORT, 'MEDIA_IN_USE') END;
+  SELECT RAISE(ABORT, 'MEDIA_IN_USE') WHERE EXISTS(SELECT 1 FROM content_entries c, json_tree(c.draft) j WHERE j.type = 'text' AND j.value = 'media:' || OLD.id)
+    OR EXISTS(SELECT 1 FROM content_entries c, json_tree(c.published_value) j WHERE j.type = 'text' AND j.value = 'media:' || OLD.id);
 END;
 CREATE TRIGGER content_media_insert BEFORE INSERT ON content_entries BEGIN
-  SELECT CASE WHEN EXISTS(SELECT 1 FROM json_tree(NEW.draft) j WHERE j.type = 'text' AND j.value LIKE 'media:%'
-    AND NOT EXISTS(SELECT 1 FROM media WHERE id = substr(j.value,7)))
-    THEN RAISE(ABORT, 'MEDIA_NOT_FOUND') END;
+  SELECT RAISE(ABORT, 'MEDIA_NOT_FOUND') WHERE EXISTS(SELECT 1 FROM json_tree(NEW.draft) j WHERE j.type = 'text' AND j.value LIKE 'media:%'
+    AND NOT EXISTS(SELECT 1 FROM media WHERE id = substr(j.value,7)));
 END;
 CREATE TRIGGER content_media_update BEFORE UPDATE ON content_entries BEGIN
-  SELECT CASE WHEN EXISTS(SELECT 1 FROM json_tree(NEW.draft) j WHERE j.type = 'text' AND j.value LIKE 'media:%'
-    AND NOT EXISTS(SELECT 1 FROM media WHERE id = substr(j.value,7)))
-    THEN RAISE(ABORT, 'MEDIA_NOT_FOUND') END;
+  SELECT RAISE(ABORT, 'MEDIA_NOT_FOUND') WHERE EXISTS(SELECT 1 FROM json_tree(NEW.draft) j WHERE j.type = 'text' AND j.value LIKE 'media:%'
+    AND NOT EXISTS(SELECT 1 FROM media WHERE id = substr(j.value,7)));
 END;
 CREATE TABLE rate_limits (
   key TEXT PRIMARY KEY, count INTEGER NOT NULL, window_end INTEGER NOT NULL
