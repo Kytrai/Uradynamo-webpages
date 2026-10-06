@@ -61,6 +61,9 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
     return json(await createContact(env,body,uuid(body.idempotencyKey)));
   }
   if (path === '/api/admin/login' && request.method === 'POST') {
+    // Global state (also in /api/config), so it reveals nothing about the admin.
+    // Checked first so a solved challenge is not spent on an impossible login.
+    if (!emailConfigured(env) || !env.APP_BASE_URL) throw new ApiError('email_not_configured',503);
     const body = await jsonBody(request);
     await rateLimit(env,request,'admin-login',10,15);
     await turnstile(env,request,body.turnstileToken,'admin-login');
