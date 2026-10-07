@@ -14,10 +14,10 @@ the site runs on `uradynamo.fi` (POST APIs and the Turnstile widget are pinned t
 | --- | --- |
 | Account | `16945ab3a63add670c69246f14f317a5` |
 | Worker | `uradynamo-webpages` (the pre-existing Worker; no other Worker created) |
-| Deployed version | `24bb814d-83b5-49a4-a591-1c44153606fe` from Git `c1bd54e` (later commits: scripts/docs only; a Cloudflare Git build of the pushed branch may add an equivalent version) |
-| Earlier versions (rollback) | `87c095d6-d002-414a-8747-b06c0446ea64` (Git `269e6fa`); `71ce7a59-3d6a-4d5b-b870-6004ed7bc989` (Git `12b32cc`); `d91bf5fd-f802-49b7-a661-2392a718c74f` (Git `556ac80`); `063f83dd-994f-45f1-8f7d-e791600c4369` (Git `dc5048a`); `f6930002-2703-48fd-bc73-e2b96623d157` (Git `05e5269`); `3afa884b-42d2-4937-a5b9-933666f69833` (original dashboard template + secrets) |
+| Deployed version | `15ad9788-efa2-4faf-8910-a480a4bb0772` from Git `812f5a0` (2026-10-07: admin email + password accounts; APP_BASE_URL temporarily the workers.dev URL) |
+| Earlier versions (rollback) | `24bb814d-83b5-49a4-a591-1c44153606fe` (Git `c1bd54e`); `87c095d6-d002-414a-8747-b06c0446ea64` (Git `269e6fa`); `71ce7a59-3d6a-4d5b-b870-6004ed7bc989` (Git `12b32cc`); `d91bf5fd-f802-49b7-a661-2392a718c74f` (Git `556ac80`); `063f83dd-994f-45f1-8f7d-e791600c4369` (Git `dc5048a`); `f6930002-2703-48fd-bc73-e2b96623d157` (Git `05e5269`); `3afa884b-42d2-4937-a5b9-933666f69833` (original dashboard template + secrets) |
 | Public hostname | TEMPORARY `https://uradynamo-webpages.t3jato02.workers.dev` (noindex, robots Disallow all; POST APIs answer 403 there because writes are pinned to `https://uradynamo.fi`). Disable `workers_dev` once the domain is attached. Preview URLs off. |
-| D1 | `uradynamo-prod` `00ef88e3-ae18-4769-9624-896b0d754316`, jurisdiction `eu`, migrations 0001–0003 applied |
+| D1 | `uradynamo-prod` `00ef88e3-ae18-4769-9624-896b0d754316`, jurisdiction `eu`, migrations 0001–0004 applied (0004 on 2026-10-07; Time Travel bookmark before it `00000087-00000000-000050fd-feb9e3c887bab903623ae6fc5ef14b6d`) |
 | R2 | `uradynamo-media-prod`, jurisdiction `eu` (created 2026-10-06) |
 | Queues | `uradynamo-email-prod` (producer + consumer), DLQ `uradynamo-email-dlq` |
 | Cron | `*/5 * * * *` outbox recovery |
