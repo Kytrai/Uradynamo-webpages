@@ -1,4 +1,5 @@
 import { emailConfigured, first, OWNER_RECIPIENT, query, randomToken, type CloudflareEnv } from './types';
+import { resendApiUrl } from './security';
 
 type Job = { id: string; event_type: string; entity_id: string; recipient: string; payload: string;
   attempts: number; first_attempt_at: number; created_at: number };
@@ -34,7 +35,7 @@ export async function deliverOutbox(env: CloudflareEnv, id: string, now = Date.n
     const recipient = job.recipient === OWNER_RECIPIENT ? env.ADMIN_EMAIL : job.recipient;
     const message = JSON.parse(job.payload) as { subject: string; text: string; html: string; replyTo?: string;
       attachments?:{filename:string;content:string;content_type:string}[] };
-    const response = await transport('https://api.resend.com/emails', {
+    const response = await transport(resendApiUrl(env), {
       method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json',
         'Idempotency-Key': `${job.event_type}/${job.entity_id}` },
       body: JSON.stringify({ from: env.EMAIL_FROM,to: [recipient],subject: message.subject,text: message.text,

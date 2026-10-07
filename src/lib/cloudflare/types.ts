@@ -14,6 +14,8 @@ export interface CloudflareEnv {
   RATE_LIMIT_SECRET: string;
   /** Local browser tests only (ignored unless APP_BASE_URL is a local address). */
   TURNSTILE_VERIFY_URL?: string;
+  /** Local browser tests only: email API mock (ignored unless APP_BASE_URL is a local address). */
+  RESEND_API_URL?: string;
 }
 
 /** True only when Resend can actually deliver to customers and to the owner. */

@@ -41,10 +41,16 @@ const LOCAL_HOSTS = new Set(['localhost','127.0.0.1','[::1]']);
  * weaken production, whatever the variables say.
  */
 export function turnstileVerifyUrl(env: CloudflareEnv) {
-  const official = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
-  if (!env.TURNSTILE_VERIFY_URL) return official;
+  return localOnlyOverride(env, env.TURNSTILE_VERIFY_URL, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
+}
+/** Email API endpoint. RESEND_API_URL (local mock) follows the same local-only rule. */
+export function resendApiUrl(env: CloudflareEnv) {
+  return localOnlyOverride(env, env.RESEND_API_URL, 'https://api.resend.com/emails');
+}
+function localOnlyOverride(env: CloudflareEnv, override: string | undefined, official: string) {
+  if (!override) return official;
   try {
-    const site = new URL(env.APP_BASE_URL), mock = new URL(env.TURNSTILE_VERIFY_URL);
+    const site = new URL(env.APP_BASE_URL), mock = new URL(override);
     return LOCAL_HOSTS.has(site.hostname) && LOCAL_HOSTS.has(mock.hostname) ? mock.toString() : official;
   } catch { return official; }
 }

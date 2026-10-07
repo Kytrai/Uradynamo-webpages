@@ -95,14 +95,20 @@ export const bookingSeriesSchema = z.object({
 export type BookingSeriesInput = z.infer<typeof bookingSeriesSchema>;
 
 /** Several explicit appointment times booked together as one request. */
+/** Most explicit times one booking group may hold (one atomic D1 batch). */
+export const MAX_GROUP_SLOTS = 20;
+
 export const bookingGroupSchema = z.object({
   service: z.string().trim().regex(/^[a-z0-9-]{1,60}$/, "Valitse palvelu."),
   ...customerFields,
   notes: z.string().trim().max(1000).optional().transform((v) => (v ? v : undefined)),
-  slots: z.array(z.object({ date: dateSchema, time: timeSchema.transform((v) => v.slice(0, 5)) })).min(2).max(20),
+  slots: z.array(z.object({ date: dateSchema, time: timeSchema.transform((v) => v.slice(0, 5)) })).min(2).max(MAX_GROUP_SLOTS),
 });
 
 export type BookingGroupInput = z.infer<typeof bookingGroupSchema>;
+
+/** Public pre-submit availability check: only the slots, no customer details. */
+export const bookingGroupSlotsSchema = bookingGroupSchema.pick({ service: true, slots: true });
 
 /** One-off availability block (owner busy time inside opening hours). */
 export const availabilityBlockSchema = z.object({

@@ -1,16 +1,16 @@
 import {
-  availabilityBlockSchema, availabilityBlockSeriesSchema, bookingGroupSchema, bookingSeriesSchema,
-  idempotencyKeySchema, seriesCancelSchema,
+  availabilityBlockSchema, availabilityBlockSeriesSchema, bookingGroupSchema, bookingGroupSlotsSchema, bookingSeriesSchema,
+  idempotencyKeySchema, MAX_GROUP_SLOTS, seriesCancelSchema,
   type BookingGroupInput, type BookingSeriesInput,
 } from '@/lib/validation';
-import { escapeHtml } from '@/lib/email/templates';
-import { ApiError, first, query, sha256, type CloudflareEnv } from './types';
+import { bookingGroupConfirmationEmail, bookingGroupNotificationEmail, escapeHtml } from '@/lib/email/templates';
+import { ApiError, first, OWNER_RECIPIENT, query, sha256, type CloudflareEnv } from './types';
 import { availableTimes, enqueueEntity, outboxStatement, type Service, type Settings } from './booking';
 import { addLocalDays, localInstant, localParts, TIMEZONE, weekday } from './time';
 
 /** Hard caps: a D1 batch is one atomic transaction, so series must fit in it. */
 export const MAX_SERIES_OCCURRENCES = 40;
-export const MAX_GROUP_SLOTS = 20;
+export { MAX_GROUP_SLOTS };
 
 export type Conflict = { date: string; time: string; reason: string };
 
@@ -146,7 +146,7 @@ function occurrenceInserts(db: D1Database, o: {
   ];
 }
 
-function summaryEmail(kind: 'series' | 'group', serviceName: string, lines: string[], name: string, siteUrl: string) {
+function summaryEmail(kind: 'series', serviceName: string, lines: string[], name: string, siteUrl: string) {
   const subject = kind === 'series'
     ? `Varausvahvistus: ${serviceName} (${lines.length} kertaa)`
     : `Varausvahvistus: ${serviceName} (${lines.length} aikaa)`;
@@ -305,10 +305,10 @@ async function replayGroup(db: D1Database, key: string, hash: string): Promise<G
   };
 }
 
-async function resolveGroupPlan(db: D1Database, raw: unknown) {
-  const parsed = bookingGroupSchema.safeParse(raw);
+async function resolveGroupPlan(db: D1Database, raw: unknown, schema: typeof bookingGroupSchema | typeof bookingGroupSlotsSchema = bookingGroupSchema) {
+  const parsed = schema.safeParse(raw);
   if (!parsed.success) throw new ApiError('validation', 422);
-  const input: BookingGroupInput = parsed.data;
+  const input = parsed.data as BookingGroupInput;
   const normalized = [...input.slots].map(s => ({ date: s.date, time: s.time })).sort((a, b) =>
     a.date === b.date ? (a.time < b.time ? -1 : 1) : (a.date < b.date ? -1 : 1));
   const service = await resolveService(db, input.service);
@@ -343,9 +343,13 @@ async function checkGroupSlots(
 
 export type GroupPreview = SeriesPreview;
 
-/** Authoritative preview for a multi-slot request. Writes nothing. */
-export async function previewBookingGroup(env: CloudflareEnv, raw: unknown, now = Date.now()): Promise<GroupPreview> {
-  const { service, settings, normalized, timed } = await resolveGroupPlan(env.DB, raw);
+/**
+ * Authoritative preview for a multi-slot request. Writes nothing.
+ * `slotsOnly`: the public pre-submit check needs only service + slots
+ * (customer details are validated once, at creation).
+ */
+export async function previewBookingGroup(env: CloudflareEnv, raw: unknown, now = Date.now(), slotsOnly = false): Promise<GroupPreview> {
+  const { service, settings, normalized, timed } = await resolveGroupPlan(env.DB, raw, slotsOnly ? bookingGroupSlotsSchema : bookingGroupSchema);
   const conflicts = await checkGroupSlots(env.DB, service, settings, normalized, now);
   return {
     occurrences: timed.map(t => ({ date: t.date, startTime: t.time, endTime: t.endTime })),
@@ -385,12 +389,16 @@ export async function createBookingGroup(
       revision: occurrenceRevision, now, seriesId: null, occurrenceIndex: i, groupId, source,
     }));
   }
-  const lines = created.map(o => `${o.date} klo ${o.startTime}–${o.endTime}`);
-  const customer = summaryEmail('group', service.name, lines, input.name, env.APP_BASE_URL);
+  // One confirmation lists every appointment; one owner notification. Both are
+  // committed in the same batch as the bookings, so delivery problems can
+  // never undo the booking and a replay never creates a second message.
+  const emailData = { groupId, serviceName: service.name, occurrences: created, name: input.name, email: input.email,
+    phone: input.phone, notes: input.notes, siteUrl: env.APP_BASE_URL };
   statements.push(
-    outboxStatement(env.DB, 'booking-group-confirmation', 'booking_group', groupId, input.email, { ...customer, replyTo: env.EMAIL_REPLY_TO }, now),
-    outboxStatement(env.DB, 'booking-group-admin', 'booking_group', groupId, 'owner',
-      { subject: `Uusi ryhmävaraus: ${service.name} (${created.length} aikaa) – ${input.name}`, text: customer.text, html: customer.html, replyTo: input.email }, now),
+    outboxStatement(env.DB, 'booking-group-confirmation', 'booking_group', groupId, input.email,
+      { ...bookingGroupConfirmationEmail(emailData), replyTo: env.EMAIL_REPLY_TO }, now),
+    outboxStatement(env.DB, 'booking-group-admin', 'booking_group', groupId, OWNER_RECIPIENT,
+      { ...bookingGroupNotificationEmail(emailData), replyTo: input.email }, now),
     env.DB.prepare('INSERT INTO audit_log(action,entity_id,actor,created_at) VALUES(?,?,?,?)').bind('booking_group.created', groupId, source, now),
   );
   try { await env.DB.batch(statements); }
@@ -405,6 +413,19 @@ export async function createBookingGroup(
   }
   await enqueueEntity(env, groupId);
   return { groupId, service: service.name, occurrences: created, replayed: false };
+}
+
+/** Public status of a group request by its idempotency key (reload / lost-connection recovery). */
+export async function lookupBookingGroup(db: D1Database, key: string): Promise<(Omit<GroupResult, 'replayed'> & { status: string }) | null> {
+  const row = await first<{ id: string; status: string }>(db, 'SELECT id,status FROM booking_groups WHERE idempotency_key = ?', key);
+  if (!row) return null;
+  const occurrences = await query<{ id: string; booking_date: string; start_time: string; end_time: string; service_name: string }>(db,
+    `SELECT b.id,b.booking_date,b.start_time,b.end_time,s.name AS service_name FROM bookings b
+     JOIN services s ON s.id = b.service_id WHERE b.group_id = ? ORDER BY b.booking_date,b.start_time`, row.id);
+  return {
+    groupId: row.id, status: row.status, service: occurrences[0]?.service_name ?? '',
+    occurrences: occurrences.map(o => ({ id: o.id, date: o.booking_date, startTime: o.start_time, endTime: o.end_time })),
+  };
 }
 
 export type CancelMode = 'single' | 'future' | 'all';

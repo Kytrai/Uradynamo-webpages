@@ -4,7 +4,7 @@ import { bookingCancellationEmail } from '@/lib/email/templates';
 import { ApiError, emailConfigured, first, query, type CloudflareEnv } from './types';
 import { availabilityRange, createD1Booking, enqueueEntity, lookupBooking, publicBooking, services, type Settings } from './booking';
 import { blockSeriesDetail, calendarRange, cancelRecurringBlock, cancelSeries, createAvailabilityBlock, createBookingGroup, createBookingSeries,
-  createRecurringBlock, previewBlockSeries, previewBookingGroup, previewBookingSeries, seriesDetail, skipRecurringBlockDate } from './recurrence';
+  createRecurringBlock, lookupBookingGroup, previewBlockSeries, previewBookingGroup, previewBookingSeries, seriesDetail, skipRecurringBlockDate } from './recurrence';
 import { listContacts } from './contact';
 import { addLocalDays, localParts } from './time';
 import { jsonBody, limitedBody, rateLimit, requireOrigin, turnstile } from './security';
@@ -42,7 +42,30 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
     const booking = await lookupBooking(env.DB,uuid(url.searchParams.get('key')));
     return json(booking ? {status:booking.status,booking:publicBooking(booking)} : {status:'not_found'});
   }
+  if (path === '/api/booking/group/status' && get) {
+    await rateLimit(env,request,'booking-status',30,1);
+    const group = await lookupBookingGroup(env.DB,uuid(url.searchParams.get('key')));
+    return json(group ? {status:group.status,group} : {status:'not_found'});
+  }
   if (!get) requireOrigin(request,env);
+  // Several explicit times for one service, booked together (booking_groups).
+  // Preview is the authoritative re-check before submit; it writes nothing.
+  if (path === '/api/booking/group/preview' && request.method === 'POST') {
+    const body = await jsonBody(request);
+    await rateLimit(env,request,'booking-preview',30,1);
+    return json(await previewBookingGroup(env,body,Date.now(),true));
+  }
+  if (path === '/api/booking/group' && request.method === 'POST') {
+    // Same gates as a single public booking (email, shared rate limit, Turnstile),
+    // and the same all-or-nothing D1 path the admin uses (createBookingGroup).
+    if (!emailConfigured(env)) throw new ApiError('email_not_configured',503);
+    const body = await jsonBody(request);
+    await rateLimit(env,request,'booking',10,60);
+    const key = uuid(body.idempotencyKey);
+    if (!await lookupBookingGroup(env.DB,key)) await turnstile(env,request,body.turnstileToken,'booking');
+    const result = await createBookingGroup(env,body,key,'web');
+    return json(result,result.replayed ? 200 : 201);
+  }
   if (path === '/api/booking' && request.method === 'POST') {
     // Public booking promises an emailed confirmation and the owner learns of new
     // bookings by email, so it stays closed until email is configured. The D1
