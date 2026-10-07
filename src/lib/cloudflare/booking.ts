@@ -10,6 +10,12 @@ export type Service = {
 export type Settings = { slot_step_minutes: number; min_notice_minutes: number; max_days_ahead: number; revision: number };
 type Window = { start_time: string; end_time: string };
 type Exception = { kind: 'open' | 'closed'; start_time: string | null; end_time: string | null };
+export type OneOffBlock = { starts_at: number; ends_at: number };
+export type RecurringBlock = {
+  id: string; weekdays: string; start_time: string; end_time: string;
+  valid_from: string; valid_until: string | null; status: string;
+};
+export type BlockException = { series_id: string; exception_date: string };
 export type Booking = {
   id: string; service: string; date: string; startTime: string; endTime: string; status: string; request_hash: string;
 };
@@ -22,14 +28,38 @@ export function publicBooking(b: Booking) {
 }
 export const services = (db: D1Database) => query<Service>(db, 'SELECT * FROM services WHERE active = 1 ORDER BY sort_order, name');
 
+export function blockApplies(block: RecurringBlock, date: string, skipped: Set<string>): boolean {
+  if (block.status !== 'active') return false;
+  if (date < block.valid_from || (block.valid_until && date > block.valid_until)) return false;
+  if (skipped.has(`${block.id}:${date}`)) return false;
+  let days: number[];
+  try { days = JSON.parse(block.weekdays) as number[]; } catch { return false; }
+  return days.includes(weekday(date));
+}
+
+/** Wall-clock overlap of a booking slot (with service buffers) and a block window. */
+export function slotBlockedByRecurring(
+  slotStartMin: number, slotEndMin: number, bufferBefore: number, bufferAfter: number,
+  block: RecurringBlock,
+): boolean {
+  const toMin = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5));
+  return slotStartMin - bufferBefore < toMin(block.end_time) && slotEndMin + bufferAfter > toMin(block.start_time);
+}
+
 async function calendar(db: D1Database, serviceId: string, date: string) {
   // One transactional snapshot: settings revision and all availability inputs match.
+  // Blocks are part of the snapshot: unavailability is calculated, never stored
+  // by deleting slots.
   const results = await db.batch([
     db.prepare('SELECT * FROM booking_settings WHERE id = 1'),
     db.prepare('SELECT * FROM services WHERE id = ? AND active = 1').bind(serviceId),
     db.prepare('SELECT start_time,end_time FROM availability_rules WHERE enabled = 1 AND weekday = ? AND (service_id IS NULL OR service_id = ?)').bind(weekday(date), serviceId),
     db.prepare('SELECT kind,start_time,end_time FROM availability_exceptions WHERE date = ?').bind(date),
     db.prepare('SELECT occupied_start,occupied_end FROM bookings WHERE status = ? AND booking_date = ?').bind('confirmed', date),
+    db.prepare('SELECT starts_at,ends_at FROM availability_blocks WHERE date = ?').bind(date),
+    db.prepare(`SELECT id,weekdays,start_time,end_time,valid_from,valid_until,status FROM availability_block_series
+      WHERE status = 'active' AND valid_from <= ? AND (valid_until IS NULL OR valid_until >= ?)`).bind(date, date),
+    db.prepare('SELECT series_id,exception_date FROM availability_block_exceptions WHERE exception_date = ?').bind(date),
   ]);
   return {
     settings: results[0].results[0] as unknown as Settings,
@@ -37,12 +67,18 @@ async function calendar(db: D1Database, serviceId: string, date: string) {
     rules: results[2].results as unknown as Window[],
     exceptions: results[3].results as unknown as Exception[],
     occupied: results[4].results as unknown as { occupied_start: number; occupied_end: number }[],
+    blocks: results[5].results as unknown as OneOffBlock[],
+    recurringBlocks: results[6].results as unknown as RecurringBlock[],
+    blockExceptions: results[7].results as unknown as BlockException[],
   };
 }
 
 export async function availableTimes(db: D1Database, serviceId: string, date: string, now = Date.now(), snapshot?: Awaited<ReturnType<typeof calendar>>) {
   const data = snapshot ?? await calendar(db, serviceId, date);
   const { settings, service, exceptions, occupied } = data;
+  const blocks = data.blocks ?? [];
+  const recurringBlocks = data.recurringBlocks ?? [];
+  const skipped = new Set((data.blockExceptions ?? []).map(e => `${e.series_id}:${e.exception_date}`));
   if (!service || !settings) throw new ApiError('unknown_service', 404);
   const today = localParts(now).date;
   if (date < today || date > addLocalDays(today, settings.max_days_ahead)) return { times: [], ...data };
@@ -64,6 +100,11 @@ export async function availableTimes(db: D1Database, serviceId: string, date: st
       const occupiedEnd = starts + (service.duration_minutes + service.buffer_after) * 60_000;
       if (starts < now + settings.min_notice_minutes * 60_000 || occupiedStart < windowStart || occupiedEnd > windowEnd) continue;
       if (occupied.some(b => b.occupied_start < occupiedEnd && b.occupied_end > occupiedStart)) continue;
+      // One-off and recurring availability blocks occupy the calendar exactly
+      // like bookings. Slots are filtered here; nothing is ever deleted.
+      if (blocks.some(b => b.starts_at < occupiedEnd && b.ends_at > occupiedStart)) continue;
+      if (recurringBlocks.some(b => blockApplies(b, date, skipped) &&
+        slotBlockedByRecurring(m, m + service.duration_minutes, service.buffer_before, service.buffer_after, b))) continue;
       const closed = exceptions.some(e => {
         if (e.kind !== 'closed' || !e.start_time || !e.end_time) return false;
         try { return localInstant(date, e.start_time) < occupiedEnd && localInstant(date, e.end_time) > occupiedStart; }
@@ -82,14 +123,24 @@ export async function availabilityRange(db: D1Database, serviceId: string, from:
     db.prepare('SELECT * FROM availability_rules WHERE enabled = 1 AND (service_id IS NULL OR service_id = ?)').bind(serviceId),
     db.prepare('SELECT * FROM availability_exceptions WHERE date BETWEEN ? AND ?').bind(from,to),
     db.prepare('SELECT booking_date,occupied_start,occupied_end FROM bookings WHERE status = ? AND booking_date BETWEEN ? AND ?').bind('confirmed',from,to),
+    db.prepare('SELECT date,starts_at,ends_at FROM availability_blocks WHERE date BETWEEN ? AND ?').bind(from, to),
+    db.prepare(`SELECT id,weekdays,start_time,end_time,valid_from,valid_until,status FROM availability_block_series
+      WHERE status = 'active' AND valid_from <= ? AND (valid_until IS NULL OR valid_until >= ?)`).bind(to, from),
+    db.prepare('SELECT series_id,exception_date FROM availability_block_exceptions WHERE exception_date BETWEEN ? AND ?').bind(from, to),
   ]);
   const rules = result[2].results as unknown as (Window & {weekday:number})[];
   const exceptions = result[3].results as unknown as (Exception & {date:string})[];
   const occupied = result[4].results as unknown as {booking_date:string;occupied_start:number;occupied_end:number}[];
+  const allBlocks = result[5].results as unknown as (OneOffBlock & { date: string })[];
+  const recurringBlocks = result[6].results as unknown as RecurringBlock[];
+  const blockExceptions = result[7].results as unknown as BlockException[];
   const days = [];
   for (let date = from; date <= to; date = addLocalDays(date,1)) {
     const snapshot = {settings:result[0].results[0] as unknown as Settings,service:result[1].results[0] as unknown as Service,
-      rules:rules.filter(r => r.weekday === weekday(date)),exceptions:exceptions.filter(e => e.date === date),occupied:occupied.filter(b => b.booking_date === date)};
+      rules:rules.filter(r => r.weekday === weekday(date)),exceptions:exceptions.filter(e => e.date === date),occupied:occupied.filter(b => b.booking_date === date),
+      blocks:allBlocks.filter(b => b.date === date),
+      recurringBlocks:recurringBlocks.filter(b => date >= b.valid_from && (!b.valid_until || date <= b.valid_until)),
+      blockExceptions:blockExceptions.filter(e => e.exception_date === date)};
     const {times} = await availableTimes(db,serviceId,date,now,snapshot);
     if (times.length) days.push({date,slots:times});
   }

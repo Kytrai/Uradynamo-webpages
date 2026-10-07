@@ -3,6 +3,9 @@ import { idempotencyKeySchema, emailSchema } from '@/lib/validation';
 import { bookingCancellationEmail } from '@/lib/email/templates';
 import { ApiError, emailConfigured, first, query, type CloudflareEnv } from './types';
 import { availabilityRange, createD1Booking, enqueueEntity, lookupBooking, publicBooking, services, type Settings } from './booking';
+import { blockSeriesDetail, calendarRange, cancelRecurringBlock, cancelSeries, createAvailabilityBlock, createBookingGroup, createBookingSeries,
+  createRecurringBlock, previewBlockSeries, previewBookingGroup, previewBookingSeries, seriesDetail, skipRecurringBlockDate } from './recurrence';
+import { listContacts } from './contact';
 import { addLocalDays, localParts } from './time';
 import { jsonBody, limitedBody, rateLimit, requireOrigin, turnstile } from './security';
 import { accountInfo, logout, passwordLogin, redeemMagicLink, requestMagicLink, requireSession, sessionCookie, updateAccount } from './auth';
@@ -176,9 +179,46 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
     if (!row) throw new ApiError('not_found',404);
     return json({ok:true,item:mediaItem(row)});
   }
+  if (path === '/api/admin/booking-series' && request.method === 'POST') {
+    const body = await jsonBody(request);
+    const result = await createBookingSeries(env, body, uuid(body.idempotencyKey), 'admin');
+    return json(result, result.replayed ? 200 : 201);
+  }
+  if (path === '/api/admin/booking-series/preview' && request.method === 'POST') {
+    return json(await previewBookingSeries(env, await jsonBody(request)));
+  }
+  if (path === '/api/admin/booking-groups/preview' && request.method === 'POST') {
+    return json(await previewBookingGroup(env, await jsonBody(request)));
+  }
+  if (path === '/api/admin/availability-block-series/preview' && request.method === 'POST') {
+    return json(await previewBlockSeries(env, await jsonBody(request)));
+  }
+  if (path === '/api/admin/calendar' && get) {
+    const from = url.searchParams.get('from') ?? '', to = url.searchParams.get('to') ?? '';
+    return json(await calendarRange(env.DB, from, to));
+  }
+  if (path === '/api/admin/contacts' && get) {
+    const limit = Math.min(Math.max(Number(url.searchParams.get('limit') ?? 50) || 50, 1), 100);
+    return json({ contacts: await listContacts(env.DB, limit) });
+  }
+  const seriesDetailMatch = /^\/api\/admin\/booking-series\/([^/]+)$/.exec(path);
+  if (seriesDetailMatch && get) return json(await seriesDetail(env.DB, uuid(seriesDetailMatch[1])));
+  if (path === '/api/admin/booking-groups' && request.method === 'POST') {
+    const body = await jsonBody(request);
+    const result = await createBookingGroup(env, body, uuid(body.idempotencyKey), 'admin');
+    return json(result, result.replayed ? 200 : 201);
+  }
+  const seriesCancel = /^\/api\/admin\/booking-series\/([^/]+)\/cancel$/.exec(path);
+  if (seriesCancel && request.method === 'POST') {
+    return json(await cancelSeries(env, uuid(seriesCancel[1]), await jsonBody(request), session.email));
+  }
   if (path === '/api/admin/availability' && get) return json({
     rules:await query(env.DB,'SELECT * FROM availability_rules ORDER BY weekday,start_time'),
     exceptions:await query(env.DB,'SELECT * FROM availability_exceptions ORDER BY date'),
+    blocks:await query(env.DB,'SELECT * FROM availability_blocks ORDER BY date,start_time'),
+    blockSeries:await query(env.DB,'SELECT * FROM availability_block_series ORDER BY valid_from,start_time'),
+    blockExceptions:await query(env.DB,'SELECT * FROM availability_block_exceptions ORDER BY exception_date'),
+    series:await query(env.DB,'SELECT * FROM booking_series ORDER BY start_date DESC LIMIT 100'),
   });
   if (path === '/api/admin/availability' && request.method === 'POST') {
     const body = await jsonBody(request), now = Date.now(), id = body.id ? uuid(body.id) : crypto.randomUUID();
@@ -194,6 +234,36 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
         : env.DB.prepare('INSERT INTO availability_rules(id,weekday,start_time,end_time) VALUES(?,?,?,?)').bind(id,z.number().int().min(1).max(7).parse(body.weekday),time.parse(body.start),time.parse(body.end));
     await env.DB.batch([mutation,env.DB.prepare('INSERT INTO audit_log(action,entity_id,actor,created_at) VALUES(?,?,?,?)').bind('availability.updated',id,'owner',now)]);
     return json({ok:true});
+  }
+  if (path === '/api/admin/availability-blocks' && request.method === 'POST') {
+    return json(await createAvailabilityBlock(env, await jsonBody(request)), 201);
+  }
+  const blockDelete = /^\/api\/admin\/availability-blocks\/([^/]+)$/.exec(path);
+  if (blockDelete && request.method === 'DELETE') {
+    // Deleting a block only ever frees time; the row is config, not history.
+    const now = Date.now();
+    const result = await env.DB.batch([
+      env.DB.prepare('DELETE FROM availability_blocks WHERE id = ?').bind(uuid(blockDelete[1])),
+      env.DB.prepare('INSERT INTO audit_log(action,entity_id,actor,created_at) VALUES(?,?,?,?)').bind('availability_block.deleted', blockDelete[1], session.email, now),
+    ]);
+    if (!(result[0].meta as unknown as { changes: number }).changes) throw new ApiError('not_found', 404);
+    return json({ ok: true });
+  }
+  if (path === '/api/admin/availability-block-series' && request.method === 'POST') {
+    return json(await createRecurringBlock(env, await jsonBody(request)), 201);
+  }
+  const blockSkip = /^\/api\/admin\/availability-block-series\/([^/]+)\/skip$/.exec(path);
+  if (blockSkip && request.method === 'POST') {
+    const body = await jsonBody(request);
+    if (!z.iso.date().safeParse(body.date).success) throw new ApiError('validation', 422);
+    return json(await skipRecurringBlockDate(env, uuid(blockSkip[1]), String(body.date), String(body.reason ?? '')));
+  }
+  const blockCancel = /^\/api\/admin\/availability-block-series\/([^/]+)\/cancel$/.exec(path);
+  if (blockCancel && request.method === 'POST') return json(await cancelRecurringBlock(env, uuid(blockCancel[1])));
+  const blockDetail = /^\/api\/admin\/availability-block-series\/([^/]+)$/.exec(path);
+  if (blockDetail && get) {
+    const today = localParts(Date.now()).date;
+    return json(await blockSeriesDetail(env.DB, uuid(blockDetail[1]), today));
   }
   if (path === '/api/admin/services' && get) return json({services:await query(env.DB,'SELECT * FROM services ORDER BY sort_order,name')});
   if (path === '/api/admin/services' && request.method === 'POST') {
@@ -219,7 +289,7 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
 export async function handleApi(request: Request, env: CloudflareEnv) {
   try { return await route(request,env); }
   catch (error) {
-    if (error instanceof ApiError) return json({error:error.code},error.status);
+    if (error instanceof ApiError) return json(error.details === undefined ? {error:error.code} : {error:error.code,details:error.details},error.status);
     if (error instanceof z.ZodError) return json({error:'validation'},422);
     // Do not emit D1 errors: they can contain bound customer data.
     return json({error:'unavailable'},503);

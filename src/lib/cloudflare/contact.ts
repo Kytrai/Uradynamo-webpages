@@ -1,7 +1,17 @@
 import { contactSchema, idempotencyKeySchema } from '@/lib/validation';
 import { contactNotificationEmail } from '@/lib/email/templates';
-import { ApiError, first, OWNER_RECIPIENT, sha256, type CloudflareEnv } from './types';
+import { ApiError, first, OWNER_RECIPIENT, query, sha256, type CloudflareEnv } from './types';
 import { enqueueEntity, outboxStatement } from './booking';
+
+export type ContactRow = {
+  id: string; name: string; email: string; phone: string | null;
+  message: string; created_at: number;
+};
+
+/** Latest contact requests for the admin list (read-only, newest first). */
+export const listContacts = (db: D1Database, limit = 50) =>
+  query<ContactRow>(db, 'SELECT id,name,email,phone,message,created_at FROM contact_requests ORDER BY created_at DESC LIMIT ?',
+    Math.min(Math.max(limit, 1), 100));
 
 export async function createContact(env: CloudflareEnv, raw: unknown, key: string, now = Date.now()) {
   const parsed = contactSchema.safeParse(raw);

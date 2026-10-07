@@ -20,6 +20,7 @@ export const adminNav: AdminNavGroup[] = [
     links: [
       { href: "/admin/kalenteri", label: "Kalenteri" },
       { href: "/admin/varaukset", label: "Varaukset" },
+      { href: "/admin/yhteydenotot", label: "Yhteydenotot" },
       { href: "/admin/palvelut", label: "Palvelut" },
       { href: "/admin/aukioloajat", label: "Aukioloajat" },
       { href: "/admin/poikkeuspaivat", label: "Poikkeuspäivät" },

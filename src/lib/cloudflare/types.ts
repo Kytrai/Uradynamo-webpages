@@ -27,7 +27,7 @@ export const emailConfigured = (env: CloudflareEnv) => Boolean(env.RESEND_API_KE
 export const OWNER_RECIPIENT = 'owner';
 
 export class ApiError extends Error {
-  constructor(public code: string, public status = 400) { super(code); }
+  constructor(public code: string, public status = 400, public details?: unknown) { super(code); }
 }
 
 export const query = <T>(db: D1Database, sql: string, ...values: unknown[]) =>

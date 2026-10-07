@@ -1,0 +1,291 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { ADMIN_E2E } from "./accounts.mjs";
+
+// Calendar UX flows. All tests share one local D1 (per config run), so every
+// test owns disjoint date/time slots — see plan() below. Times are whole
+// hours and the seeded services have no buffers, so different times never
+// overlap; same-time slots are always 5+ days apart.
+
+test.beforeEach(async ({ context }) => {
+  await context.route("https://challenges.cloudflare.com/turnstile/v0/api.js**", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: "window.turnstile={render(el,o){setTimeout(()=>o.callback(o.action+':ok'),30);return 'mock'},remove(){}};",
+    }),
+  );
+});
+
+const account = ADMIN_E2E.accounts.find((a) => a.id === "e2e-editor")!;
+
+/**
+ * Owned slots per test and project. Desktop bases start +14d, mobile +40d
+ * (same local D1, sequential projects). openDay() may shift each base ≤2d
+ * forward to Tue–Thu; same-time pairs stay 5+ days apart by construction.
+ */
+function plan(testKey: string, project: string): { date: string; time: string } {
+  const base: Record<string, [number, string]> = {
+    "one-off": [14, "12:00"],
+    weekly: [15, "10:00"],
+    custom: [16, "11:00"],
+    conflict: [17, "09:00"],
+    cancel: [18, "14:00"],
+    blocks: [19, "15:00"],
+    validation: [20, "13:00"],
+    stale: [21, "12:00"],
+  };
+  const [days, time] = base[testKey];
+  const shifted = days + (project === "mobile" ? 26 : 0);
+  const d = new Date(Date.now() + shifted * 86400000);
+  while (![2, 3, 4].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() + 1);
+  return { date: d.toISOString().slice(0, 10), time };
+}
+
+async function signIn(page: Page) {
+  await page.goto("/admin/login");
+  await page.getByLabel("Sähköposti").fill(account.email);
+  const password = page.getByLabel("Salasana", { exact: true });
+  await password.fill(account.password);
+  await expect(password).toHaveValue(account.password);
+  const button = page.getByRole("button", { name: "Kirjaudu", exact: true });
+  await expect(button).toBeEnabled();
+  await button.click();
+  // Password verification is intentionally slow (PBKDF2) and the local
+  // worker serves heavy previews; allow ample time after clicking.
+  await expect(page).toHaveURL(/\/admin$/, { timeout: 30000 });
+}
+
+async function openCalendar(page: Page) {
+  await page.goto("/admin/kalenteri");
+  await expect(page.getByRole("heading", { name: "Kalenteri", level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Luo aika" })).toBeVisible();
+}
+
+function dialog(page: Page) {
+  return page.getByRole("dialog");
+}
+
+async function startBooking(page: Page, name: string, email: string, date: string, time: string) {
+  await page.getByRole("button", { name: "Luo aika" }).click();
+  const sheet = dialog(page);
+  await sheet.getByRole("button", { name: "Asiakasvaraus", exact: true }).click();
+  await sheet.getByLabel("Asiakkaan nimi").fill(name);
+  await sheet.getByLabel("Sähköposti").fill(email);
+  await sheet.getByLabel("Palvelu").selectOption({ label: "Fysioterapia · 60 min" });
+  await sheet.getByLabel("Ensimmäinen päivä").fill(date);
+  await sheet.getByLabel("Kellonaika").fill(time);
+  await sheet.getByRole("button", { name: "Jatka" }).click();
+}
+
+async function gotoDate(page: Page, date: string) {
+  const [, m, d] = date.split("-").map(Number);
+  await page.getByLabel("Siirry päivään").fill(date);
+  await expect(page.getByLabel("Siirry päivään")).toHaveValue(date);
+  await expect(page.getByRole("heading", { level: 2 }).filter({ hasText: `${d}.${m}.` }).first()).toBeVisible();
+}
+
+async function createSingle(page: Page, name: string, email: string, date: string, time: string) {
+  await startBooking(page, name, email, date, time);
+  const sheet = dialog(page);
+  await sheet.getByRole("button", { name: "Tarkista ja tallenna" }).click();
+  await sheet.getByRole("button", { name: "Tallenna", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Aika luotu" })).toBeVisible();
+  await page.getByRole("button", { name: "Valmis" }).click();
+}
+
+test("creation flow: one-off, weekly series and custom recurrence with previews", async ({ page }, info) => {
+  await signIn(page);
+  await openCalendar(page);
+  const oneOff = plan("one-off", info.project.name);
+  await createSingle(page, "Kalenteri Asiakas", "kalenteri@example.test", oneOff.date, oneOff.time);
+  await gotoDate(page, oneOff.date);
+  await expect(page.getByRole("button", { name: /Kalenteri Asiakas/ }).first()).toBeVisible();
+
+  // Weekly series with exact-count preview.
+  const weekly = plan("weekly", info.project.name);
+  await startBooking(page, "Sarja Asiakas", "sarja@example.test", weekly.date, weekly.time);
+  let sheet = dialog(page);
+  await sheet.getByRole("radio", { name: "Joka viikko" }).check();
+  await sheet.getByRole("radio", { name: "Kertojen jälkeen" }).check();
+  await sheet.getByLabel("Kertojen määrä").fill("3");
+  await sheet.getByRole("button", { name: "Esikatsele ajat" }).click();
+  await expect(sheet.getByText("Luodaan 3 aikaa")).toBeVisible();
+  await sheet.getByRole("button", { name: "Tarkista ja tallenna" }).click();
+  await sheet.getByRole("button", { name: "Tallenna 3 aikaa" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "3 aikaa luotu" })).toBeVisible();
+  await page.getByRole("button", { name: "Valmis" }).click();
+  await gotoDate(page, weekly.date);
+  await page.getByRole("button", { name: /Sarja Asiakas/ }).first().click();
+  await expect(page.getByText("Kuuluu sarjaan")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Custom: every 2 weeks on Mon+Wed, 4 occurrences.
+  const custom = plan("custom", info.project.name);
+  test.skip(info.project.name !== "desktop", "custom recurrence verified once; slots are shared");
+  await startBooking(page, "Mukautettu Asiakas", "mukautettu@example.test", custom.date, custom.time);
+  sheet = dialog(page);
+  await sheet.getByRole("radio", { name: "Mukautettu" }).check();
+  await sheet.getByLabel("Toistuu joka N. viikko").fill("2");
+  await sheet.getByRole("button", { name: "Maanantai" }).click();
+  await sheet.getByRole("button", { name: "Keskiviikko" }).click();
+  await sheet.getByRole("radio", { name: "Kertojen jälkeen" }).check();
+  await sheet.getByLabel("Kertojen määrä").fill("4");
+  await sheet.getByRole("button", { name: "Esikatsele ajat" }).click();
+  await expect(sheet.getByText("Luodaan 4 aikaa")).toBeVisible();
+  await expect(sheet.getByText("Joka 2. viikko")).toBeVisible();
+  await sheet.getByRole("button", { name: "Tarkista ja tallenna" }).click();
+  await sheet.getByRole("button", { name: "Tallenna 4 aikaa" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "4 aikaa luotu" })).toBeVisible();
+  await page.getByRole("button", { name: "Valmis" }).click();
+});
+
+test("conflict preview blocks creation and series cancel shows exact scope", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "desktop covers conflict and cancel scopes");
+  await signIn(page);
+  await openCalendar(page);
+  const slot = plan("conflict", info.project.name);
+  await createSingle(page, "Varattu Asiakas", "varattu@example.test", slot.date, slot.time);
+  // Same slot as a weekly series: Finnish reason, no creation possible.
+  await startBooking(page, "Päällekkäinen", "paallekkainen@example.test", slot.date, slot.time);
+  let sheet = dialog(page);
+  await sheet.getByRole("radio", { name: "Joka viikko" }).check();
+  await sheet.getByRole("radio", { name: "Kertojen jälkeen" }).check();
+  await sheet.getByLabel("Kertojen määrä").fill("2");
+  await sheet.getByRole("button", { name: "Esikatsele ajat" }).click();
+  await expect(sheet.getByText("On jo varattu").first()).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Tarkista ja tallenna" })).toHaveCount(0);
+  await sheet.getByRole("button", { name: "Takaisin muokkaamaan" }).click();
+  await page.keyboard.press("Escape");
+
+  // Cancel scope with exact affected counts; history is preserved in the list.
+  const series = plan("cancel", info.project.name);
+  await startBooking(page, "Peruutuva", "peruutuva@example.test", series.date, series.time);
+  sheet = dialog(page);
+  await sheet.getByRole("radio", { name: "Joka viikko" }).check();
+  await sheet.getByRole("radio", { name: "Kertojen jälkeen" }).check();
+  await sheet.getByLabel("Kertojen määrä").fill("3");
+  await sheet.getByRole("button", { name: "Esikatsele ajat" }).click();
+  await sheet.getByRole("button", { name: "Tarkista ja tallenna" }).click();
+  await sheet.getByRole("button", { name: "Tallenna 3 aikaa" }).click();
+  await page.getByRole("button", { name: "Valmis" }).click();
+  await gotoDate(page, series.date);
+  await page.getByRole("button", { name: /Peruutuva/ }).first().click();
+  const panel = dialog(page);
+  await panel.getByRole("button", { name: "Peru aika" }).click();
+  await panel.getByRole("radio", { name: "Tämä ja tulevat" }).check();
+  await expect(panel.getByText(/Perutaan tämä ja \d+ tulevaa aikaa/)).toBeVisible();
+  await panel.getByRole("button", { name: /Vahvista \(3 aikaa\)/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "3 aikaa peruttu" })).toBeVisible();
+});
+
+test("blocks hide slots with internal reasons; blocked preview explains why", async ({ page }, info) => {
+  await signIn(page);
+  await openCalendar(page);
+  const slot = plan("blocks", info.project.name);
+  await page.getByRole("button", { name: "Luo aika" }).click();
+  let sheet = dialog(page);
+  await sheet.getByRole("button", { name: "Estä aika", exact: true }).click();
+  await sheet.getByLabel("Päivä").fill(slot.date);
+  await sheet.getByLabel("Alkaa").fill("15:00");
+  await sheet.getByLabel("Päättyy").fill("15:30");
+  await sheet.getByRole("button", { name: "Lounas", exact: true }).click();
+  await sheet.getByRole("button", { name: "Jatka" }).click();
+  await sheet.getByRole("button", { name: "Tarkista ja tallenna" }).click();
+  await sheet.getByRole("button", { name: "Tallenna", exact: true }).click();
+  await expect(sheet.getByRole("status").filter({ hasText: "Esto tallennettu" })).toBeVisible();
+  await page.getByRole("button", { name: "Valmis" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Esto tallennettu" })).toBeVisible();
+  await gotoDate(page, slot.date);
+  await expect(page.getByRole("button", { name: /Estetty/ }).first()).toBeVisible();
+  // Booking the blocked slot reports it as blocked; nothing is created.
+  await startBooking(page, "Estetty Asiakas", "estetty@example.test", slot.date, "15:00");
+  sheet = dialog(page);
+  await sheet.getByRole("radio", { name: "Joka viikko" }).check();
+  await sheet.getByRole("radio", { name: "Kertojen jälkeen" }).check();
+  await sheet.getByLabel("Kertojen määrä").fill("2");
+  await sheet.getByRole("button", { name: "Esikatsele ajat" }).click();
+  await expect(sheet.getByText("On estetty").first()).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Tarkista ja tallenna" })).toHaveCount(0);
+});
+
+test("validation speaks Finnish, double submit creates once, stale conflicts surface", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "desktop covers submit edge cases");
+  await signIn(page);
+  await openCalendar(page);
+  const slot = plan("validation", info.project.name);
+  await page.getByRole("button", { name: "Luo aika" }).click();
+  let sheet = dialog(page);
+  await sheet.getByRole("button", { name: "Asiakasvaraus", exact: true }).click();
+  await sheet.getByRole("button", { name: "Jatka" }).click();
+  await expect(sheet.getByRole("alert").filter({ hasText: "Kirjoita asiakkaan nimi" })).toBeVisible();
+  await sheet.getByLabel("Asiakkaan nimi").fill("Tuplatarkistus");
+  await sheet.getByLabel("Sähköposti").fill("tupla@example.test");
+  await sheet.getByLabel("Ensimmäinen päivä").fill(slot.date);
+  await sheet.getByLabel("Kellonaika").fill(slot.time);
+  await sheet.getByRole("button", { name: "Jatka" }).click();
+  await sheet.getByRole("button", { name: "Tarkista ja tallenna" }).click();
+  await sheet.getByRole("button", { name: "Tallenna", exact: true }).dblclick();
+  await expect(page.getByRole("status").filter({ hasText: "Aika luotu" })).toBeVisible();
+  await page.getByRole("button", { name: "Valmis" }).click();
+  await gotoDate(page, slot.date);
+  await expect(page.getByRole("button", { name: /Tuplatarkistus/ })).toHaveCount(1);
+
+  // Stale preview: clean preview, another session takes the slot, confirm surfaces it.
+  const stale = plan("stale", info.project.name);
+  await startBooking(page, "Sivu A", "a@example.test", stale.date, stale.time);
+  sheet = dialog(page);
+  await sheet.getByRole("radio", { name: "Joka viikko" }).check();
+  await sheet.getByRole("radio", { name: "Kertojen jälkeen" }).check();
+  await sheet.getByLabel("Kertojen määrä").fill("2");
+  await sheet.getByRole("button", { name: "Esikatsele ajat" }).click();
+  await expect(sheet.getByText("Luodaan 2 aikaa")).toBeVisible();
+  await sheet.getByRole("button", { name: "Tarkista ja tallenna" }).click();
+  const other = await page.context().newPage();
+  await other.goto("/admin/kalenteri");
+  await expect(other.getByRole("heading", { name: "Kalenteri", level: 1 })).toBeVisible();
+  await other.getByRole("button", { name: "Luo aika" }).click();
+  const otherSheet = other.getByRole("dialog");
+  await otherSheet.getByRole("button", { name: "Asiakasvaraus", exact: true }).click();
+  await otherSheet.getByLabel("Asiakkaan nimi").fill("Sivu B");
+  await otherSheet.getByLabel("Sähköposti").fill("b@example.test");
+  await otherSheet.getByLabel("Ensimmäinen päivä").fill(stale.date);
+  await otherSheet.getByLabel("Kellonaika").fill(stale.time);
+  await otherSheet.getByRole("button", { name: "Jatka" }).click();
+  await otherSheet.getByRole("button", { name: "Tarkista ja tallenna" }).click();
+  await otherSheet.getByRole("button", { name: "Tallenna", exact: true }).click();
+  await expect(other.getByRole("status").filter({ hasText: "Aika luotu" })).toBeVisible();
+  await other.close();
+  await sheet.getByRole("button", { name: "Tallenna 2 aikaa" }).click();
+  await expect(sheet.getByText("Tilanne muuttui tarkistuksen jälkeen")).toBeVisible();
+  await expect(sheet.getByText("On jo varattu").first()).toBeVisible();
+});
+
+test("keyboard flow, small viewport layout and accessibility", async ({ page, isMobile }, info) => {
+  await signIn(page);
+  await openCalendar(page);
+  // Dialog traps focus and Escape closes, returning focus to the opener.
+  await page.getByRole("button", { name: "Luo aika" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog(page)).toBeVisible();
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBeTruthy();
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+  expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toContain("Luo aika");
+  // Week view never squeezes: no horizontal overflow on small screens.
+  await page.getByRole("button", { name: "Viikko", exact: true }).click();
+  if (!isMobile) await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  // Contact handoff (?luo=varaus&…) opens the form prefilled without autosaving.
+  await page.goto("/admin/kalenteri?luo=varaus&nimi=Yhteys%20Ihminen&sp=yhteys%40example.test&yhteys=212f1228-2b21-41b4-9f7d-20f3e2d3545e5&yhteysnimi=Yhteys%20Ihminen");
+  const prefilled = dialog(page);
+  await expect(prefilled.getByLabel("Asiakkaan nimi")).toHaveValue("Yhteys Ihminen");
+  await expect(prefilled.getByText("Yhteydenotosta: Yhteys Ihminen")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.goto("/admin/yhteydenotot");
+  await expect(page.getByRole("heading", { name: "Yhteydenotot", level: 1 })).toBeVisible();
+  await expect(page.getByText("Ei yhteydenottoja.")).toBeVisible();
+  if (info.project.name !== "desktop") return;
+  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+});

@@ -107,14 +107,19 @@ describe('D1 booking integrity in workerd', () => {
   });
   it('database constraints reject raw overlapping inserts too',async () => {
     const key = crypto.randomUUID(); await createD1Booking(env,input,key,'web',now);
-    await expect(env.DB.prepare(`INSERT INTO bookings SELECT ?,?,service_id,customer_name,customer_email,customer_phone,
+    // Explicit columns: stays correct when nullable series/group columns are added.
+    await expect(env.DB.prepare(`INSERT INTO bookings(id,public_reference,service_id,customer_name,customer_email,customer_phone,
+      starts_at,ends_at,occupied_start,occupied_end,timezone,booking_date,start_time,end_time,status,source,notes,idempotency_key,request_hash,
+      calendar_revision,created_at,updated_at,cancelled_at) SELECT ?,?,service_id,customer_name,customer_email,customer_phone,
       starts_at,ends_at,occupied_start,occupied_end,timezone,booking_date,start_time,end_time,status,source,notes,?,request_hash,
       calendar_revision,created_at,updated_at,cancelled_at FROM bookings LIMIT 1`).bind(crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()).run()).rejects.toThrow('SLOT_UNAVAILABLE');
   });
   it('invalidates validation on calendar change',async () => {
     const b = await createD1Booking(env,input,crypto.randomUUID(),'web',now);
     await env.DB.prepare("INSERT INTO availability_exceptions(id,date,kind) VALUES(?,'2026-10-08','closed')").bind(crypto.randomUUID()).run();
-    await expect(env.DB.prepare(`INSERT INTO bookings SELECT ?,?,service_id,customer_name,customer_email,customer_phone,
+    await expect(env.DB.prepare(`INSERT INTO bookings(id,public_reference,service_id,customer_name,customer_email,customer_phone,
+      starts_at,ends_at,occupied_start,occupied_end,timezone,booking_date,start_time,end_time,status,source,notes,idempotency_key,request_hash,
+      calendar_revision,created_at,updated_at,cancelled_at) SELECT ?,?,service_id,customer_name,customer_email,customer_phone,
       starts_at + 86400000,ends_at + 86400000,occupied_start + 86400000,occupied_end + 86400000,timezone,'2026-10-08',start_time,end_time,status,source,notes,?,request_hash,
       calendar_revision,created_at,updated_at,cancelled_at FROM bookings WHERE id = ?`).bind(crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID(),b.booking.id).run()).rejects.toThrow('CALENDAR_CHANGED');
   });
@@ -280,7 +285,8 @@ describe('contact and Turnstile',() => {
 
 describe('booking administration',() => {
   it('admin bookings use the same integrity path and cancellation releases locks atomically',async () => {
-    const b = await createD1Booking(env,input,crypto.randomUUID(),'admin',now);
+    // Cancellation requires starts_at > real now, so book tomorrow, not the fixed yesterday-adjacent fixture date.
+    const b = await createD1Booking(env, { ...input, date: '2026-10-08' }, crypto.randomUUID(),'admin',now);
     const auth = await redeemMagicLink(env,await magicToken(),now);
     await env.DB.prepare('UPDATE admin_sessions SET expires_at = ?').bind(Date.now() + 3600000).run();
     const req = () => request(`/api/admin/bookings/${b.booking.id}/cancel`,'POST',{}, {cookie:sessionCookie(auth.token),'x-csrf-token':auth.csrf});

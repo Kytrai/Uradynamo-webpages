@@ -70,6 +70,68 @@ export type BookingInput = z.infer<typeof bookingSchema>;
 /** Client-generated key that makes a booking request safe to retry. */
 export const idempotencyKeySchema = z.uuid({ error: "invalid_idempotency_key" });
 
+const dateSchema = z.string().refine(isValidDateString, "Valitse päivä.");
+const timeSchema = z.string().refine(isValidTimeString, "Valitse aika.");
+const hhmmSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Kellonaika muotoa HH:MM.");
+const weekdaySchema = z.number().int().min(1).max(7);
+const customerFields = { name: nameSchema, email: emailSchema, phone: phoneSchema };
+
+/** Recurring series: weekly / every N weeks on selected weekdays. */
+export const bookingSeriesSchema = z.object({
+  service: z.string().trim().regex(/^[a-z0-9-]{1,60}$/, "Valitse palvelu."),
+  ...customerFields,
+  notes: z.string().trim().max(1000).optional().transform((v) => (v ? v : undefined)),
+  startDate: dateSchema,
+  time: timeSchema.transform((v) => v.slice(0, 5)),
+  intervalWeeks: z.number().int().min(1).max(12).default(1),
+  weekdays: z.array(weekdaySchema).min(1).max(7),
+  endDate: dateSchema.optional(),
+  occurrences: z.number().int().min(2).max(40).optional(),
+}).refine((v) => v.endDate !== undefined || v.occurrences !== undefined, {
+  message: "Anna joko päättymispäivä tai kertojen määrä.",
+  path: ["endDate"],
+});
+
+export type BookingSeriesInput = z.infer<typeof bookingSeriesSchema>;
+
+/** Several explicit appointment times booked together as one request. */
+export const bookingGroupSchema = z.object({
+  service: z.string().trim().regex(/^[a-z0-9-]{1,60}$/, "Valitse palvelu."),
+  ...customerFields,
+  notes: z.string().trim().max(1000).optional().transform((v) => (v ? v : undefined)),
+  slots: z.array(z.object({ date: dateSchema, time: timeSchema.transform((v) => v.slice(0, 5)) })).min(2).max(20),
+});
+
+export type BookingGroupInput = z.infer<typeof bookingGroupSchema>;
+
+/** One-off availability block (owner busy time inside opening hours). */
+export const availabilityBlockSchema = z.object({
+  date: dateSchema,
+  start: hhmmSchema,
+  end: hhmmSchema,
+  reason: z.string().trim().max(200).default(""),
+}).refine((v) => v.end > v.start, { message: "Päättymisajan on oltava alkamisajan jälkeen.", path: ["end"] });
+
+/** Recurring availability block (e.g. lunch every weekday). */
+export const availabilityBlockSeriesSchema = z.object({
+  weekdays: z.array(weekdaySchema).min(1).max(7),
+  start: hhmmSchema,
+  end: hhmmSchema,
+  validFrom: dateSchema,
+  validUntil: dateSchema.optional(),
+  reason: z.string().trim().max(200).default(""),
+}).refine((v) => v.end > v.start, { message: "Päättymisajan on oltava alkamisajan jälkeen.", path: ["end"] })
+  .refine((v) => !v.validUntil || v.validUntil >= v.validFrom, {
+    message: "Päättymispäivän on oltava alkamispäivän jälkeen.",
+    path: ["validUntil"],
+  });
+
+export const seriesCancelSchema = z.object({
+  mode: z.enum(["single", "future", "all"]),
+  date: dateSchema,
+  reason: z.string().trim().max(200).optional(),
+});
+
 /** Spam-protection fields sent with every public form. */
 export const antiSpamSchema = z.object({
   // Honeypot: hidden from people, bots tend to fill it.
