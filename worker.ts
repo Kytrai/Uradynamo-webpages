@@ -18,9 +18,9 @@ const worker = {
       url.hostname = canonical.hostname;
       return Response.redirect(url.toString(),301);
     }
-    // Only the canonical host may be indexed. Any other hostname (the temporary
-    // workers.dev verification URL) is noindex and disallows all crawling.
-    const indexable = url.hostname === canonical.hostname;
+    // Only the canonical host may be indexed. Any other hostname, and workers.dev
+    // even while it temporarily is APP_BASE_URL, is noindex and disallows crawling.
+    const indexable = url.hostname === canonical.hostname && !url.hostname.endsWith('.workers.dev');
     if (!indexable && path === '/robots.txt') {
       return new Response('User-agent: *\nDisallow: /\n',{headers:{'Content-Type':'text/plain; charset=utf-8',
         'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store'}});
