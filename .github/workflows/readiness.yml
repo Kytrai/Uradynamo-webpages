@@ -20,7 +20,7 @@ jobs:
       - run: npm ci
       - run: npm run test:fast
       - name: Dependency security gate
-        run: npm audit --audit-level=high
+        run: node scripts/audit-gate.mjs
   worker-browser:
     runs-on: ubuntu-latest
     timeout-minutes: 45
