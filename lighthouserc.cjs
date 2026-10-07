@@ -4,7 +4,13 @@ module.exports = {
     collect: {
       url: ['/', '/ajanvaraus', '/yhteystiedot', '/ura-ja-osaaminen'].map(path => new URL(path, base).href),
       numberOfRuns: 3,
-      settings: process.env.LHCI_DESKTOP === '1' ? { preset: 'desktop' } : {},
+      settings: {
+        ...(process.env.LHCI_DESKTOP === '1' ? { preset: 'desktop' } : {}),
+        // Readiness runs on a loopback/CI host, where worker.ts deliberately sends
+        // X-Robots-Tag: noindex (only the canonical host is indexable). The other
+        // SEO audits still count toward categories:seo.
+        skipAudits: ['is-crawlable'],
+      },
     },
     assert: {
       assertions: {

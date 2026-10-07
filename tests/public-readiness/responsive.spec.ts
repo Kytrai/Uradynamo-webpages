@@ -33,8 +33,20 @@ for (const path of ["/", "/uradynamo", "/ura-ja-osaaminen", "/opetus-ja-koulutus
 test("booking availability error remains readable", async ({ page }) => {
   await page.route("**/api/booking/availability**", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Palvelu on tilapäisesti poissa käytöstä." }) }));
   expect((await page.goto("/ajanvaraus"))?.status()).toBe(200);
-  await page.locator('fieldset button[aria-pressed]').first().click();
-  await expect(page.getByRole("status")).toContainText("Ajanvaraus ei ole juuri nyt käytettävissä");
+  const services = page.locator("fieldset button[aria-pressed]");
+  if (await services.count()) {
+    // Booking open: a failing availability request surfaces a readable status notice.
+    test.info().annotations.push({ type: "booking", description: "open: 503 availability notice" });
+    await services.first().click();
+    await expect(page.getByRole("status")).toContainText("Ajanvaraus ei ole juuri nyt käytettävissä");
+  } else {
+    // Booking closed (no email configured, as in CI): the server renders the unavailable
+    // notice with a contact route, and never the emailed-confirmation promise.
+    test.info().annotations.push({ type: "booking", description: "closed: server-rendered unavailable notice" });
+    await expect(page.getByText("Ajanvaraus ei ole juuri nyt käytettävissä")).toBeVisible();
+    await expect(page.getByRole("main").getByRole("link", { name: "Ota yhteyttä" })).toHaveAttribute("href", "/yhteystiedot");
+    await expect(page.getByRole("main").getByText(/vahvistus/i)).toHaveCount(0);
+  }
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 });
