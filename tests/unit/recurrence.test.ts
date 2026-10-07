@@ -211,6 +211,21 @@ describe('safe series cancellation', () => {
     expect(await first<{ status: string }>(env.DB, 'SELECT status FROM booking_series WHERE id = ?', seriesId))
       .toMatchObject({ status: 'cancelled' });
   });
+  it('cancels the same series in several steps, one email each (regression: 2nd cancel failed with 503)', async () => {
+    const { seriesId } = await createBookingSeries(env, seriesInput(), crypto.randomUUID(), 'admin', now);
+    await cancelSeries(env, seriesId, { mode: 'single', date: '2026-10-22' }, 'owner', now);
+    await cancelSeries(env, seriesId, { mode: 'single', date: '2026-10-29' }, 'owner', now);
+    await cancelSeries(env, seriesId, { mode: 'future', date: '2026-11-26' }, 'owner', now);
+    const last = await cancelSeries(env, seriesId, { mode: 'all', date: '2026-10-15' }, 'owner', now);
+    expect(last.cancelled.map(c => c.date)).toEqual(['2026-10-15', '2026-11-05', '2026-11-12', '2026-11-19']);
+    expect(await count('bookings', `WHERE series_id = '${seriesId}' AND status = 'cancelled'`)).toBe(10);
+    expect(await count('bookings', `WHERE series_id = '${seriesId}'`)).toBe(10); // history kept
+    const mails = await env.DB.prepare(`SELECT entity_id,recipient FROM email_outbox WHERE event_type = 'booking-series-cancellation' ORDER BY created_at`).all<{ entity_id: string; recipient: string }>();
+    expect(mails.results).toHaveLength(4);
+    expect(new Set(mails.results.map(m => m.entity_id)).size).toBe(4); // distinct provider idempotency keys
+    expect(mails.results.every(m => m.entity_id.startsWith(`${seriesId}:`) && m.recipient === customer.email)).toBe(true);
+    expect(await first<{ status: string }>(env.DB, 'SELECT status FROM booking_series WHERE id = ?', seriesId)).toMatchObject({ status: 'cancelled' });
+  });
   it('refuses to cancel twice and refuses unknown dates', async () => {
     const { seriesId } = await createBookingSeries(env, seriesInput(), crypto.randomUUID(), 'admin', now);
     await cancelSeries(env, seriesId, { mode: 'single', date: '2026-10-22' }, 'owner', now);
