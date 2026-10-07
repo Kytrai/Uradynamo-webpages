@@ -52,6 +52,14 @@ async function details(page: Page) {
   await expect(page.getByRole("heading", { name: "Tarkista varaus" })).toBeVisible();
 }
 
+test("home page loads with its main heading, no horizontal overflow", async ({ page }) => {
+  const res = await page.goto("/");
+  expect(res?.status()).toBe(200);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Varaa aika" }).first()).toBeVisible();
+  await noOverflow(page);
+});
+
 test("booking page loads; single flow reaches review with the real Turnstile widget", async ({ page }, info) => {
   await page.goto("/ajanvaraus");
   await expect(page.getByRole("heading", { level: 1, name: "Varaa aika" })).toBeVisible();

@@ -35,6 +35,22 @@ $env:Path = "C:\Program Files\Git\cmd;$env:Path"
    limit. Check the plan in the dashboard (Workers & Pages → Plans). On Workers
    **Paid** the default limit is 30 s and this class of failure disappears.
    Recommended before announcing online booking.
+   Confirmed still Free on 2026-10-07 (an explicit `limits.cpu_ms` on the preview
+   was rejected: "CPU limits are not supported for the Free plan", code 100328).
+   Free-plan baseline on the preview (`tests/release/cpu-verify.mjs`, Cloudflare
+   tail `cpuTime`): 263/550 requests ended in 1102. Successful renders used
+   `/` median ≈100 ms / p95 ≈640 ms / max 1 066 ms CPU, `/ajanvaraus` p95 ≈110 ms /
+   max 235 ms, `/api/admin/calendar` median 3 ms. All of these are far above 10 ms
+   and far below Paid's 30 000 ms. After a burst of CPU kills, admin pages also
+   returned 500 (`adapterFn is not a function` in the OpenNext routing handler).
+   The same pages returned 30/30 OK without a preceding burst, which is consistent
+   with isolates killed mid-initialisation. **Re-check after the upgrade** (pass = 0×1102,
+   no 5xx):
+   ```powershell
+   npx wrangler deploy -c wrangler.rc-preview.jsonc   # same canonical build, preview only
+   $env:PREVIEW_BASE_URL = "https://uradynamo-rc-preview.t3jato02.workers.dev"
+   node tests/release/cpu-verify.mjs uradynamo-rc-preview
+   ```
 2. **Calendar-revision false conflicts (ACCEPTABLE_V1)**. Two *group/series*
    creations committing at the same moment: the second fails with 409 and all its
    times are reported as taken, although they are free (local: 10/15 concurrent
@@ -47,6 +63,10 @@ $env:Path = "C:\Program Files\Git\cmd;$env:Path"
 3. **Automated public smoke stops at Turnstile**. Real (managed) Turnstile does not
    clear automated browsers, and there is deliberately no bypass on public hosts.
    Steps 8–9 below are therefore done by a person.
+
+4. **Contact → booking handoff** links carry only `?luo=varaus&yhteys=<contact id>`;
+   the details come from `GET /api/admin/contacts/:id` behind the admin session.
+   No customer name, email, phone or message text is put in any URL.
 
 ## Release order
 
