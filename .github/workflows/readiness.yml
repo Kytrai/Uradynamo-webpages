@@ -53,6 +53,9 @@ jobs:
           exit 1
       - run: npm run test:production-smoke
       - run: npm run test:public
+      # Admin sign-in, forced password change, account and content editing in a
+      # browser against the built Worker (own isolated local D1 on port 8797).
+      - run: npm run test:admin
       - name: Mobile performance budgets
         run: npm run test:performance
       - name: Desktop performance budgets

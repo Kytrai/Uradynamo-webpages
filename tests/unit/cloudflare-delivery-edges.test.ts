@@ -17,7 +17,7 @@ beforeAll(async () => {
   const dir = new URL('../../migrations/', import.meta.url);
   for (const file of readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) {
     const sql = readFileSync(new URL(file, dir), 'utf8').replace(/^--.*$/gm, '');
-    for (const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|PRAGMA)\b|$)/).filter(s => s.trim()))
+    for (const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|PRAGMA|DROP)\b|$)/).filter(s => s.trim()))
       await env.DB.prepare(statement.trim() + ';').run();
   }
 }, 60_000);

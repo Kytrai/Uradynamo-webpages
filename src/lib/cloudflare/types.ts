@@ -12,6 +12,8 @@ export interface CloudflareEnv {
   TURNSTILE_SECRET_KEY: string;
   NEXT_PUBLIC_TURNSTILE_SITE_KEY?: string;
   RATE_LIMIT_SECRET: string;
+  /** Local browser tests only (ignored unless APP_BASE_URL is a local address). */
+  TURNSTILE_VERIFY_URL?: string;
 }
 
 /** True only when Resend can actually deliver to customers and to the owner. */

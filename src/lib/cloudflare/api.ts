@@ -5,7 +5,7 @@ import { ApiError, emailConfigured, first, query, type CloudflareEnv } from './t
 import { availabilityRange, createD1Booking, enqueueEntity, lookupBooking, publicBooking, services, type Settings } from './booking';
 import { addLocalDays, localParts } from './time';
 import { jsonBody, limitedBody, rateLimit, requireOrigin, turnstile } from './security';
-import { logout, redeemMagicLink, requestMagicLink, requireSession, sessionCookie } from './auth';
+import { accountInfo, logout, passwordLogin, redeemMagicLink, requestMagicLink, requireSession, sessionCookie, updateAccount } from './auth';
 import { createContact } from './contact';
 import { loadContent, saveContent } from './content';
 import { deleteImage, mediaItem, uploadImage, type MediaRow } from './media';
@@ -72,6 +72,17 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
     await requestMagicLink(env,email.data);
     return json({ok:true});
   }
+  if (path === '/api/admin/password-login' && request.method === 'POST') {
+    // Works without email. Same per-IP limit and Turnstile as the email link;
+    // the account itself locks after repeated wrong passwords (auth.ts).
+    const body = await jsonBody(request);
+    await rateLimit(env,request,'admin-login',10,15);
+    await turnstile(env,request,body.turnstileToken,'admin-login');
+    const credentials = z.object({email:z.string().trim().min(3).max(254),password:z.string().min(1).max(200)}).safeParse(body);
+    if (!credentials.success) throw new ApiError('invalid_login',401);
+    const session = await passwordLogin(env,credentials.data.email,credentials.data.password);
+    return json({ok:true,csrf:session.csrf,mustChangePassword:session.mustChangePassword},200,{'Set-Cookie':sessionCookie(session.token)});
+  }
   if (path === '/api/admin/verify' && request.method === 'POST') {
     await rateLimit(env,request,'admin-verify',20,15);
     const body = await jsonBody(request);
@@ -79,8 +90,16 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
     return json({ok:true,csrf:session.csrf},200,{'Set-Cookie':sessionCookie(session.token)});
   }
   if (!path.startsWith('/api/admin/')) throw new ApiError('not_found',404);
-  const session = await requireSession(env,request,!get);
-  if (path === '/api/admin/session' && get) return json({email:session.email,csrf:session.csrf_token});
+  // Until a required password change is done, only these answer (others: 403 password_change_required).
+  const accountRoute = path === '/api/admin/session' || path === '/api/admin/account' || path === '/api/admin/logout';
+  const session = await requireSession(env,request,!get,Date.now(),accountRoute);
+  if (path === '/api/admin/session' && get) return json({email:session.email,csrf:session.csrf_token,mustChangePassword:session.must_change_password === 1});
+  if (path === '/api/admin/account' && get) return json(await accountInfo(env,session));
+  if (path === '/api/admin/account' && request.method === 'POST') {
+    const body = await jsonBody(request);
+    await rateLimit(env,request,'admin-account',10,15);
+    return json({ok:true,...await updateAccount(env,session,body)});
+  }
   if (path === '/api/admin/videos' && get) return json({videos:(await listVideos(env.DB)).map(videoItem)});
   if (path === '/api/admin/videos' && request.method === 'POST') {
     const body = z.object({name:z.string().max(200),size:z.number().int().min(1).max(52428800),type:z.enum(['video/mp4','video/webm','video/quicktime'])}).parse(await jsonBody(request));
@@ -139,7 +158,8 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
   const imagePath = /^\/api\/admin\/media(?:\/([^/]+)(\/replace)?)?$/.exec(path);
   if (imagePath && request.method === 'POST') {
     const bytes = await limitedBody(request,4 * 1024 * 1024 + 16000);
-    const form = await new Response(new Uint8Array(bytes).buffer,{headers:{'Content-Type':request.headers.get('content-type') ?? ''}}).formData();
+    const form = await new Response(new Uint8Array(bytes).buffer,{headers:{'Content-Type':request.headers.get('content-type') ?? ''}}).formData()
+      .catch(() => { throw new ApiError('invalid_request'); });
     const file = form.get('file');
     if (!(file instanceof File)) throw new ApiError('validation',422);
     const media = await uploadImage(env,new Uint8Array(await file.arrayBuffer()),file.name,file.type,String(form.get('alt') ?? ''),imagePath[1] ? uuid(imagePath[1]) : undefined);

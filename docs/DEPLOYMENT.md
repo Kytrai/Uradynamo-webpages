@@ -36,7 +36,7 @@ Nimien tarkistus: `npx wrangler secret list --name uradynamo-webpages`.
 
 1. `git status` puhdas ja oikea commit checkoutattuna (preflight estää julkaisun likaisesta puusta).
 2. `npm ci && npm run typecheck && npm run lint && npm test`
-3. `npm run build:cloudflare && SMOKE_PORT=8799 node scripts/local-smoke.mjs`
+3. `npm run build:cloudflare && SMOKE_PORT=8799 node scripts/local-smoke.mjs && npm run test:admin`
 4. Migraatiot, jos uusia on (ks. alla).
 5. `npm run deploy` (preflight → OpenNext build → deploy samaan Workeriin). Kirjaa tulosteen
    `Current Version ID` ja commit-SHA (docs/CLOUDFLARE-MIGRATION.md).
@@ -57,6 +57,23 @@ npx wrangler d1 migrations list DB --remote              # odottavat migraatiot
 npx wrangler d1 time-travel info uradynamo-prod          # kirjaa bookmark ennen ajoa
 npx wrangler d1 migrations apply DB --remote
 ```
+
+## Ylläpidon tunnukset
+
+- Migraatio `0004_admin_accounts.sql` luo oletustilin `admin@uradynamo.fi` (vain salasanan PBKDF2-tiiviste;
+  salasana on annettu omistajalle erikseen). Tili vaatii salasanan vaihdon ensimmäisellä kirjautumisella.
+  Aja migraatio ennen julkaisua (`npx wrangler d1 migrations apply DB --remote`) ja tarkista heti
+  julkaisun jälkeen, että omistaja kirjautuu ja vaihtaa salasanan.
+- Kirjautuminen (POST) toimii vain kanonisessa osoitteessa `APP_BASE_URL` (https://uradynamo.fi), ja
+  Turnstile-widget on rajattu samaan domainiin. Väliaikaisessa workers.dev-osoitteessa kirjautuminen ei toimi.
+- **Salasanan nollaus ilman sähköpostia** (vain tekninen ylläpitäjä, Wrangler-tunnuksilla): laske uusi tiiviste
+  paikallisesti ja aseta se, jolloin vaihto pakotetaan seuraavalla kirjautumisella:
+  ```bash
+  node --experimental-strip-types -e "import('./src/lib/cloudflare/password.ts').then(async m => console.log(await m.hashPassword(process.argv[1])))" '<väliaikainen salasana>'
+  npx wrangler d1 execute DB --remote --command "UPDATE admin_users SET password_hash = '<tiiviste>', must_change_password = 1, failed_attempts = 0, locked_until = NULL WHERE email = '<osoite>'"
+  ```
+  Toimita väliaikainen salasana omistajalle eri kanavaa pitkin kuin osoite. Älä tallenna sitä mihinkään.
+- Kun Resend on käytössä, omistaja voi nollata salasanan itse kirjautumissivun linkillä *Unohditko salasanan?*.
 
 ## Palautus (rollback)
 

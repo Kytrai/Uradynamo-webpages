@@ -34,10 +34,24 @@ export async function rateLimit(env: CloudflareEnv, request: Request, action: st
     ON CONFLICT(key) DO UPDATE SET count = count + 1 RETURNING count`,`${key}:${window}`,(window + 1) * minutes * 60_000);
   if (!row || row.count > max) throw new ApiError('rate_limited',429);
 }
+const LOCAL_HOSTS = new Set(['localhost','127.0.0.1','[::1]']);
+/**
+ * Siteverify endpoint. TURNSTILE_VERIFY_URL (a local mock for browser tests) is
+ * honoured only when the site itself runs on a local address, so it can never
+ * weaken production, whatever the variables say.
+ */
+export function turnstileVerifyUrl(env: CloudflareEnv) {
+  const official = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+  if (!env.TURNSTILE_VERIFY_URL) return official;
+  try {
+    const site = new URL(env.APP_BASE_URL), mock = new URL(env.TURNSTILE_VERIFY_URL);
+    return LOCAL_HOSTS.has(site.hostname) && LOCAL_HOSTS.has(mock.hostname) ? mock.toString() : official;
+  } catch { return official; }
+}
 export async function turnstile(env: CloudflareEnv, request: Request, token: unknown, action: string, transport: typeof fetch = fetch) {
   if (!env.TURNSTILE_SECRET_KEY || typeof token !== 'string' || token.length > 2048 || !token) throw new ApiError('turnstile_failed',403);
   try {
-    const response = await transport('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+    const response = await transport(turnstileVerifyUrl(env), {
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret:env.TURNSTILE_SECRET_KEY,response:token,
         remoteip:request.headers.get('cf-connecting-ip') ?? undefined}),signal:AbortSignal.timeout(10_000),
     });
