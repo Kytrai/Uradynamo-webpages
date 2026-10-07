@@ -61,6 +61,12 @@ export const mainNav: NavLink[] = [
   { href: "/yhteystiedot", label: "Yhteystiedot" },
 ];
 
+/**
+ * Header links after the services dropdown. Booking is deliberately absent:
+ * the header's "Varaa aika" button is its single booking entry point.
+ */
+export const headerNav: NavLink[] = mainNav.filter((l) => l.href !== "/ajanvaraus");
+
 export const legalNav: NavLink[] = [
   { href: "/tietosuoja", label: "Tietosuoja" },
   { href: "/ajanvarausehdot", label: "Ajanvarausehdot" },

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { mainNav, serviceNav } from "@/content/site";
+import { headerNav, serviceNav } from "@/content/site";
 import { InstagramIcon } from "@/components/brand/InstagramIcon";
 import { buttonClass } from "@/components/ui/ButtonLink";
 import { Logo } from "./Logo";
@@ -124,7 +124,7 @@ export function SiteHeader({ instagram }: { instagram?: string | null }) {
                 </ul>
               </div>
             </li>
-            {mainNav.map((link) => (
+            {headerNav.map((link) => (
               <li key={link.href}>
                 <Link
                   href={link.href}
@@ -183,6 +183,10 @@ export function SiteHeader({ instagram }: { instagram?: string | null }) {
         className="fixed inset-x-0 bottom-0 top-16 overflow-y-auto bg-paper lg:hidden"
       >
         <nav aria-label="Mobiilivalikko" className="container-site flex min-h-full flex-col pb-10 pt-6">
+          {/* From sm up the header shows "Varaa aika"; below it the button leads the menu. */}
+          <Link href="/ajanvaraus" className={buttonClass("primary", "mb-8 w-full sm:hidden")}>
+            Varaa aika
+          </Link>
           <p className="eyebrow mb-2">Palvelut</p>
           <ul className="mb-8 border-t border-line">
             {serviceNav.map((link) => (
@@ -198,7 +202,7 @@ export function SiteHeader({ instagram }: { instagram?: string | null }) {
             ))}
           </ul>
           <ul className="mb-10 space-y-1">
-            {mainNav.map((link) => (
+            {headerNav.map((link) => (
               <li key={link.href}>
                 <Link
                   href={link.href}
@@ -215,16 +219,13 @@ export function SiteHeader({ instagram }: { instagram?: string | null }) {
               href={instagram}
               target="_blank"
               rel="noopener noreferrer"
-              className="mb-6 mt-auto flex min-h-14 items-center gap-3 border-y border-line text-lg"
+              className="mt-auto flex min-h-14 items-center gap-3 border-y border-line text-lg"
             >
               <InstagramIcon className="size-7" />
               Seuraa meitä Instagramissa
               <span className="sr-only"> (avautuu uuteen välilehteen)</span>
             </a>
           )}
-          <Link href="/ajanvaraus" className={buttonClass("primary", `w-full ${instagram ? "" : "mt-auto"}`)}>
-            Varaa aika
-          </Link>
         </nav>
       </div>
     </header>
