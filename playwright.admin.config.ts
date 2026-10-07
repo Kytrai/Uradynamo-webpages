@@ -20,8 +20,12 @@ export default defineConfig({
     launchOptions: executablePath ? { executablePath } : undefined,
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
-    { name: "mobile", use: { ...devices["Pixel 5"] } },
+    // Authenticates once per run (dedicated e2e-session account) and saves
+    // storageState for specs that opt in via test.use({ storageState }).
+    // Specs that exercise the login flow itself (admin.spec.ts) don't opt in.
+    { name: "setup", testMatch: /auth\.setup\.ts/ },
+    { name: "desktop", dependencies: ["setup"], use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
+    { name: "mobile", dependencies: ["setup"], use: { ...devices["Pixel 5"] } },
   ],
   webServer: {
     command: "node tests/admin-e2e/serve.mjs",

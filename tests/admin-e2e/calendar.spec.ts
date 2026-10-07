@@ -1,11 +1,14 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN_E2E } from "./accounts.mjs";
+import { ADMIN_AUTH_STATE } from "./accounts.mjs";
 
-// Calendar UX flows. All tests share one local D1 (per config run), so every
-// test owns disjoint date/time slots — see plan() below. Times are whole
-// hours and the seeded services have no buffers, so different times never
-// overlap; same-time slots are always 5+ days apart.
+// Calendar UX flows. Authentication comes from the setup project
+// (storageState, one real login per run) — no per-test login calls, so the
+// suite stays far below the production login rate limit (unchanged).
+// All tests share one local D1, so every test owns disjoint date/time slots
+// (see plan()); whole-hour times with buffer-free seed services never
+// overlap across different times, and same-time pairs stay 5+ days apart.
+test.use({ storageState: ADMIN_AUTH_STATE });
 
 test.beforeEach(async ({ context }) => {
   await context.route("https://challenges.cloudflare.com/turnstile/v0/api.js**", (route) =>
@@ -16,10 +19,8 @@ test.beforeEach(async ({ context }) => {
   );
 });
 
-const account = ADMIN_E2E.accounts.find((a) => a.id === "e2e-editor")!;
-
 /**
- * Owned slots per test and project. Desktop bases start +14d, mobile +40d
+ * Owned slots per test. Desktop bases start +14d; mobile essentials use +40d
  * (same local D1, sequential projects). openDay() may shift each base ≤2d
  * forward to Tue–Thu; same-time pairs stay 5+ days apart by construction.
  */
@@ -33,26 +34,20 @@ function plan(testKey: string, project: string): { date: string; time: string } 
     blocks: [19, "15:00"],
     validation: [20, "13:00"],
     stale: [21, "12:00"],
+    "m-single": [40, "12:00"],
+    "m-weekly": [41, "10:00"],
   };
   const [days, time] = base[testKey];
-  const shifted = days + (project === "mobile" ? 26 : 0);
-  const d = new Date(Date.now() + shifted * 86400000);
+  const d = new Date(Date.now() + days * 86400000);
   while (![2, 3, 4].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() + 1);
+  void project;
   return { date: d.toISOString().slice(0, 10), time };
 }
 
-async function signIn(page: Page) {
-  await page.goto("/admin/login");
-  await page.getByLabel("Sähköposti").fill(account.email);
-  const password = page.getByLabel("Salasana", { exact: true });
-  await password.fill(account.password);
-  await expect(password).toHaveValue(account.password);
-  const button = page.getByRole("button", { name: "Kirjaudu", exact: true });
-  await expect(button).toBeEnabled();
-  await button.click();
-  // Password verification is intentionally slow (PBKDF2) and the local
-  // worker serves heavy previews; allow ample time after clicking.
-  await expect(page).toHaveURL(/\/admin$/, { timeout: 30000 });
+function nextSaturday(date: string): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  do { d.setUTCDate(d.getUTCDate() + 1); } while (d.getUTCDay() !== 6);
+  return d.toISOString().slice(0, 10);
 }
 
 async function openCalendar(page: Page) {
@@ -94,14 +89,13 @@ async function createSingle(page: Page, name: string, email: string, date: strin
 }
 
 test("creation flow: one-off, weekly series and custom recurrence with previews", async ({ page }, info) => {
-  await signIn(page);
+  test.skip(info.project.name !== "desktop", "desktop covers the full creation matrix");
   await openCalendar(page);
   const oneOff = plan("one-off", info.project.name);
   await createSingle(page, "Kalenteri Asiakas", "kalenteri@example.test", oneOff.date, oneOff.time);
   await gotoDate(page, oneOff.date);
   await expect(page.getByRole("button", { name: /Kalenteri Asiakas/ }).first()).toBeVisible();
 
-  // Weekly series with exact-count preview.
   const weekly = plan("weekly", info.project.name);
   await startBooking(page, "Sarja Asiakas", "sarja@example.test", weekly.date, weekly.time);
   let sheet = dialog(page);
@@ -119,9 +113,7 @@ test("creation flow: one-off, weekly series and custom recurrence with previews"
   await expect(page.getByText("Kuuluu sarjaan")).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // Custom: every 2 weeks on Mon+Wed, 4 occurrences.
   const custom = plan("custom", info.project.name);
-  test.skip(info.project.name !== "desktop", "custom recurrence verified once; slots are shared");
   await startBooking(page, "Mukautettu Asiakas", "mukautettu@example.test", custom.date, custom.time);
   sheet = dialog(page);
   await sheet.getByRole("radio", { name: "Mukautettu" }).check();
@@ -141,11 +133,9 @@ test("creation flow: one-off, weekly series and custom recurrence with previews"
 
 test("conflict preview blocks creation and series cancel shows exact scope", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "desktop covers conflict and cancel scopes");
-  await signIn(page);
   await openCalendar(page);
   const slot = plan("conflict", info.project.name);
   await createSingle(page, "Varattu Asiakas", "varattu@example.test", slot.date, slot.time);
-  // Same slot as a weekly series: Finnish reason, no creation possible.
   await startBooking(page, "Päällekkäinen", "paallekkainen@example.test", slot.date, slot.time);
   let sheet = dialog(page);
   await sheet.getByRole("radio", { name: "Joka viikko" }).check();
@@ -157,7 +147,6 @@ test("conflict preview blocks creation and series cancel shows exact scope", asy
   await sheet.getByRole("button", { name: "Takaisin muokkaamaan" }).click();
   await page.keyboard.press("Escape");
 
-  // Cancel scope with exact affected counts; history is preserved in the list.
   const series = plan("cancel", info.project.name);
   await startBooking(page, "Peruutuva", "peruutuva@example.test", series.date, series.time);
   sheet = dialog(page);
@@ -179,7 +168,7 @@ test("conflict preview blocks creation and series cancel shows exact scope", asy
 });
 
 test("blocks hide slots with internal reasons; blocked preview explains why", async ({ page }, info) => {
-  await signIn(page);
+  test.skip(info.project.name !== "desktop", "mobile covers blocks in the essentials test");
   await openCalendar(page);
   const slot = plan("blocks", info.project.name);
   await page.getByRole("button", { name: "Luo aika" }).click();
@@ -197,7 +186,6 @@ test("blocks hide slots with internal reasons; blocked preview explains why", as
   await expect(page.getByRole("status").filter({ hasText: "Esto tallennettu" })).toBeVisible();
   await gotoDate(page, slot.date);
   await expect(page.getByRole("button", { name: /Estetty/ }).first()).toBeVisible();
-  // Booking the blocked slot reports it as blocked; nothing is created.
   await startBooking(page, "Estetty Asiakas", "estetty@example.test", slot.date, "15:00");
   sheet = dialog(page);
   await sheet.getByRole("radio", { name: "Joka viikko" }).check();
@@ -210,7 +198,6 @@ test("blocks hide slots with internal reasons; blocked preview explains why", as
 
 test("validation speaks Finnish, double submit creates once, stale conflicts surface", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "desktop covers submit edge cases");
-  await signIn(page);
   await openCalendar(page);
   const slot = plan("validation", info.project.name);
   await page.getByRole("button", { name: "Luo aika" }).click();
@@ -230,7 +217,6 @@ test("validation speaks Finnish, double submit creates once, stale conflicts sur
   await gotoDate(page, slot.date);
   await expect(page.getByRole("button", { name: /Tuplatarkistus/ })).toHaveCount(1);
 
-  // Stale preview: clean preview, another session takes the slot, confirm surfaces it.
   const stale = plan("stale", info.project.name);
   await startBooking(page, "Sivu A", "a@example.test", stale.date, stale.time);
   sheet = dialog(page);
@@ -260,10 +246,76 @@ test("validation speaks Finnish, double submit creates once, stale conflicts sur
   await expect(sheet.getByText("On jo varattu").first()).toBeVisible();
 });
 
-test("keyboard flow, small viewport layout and accessibility", async ({ page, isMobile }, info) => {
-  await signIn(page);
+test("mobile calendar essentials: render, book, series, conflict, block, cancel", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "mobile-only essentials; desktop covered above");
   await openCalendar(page);
-  // Dialog traps focus and Escape closes, returning focus to the opener.
+  // Rendering with zero horizontal overflow on a small viewport.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+
+  // Single booking.
+  const single = plan("m-single", info.project.name);
+  await createSingle(page, "Mobiili Asiakas", "mobiili@example.test", single.date, single.time);
+  await gotoDate(page, single.date);
+  await expect(page.getByRole("button", { name: /Mobiili Asiakas/ }).first()).toBeVisible();
+
+  // Recurring booking with preview.
+  const series = plan("m-weekly", info.project.name);
+  await startBooking(page, "Mobiili Sarja", "mobiili-sarja@example.test", series.date, series.time);
+  let sheet = dialog(page);
+  await sheet.getByRole("radio", { name: "Joka viikko" }).check();
+  await sheet.getByRole("radio", { name: "Kertojen jälkeen" }).check();
+  await sheet.getByLabel("Kertojen määrä").fill("3");
+  await sheet.getByRole("button", { name: "Esikatsele ajat" }).click();
+  await expect(sheet.getByText("Luodaan 3 aikaa")).toBeVisible();
+  await sheet.getByRole("button", { name: "Tarkista ja tallenna" }).click();
+  await sheet.getByRole("button", { name: "Tallenna 3 aikaa" }).click();
+  await page.getByRole("button", { name: "Valmis" }).click();
+
+  // Conflict display: same weekday/time as the single booking, preview only.
+  await startBooking(page, "Mobiili Päällekkäinen", "mobiili-p@example.test", single.date, single.time);
+  sheet = dialog(page);
+  await sheet.getByRole("radio", { name: "Joka viikko" }).check();
+  await sheet.getByRole("radio", { name: "Kertojen jälkeen" }).check();
+  await sheet.getByLabel("Kertojen määrä").fill("2");
+  await sheet.getByRole("button", { name: "Esikatsele ajat" }).click();
+  await expect(sheet.getByText("On jo varattu").first()).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Tarkista ja tallenna" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Occurrence details + cancel exactly one occurrence; history row remains.
+  await gotoDate(page, series.date);
+  await page.getByRole("button", { name: /Mobiili Sarja/ }).first().click();
+  const panel = dialog(page);
+  await expect(panel.getByText("Kuuluu sarjaan")).toBeVisible();
+  await panel.getByRole("button", { name: "Peru aika" }).click();
+  await panel.getByRole("radio", { name: "Vain tämä aika" }).check();
+  await panel.getByRole("button", { name: "Vahvista peruutus" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Aika peruttu." })).toBeVisible();
+
+  // Recurring block on Saturdays (no customer bookings ever land there).
+  const saturday = nextSaturday(single.date);
+  await page.getByRole("button", { name: "Luo aika" }).click();
+  sheet = dialog(page);
+  await sheet.getByRole("button", { name: "Estä aika", exact: true }).click();
+  await sheet.getByLabel("Päivä").fill(saturday);
+  await sheet.getByLabel("Alkaa").fill("10:00");
+  await sheet.getByLabel("Päättyy").fill("10:30");
+  await sheet.getByRole("button", { name: "Jatka" }).click();
+  await sheet.getByRole("radio", { name: "Joka viikko" }).check();
+  await sheet.getByRole("radio", { name: "Päättyy päivänä" }).check();
+  await sheet.getByLabel("Päättymispäivä").fill(nextSaturday(nextSaturday(saturday)));
+  await sheet.getByRole("button", { name: "Esikatsele ajat" }).click();
+  await expect(sheet.getByText("Estetään 3 aikaa")).toBeVisible();
+  await sheet.getByRole("button", { name: "Tarkista ja tallenna" }).click();
+  await sheet.getByRole("button", { name: "Tallenna 3 aikaa" }).click();
+  await page.getByRole("button", { name: "Valmis" }).click();
+  await gotoDate(page, saturday);
+  await expect(page.getByRole("button", { name: /Estetty/ }).first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+test("keyboard flow, small viewport layout, contact handoff and accessibility", async ({ page, isMobile }, info) => {
+  await openCalendar(page);
   await page.getByRole("button", { name: "Luo aika" }).focus();
   await page.keyboard.press("Enter");
   await expect(dialog(page)).toBeVisible();
@@ -272,11 +324,9 @@ test("keyboard flow, small viewport layout and accessibility", async ({ page, is
   await page.keyboard.press("Escape");
   await expect(dialog(page)).toHaveCount(0);
   expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toContain("Luo aika");
-  // Week view never squeezes: no horizontal overflow on small screens.
   await page.getByRole("button", { name: "Viikko", exact: true }).click();
   if (!isMobile) await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
-  // Contact handoff (?luo=varaus&…) opens the form prefilled without autosaving.
   await page.goto("/admin/kalenteri?luo=varaus&nimi=Yhteys%20Ihminen&sp=yhteys%40example.test&yhteys=212f1228-2b21-41b4-9f7d-20f3e2d3545e5&yhteysnimi=Yhteys%20Ihminen");
   const prefilled = dialog(page);
   await expect(prefilled.getByLabel("Asiakkaan nimi")).toHaveValue("Yhteys Ihminen");
