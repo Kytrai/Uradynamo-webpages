@@ -10,7 +10,9 @@ export async function SiteChrome({ children, mode }: { children: React.ReactNode
   return (
     <>
       <SiteHeader instagram={settings.social.instagram} />
-      <main id="main" className="flex-1">
+      {/* tabIndex lets the "Siirry sisältöön" skip link move keyboard focus here,
+          not just scroll; the outline is suppressed on this page-sized region. */}
+      <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
         {children}
       </main>
       <SiteFooter settings={settings} />

@@ -1,5 +1,6 @@
 import { expect, test as base } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { settleAnimations } from "./settle";
 
 // No bookings, contact submissions, logins, uploads, or database setup.
 // Block mutation requests (including third-party telemetry) at browser level.
@@ -20,7 +21,7 @@ const paths = [
 ] as const;
 
 for (const path of paths) {
-  test(`public rendering, metadata and accessibility: ${path}`, async ({ page }, testInfo) => {
+  test(`public rendering, metadata and accessibility: ${path}`, async ({ page, browserName }, testInfo) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const response = await page.goto(path);
@@ -39,13 +40,35 @@ for (const path of paths) {
     await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /\S/);
     await expect(page.locator("img:not([alt])")).toHaveCount(0);
     // Focus and structural checks supplement automated audits; they do not establish WCAG conformance.
-    await page.keyboard.press("Tab");
-    await expect(page.getByRole("link", { name: "Siirry sisältöön" })).toBeFocused();
+    const skipLink = page.getByRole("link", { name: "Siirry sisältöön" });
+    if (browserName === "webkit") {
+      // WebKit's default keyboard preference (Safari: "Press Tab to highlight each item" off)
+      // makes Tab skip every link on any page, reaching only form controls. Instead assert
+      // the skip link is first in sequential focus order, then focus it as Option+Tab would.
+      expect(await page.evaluate(() => document.querySelector(
+        'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
+      )?.textContent?.trim())).toBe("Siirry sisältöön");
+      await skipLink.focus();
+    } else {
+      await page.keyboard.press("Tab");
+    }
+    await expect(skipLink).toBeFocused();
+    await expect(skipLink).toBeInViewport();
+    expect(await skipLink.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe("none");
+    await page.keyboard.press("Enter");
+    const main = page.locator("main#main");
+    await expect(main).toBeFocused();
+    const [mainTop, headerBottom] = await page.evaluate(() => [
+      document.getElementById("main")!.getBoundingClientRect().top,
+      document.querySelector("header > div")!.getBoundingClientRect().bottom,
+    ]);
+    expect(mainTop, "main content starts below the sticky header").toBeGreaterThanOrEqual(headerBottom - 1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     const invalidDescriptions = await page.locator("[aria-describedby]").evaluateAll((elements) =>
       elements.flatMap((element) => (element.getAttribute("aria-describedby") || "").split(/\s+/)
         .filter((id) => id && !document.getElementById(id))));
     expect(invalidDescriptions).toEqual([]);
+    await settleAnimations(page);
     const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     await testInfo.attach("axe-results", { body: JSON.stringify(audit, null, 2), contentType: "application/json" });
     expect(audit.violations, "Automated WCAG A/AA findings").toEqual([]);
@@ -54,7 +77,6 @@ for (const path of paths) {
     for (const schema of schemas) expect(JSON.parse(schema)).toHaveProperty("@context", "https://schema.org");
     expect(errors, "Uncaught browser errors").toEqual([]);
     if (["/", "/yhteystiedot", "/ajanvaraus"].includes(path)) {
-      await page.getByRole("link", { name: "Siirry sisältöön" }).blur();
       await page.evaluate(() => document.fonts.ready);
       await testInfo.attach(`public-${path === "/" ? "home" : path.slice(1)}`, {
         body: await page.screenshot({ fullPage: true, animations: "disabled" }), contentType: "image/png",
@@ -70,19 +92,41 @@ for (const path of paths) {
 
 test("navigation supports keyboard escape and service links", async ({ page }) => {
   await page.goto("/");
-  const mobileToggle = page.getByRole("button", { name: "Valikko", exact: true });
+  // The mobile toggle is labelled "Valikko" when closed and "Sulje" when open.
+  const mobileToggle = page.locator("header").getByRole("button", { name: /^(Valikko|Sulje)$/ });
   const mobile = await mobileToggle.isVisible();
   const toggle = mobile ? mobileToggle : page.getByRole("button", { name: "Palvelut", exact: true });
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const panel = page.locator(`[id="${await toggle.getAttribute("aria-controls")}"]`);
+  const closedName = mobile ? "Valikko" : "Palvelut";
+  const openName = mobile ? "Sulje" : "Palvelut";
+  const expectClosed = async () => {
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toHaveAccessibleName(closedName);
+    await expect(panel).toBeHidden();
+  };
+  // Retry the first click until hydration has attached the handler.
+  const open = () => expect(async () => {
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true", { timeout: 1_000 });
+  }).toPass();
+
+  await expectClosed();
+  await open();
+  await expect(toggle).toHaveAccessibleName(openName);
+  await expect(panel).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expectClosed();
   await expect(toggle).toBeFocused();
+
+  await open();
   await toggle.click();
+  await expectClosed();
+
+  await open();
   const nav = page.getByRole("navigation", { name: mobile ? "Mobiilivalikko" : "Päävalikko", exact: true });
   await nav.getByRole("link", { name: "Opetus & koulutus", exact: true }).click();
   await expect(page).toHaveURL(/\/opetus-ja-koulutus$/);
-  if (mobile) await expect(nav).toBeHidden();
+  await expectClosed();
 });
 
 test("GET-only crawl files and unknown route", async ({ request }) => {

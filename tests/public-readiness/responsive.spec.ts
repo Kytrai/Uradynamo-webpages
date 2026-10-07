@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { settleAnimations } from "./settle";
 
 const viewports = [
   [320, 568], [360, 640], [375, 667], [390, 844], [393, 852], [412, 915], [430, 932],
@@ -20,6 +21,7 @@ for (const path of ["/", "/uradynamo", "/ura-ja-osaaminen", "/opetus-ja-koulutus
       expect((await page.goto(path))?.status()).toBe(200);
       await expect(page.locator("h1")).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+      await settleAnimations(page);
       const findings = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
       await testInfo.attach("axe-results", { body: JSON.stringify(findings, null, 2), contentType: "application/json" });
       expect(findings.violations).toEqual([]);
