@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { AdminApiError, adminApi, setCsrfToken } from '@/lib/cloudflare/client';
 import { Card, PageHeader } from '@/components/admin/ui';
 import { buttonClass } from '@/components/ui/ButtonLink';
-import { formatDayLong, helsinkiToday, nextDateForWeekday, suggestFromMessage, WEEKDAYS_LONG } from './calendarFi';
+import { contactBookingHref, formatDayLong, suggestFromMessage, WEEKDAYS_LONG } from './calendarFi';
 
 const btn = buttonClass('secondary', 'disabled:opacity-50');
 
@@ -34,12 +34,6 @@ export function ContactsSection() {
       <ul className="space-y-4">
         {contacts.map(c => {
           const suggestion = suggestFromMessage(c.message);
-          const params = new URLSearchParams({ luo: 'varaus', nimi: c.name, sp: c.email, yhteys: c.id, yhteysnimi: c.name });
-          if (c.phone) params.set('puh', c.phone);
-          if (suggestion) {
-            params.set('pvm', nextDateForWeekday(helsinkiToday(), suggestion.weekday));
-            params.set('klo', suggestion.time);
-          }
           return (
             <li key={c.id}>
               <Card>
@@ -51,7 +45,7 @@ export function ContactsSection() {
                     Ehdotus viestin perusteella: {WEEKDAYS_LONG[suggestion.weekday - 1].toLowerCase()} klo {suggestion.time.replace(':', '.')} – tarkista kalenterista.
                   </p>
                 )}
-                <Link href={`/admin/kalenteri?${params.toString()}`} className={btn + ' mt-3 inline-flex min-h-11 items-center'}>
+                <Link href={contactBookingHref(c.id)} className={btn + ' mt-3 inline-flex min-h-11 items-center'}>
                   Luo varaus
                 </Link>
               </Card>

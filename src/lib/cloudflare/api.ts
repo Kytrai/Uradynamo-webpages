@@ -5,7 +5,7 @@ import { ApiError, emailConfigured, first, query, type CloudflareEnv } from './t
 import { availabilityRange, createD1Booking, enqueueEntity, lookupBooking, publicBooking, services, type Settings } from './booking';
 import { blockSeriesDetail, calendarRange, cancelRecurringBlock, cancelSeries, createAvailabilityBlock, createBookingGroup, createBookingSeries,
   createRecurringBlock, lookupBookingGroup, previewBlockSeries, previewBookingGroup, previewBookingSeries, seriesDetail, skipRecurringBlockDate } from './recurrence';
-import { listContacts } from './contact';
+import { getContact, listContacts } from './contact';
 import { addLocalDays, localParts } from './time';
 import { jsonBody, limitedBody, rateLimit, requireOrigin, turnstile } from './security';
 import { accountInfo, logout, passwordLogin, redeemMagicLink, requestMagicLink, requireSession, sessionCookie, updateAccount } from './auth';
@@ -223,6 +223,14 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
   if (path === '/api/admin/contacts' && get) {
     const limit = Math.min(Math.max(Number(url.searchParams.get('limit') ?? 50) || 50, 1), 100);
     return json({ contacts: await listContacts(env.DB, limit) });
+  }
+  // Contact → booking handoff: the admin URL carries only the opaque ID; the
+  // details are read here, behind the admin session (never from the URL).
+  const contactMatch = /^\/api\/admin\/contacts\/([^/]+)$/.exec(path);
+  if (contactMatch && get) {
+    const contact = await getContact(env.DB, uuid(contactMatch[1]));
+    if (!contact) throw new ApiError('not_found', 404);
+    return json({ contact });
   }
   const seriesDetailMatch = /^\/api\/admin\/booking-series\/([^/]+)$/.exec(path);
   if (seriesDetailMatch && get) return json(await seriesDetail(env.DB, uuid(seriesDetailMatch[1])));

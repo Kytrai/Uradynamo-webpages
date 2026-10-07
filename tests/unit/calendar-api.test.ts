@@ -163,6 +163,31 @@ describe('contacts and one-off block deletion', () => {
     expect(contacts).toHaveLength(1);
     expect(contacts[0]).toMatchObject({ name: 'A Asiakas', email: 'a@example.com' });
   });
+  it('serves one contact only behind a valid admin session (handoff without PII in the URL)', async () => {
+    const { createContact } = await import('@/lib/cloudflare/contact');
+    await createContact(env, { name: 'Maija Meikäläinen', email: 'maija@example.com', phone: '040 1234567', message: 'Torstaisin klo 12' }, crypto.randomUUID(), now);
+    const { id } = (await listContacts(env.DB, 1))[0];
+    const anon = (headers: Record<string, string> = {}) => handleApi(new Request(`https://example.com/api/admin/contacts/${id}`, { headers }), env);
+    // No session, forged session, and a cross-site request without a session: refused, no PII in the body.
+    for (const res of [await anon(), await anon({ cookie: sessionCookie('a'.repeat(64)) }), await anon({ origin: 'https://evil.example' })]) {
+      expect(res.status).toBe(401);
+      expect(await res.text()).not.toContain('maija');
+    }
+    await requestMagicLink(env, env.ADMIN_EMAIL!, now);
+    const row = await first<{ payload: string }>(env.DB, "SELECT payload FROM email_outbox WHERE event_type = 'admin-login' ORDER BY rowid DESC LIMIT 1");
+    const session = await redeemMagicLink(env, /token=([a-f0-9]{64})/.exec(JSON.parse(row!.payload).text)![1], now);
+    await env.DB.prepare('UPDATE admin_sessions SET expires_at = ?').bind(Date.now() + 3600000).run();
+    const authed = (path: string) => handleApi(new Request(`https://example.com${path}`, { headers: { cookie: sessionCookie(session.token) } }), env);
+    const ok = await authed(`/api/admin/contacts/${id}`);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('cache-control')).toBe('no-store');
+    expect(await ok.json()).toMatchObject({ contact: { id, name: 'Maija Meikäläinen', email: 'maija@example.com', phone: '040 1234567' } });
+    expect((await authed(`/api/admin/contacts/${crypto.randomUUID()}`)).status).toBe(404);
+    expect((await authed('/api/admin/contacts/not-a-uuid')).status).toBe(422);
+    // Expired session is refused again.
+    await env.DB.prepare('UPDATE admin_sessions SET expires_at = ?').bind(Date.now() - 1000).run();
+    expect((await authed(`/api/admin/contacts/${id}`)).status).toBe(401);
+  });
   it('deletes a one-off block over HTTP and frees the slot', async () => {
     await requestMagicLink(env, env.ADMIN_EMAIL!, now);
     const row = await first<{ payload: string }>(env.DB, "SELECT payload FROM email_outbox WHERE event_type = 'admin-login' ORDER BY rowid DESC LIMIT 1");

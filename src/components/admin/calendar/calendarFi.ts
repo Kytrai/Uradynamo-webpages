@@ -4,6 +4,8 @@
  * preview endpoints. Only echoing the admin's own selections and formatting.
  */
 
+import type { CreatePrefill } from './types';
+
 export const WEEKDAYS_LONG = ['Maanantai', 'Tiistai', 'Keskiviikko', 'Torstai', 'Perjantai', 'Lauantai', 'Sunnuntai'];
 export const WEEKDAYS_SHORT = ['ma', 'ti', 'ke', 'to', 'pe', 'la', 'su'];
 
@@ -112,6 +114,27 @@ export function suggestFromMessage(message: string): { weekday: number; time: st
 }
 
 /** Next date (strictly after `from`) falling on ISO `weekday`. */
+/**
+ * Contact → booking handoff link. Only the opaque contact-request ID goes into
+ * the URL: names, emails, phones and message text never do (URLs end up in
+ * logs, browser history and referrers). The calendar fetches the details.
+ */
+export function contactBookingHref(contactId: string): string {
+  return `/admin/kalenteri?${new URLSearchParams({ luo: 'varaus', yhteys: contactId }).toString()}`;
+}
+
+/** Booking-form prefill built in memory from the server-fetched contact. */
+export function prefillFromContact(
+  c: { id: string; name: string; email: string; phone: string | null; message: string }, today: string,
+): CreatePrefill {
+  const suggestion = suggestFromMessage(c.message);
+  return {
+    type: 'booking', name: c.name, email: c.email, phone: c.phone ?? undefined,
+    contactId: c.id, contactName: c.name,
+    ...(suggestion ? { date: nextDateForWeekday(today, suggestion.weekday), time: suggestion.time } : {}),
+  };
+}
+
 export function nextDateForWeekday(from: string, weekday: number): string {
   let date = addDaysISO(from, 1);
   while (isoWeekdayOf(date) !== weekday) date = addDaysISO(date, 1);
