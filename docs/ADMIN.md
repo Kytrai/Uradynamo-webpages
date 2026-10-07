@@ -4,12 +4,21 @@ Ylläpito löytyy osoitteesta **/admin** (esim. https://uradynamo.fi/admin).
 
 ## Kirjautuminen
 
-- Kirjautumiseen ei ole salasanaa. Kirjoita ylläpidon sähköpostiosoite ja paina
-  **Lähetä kirjautumislinkki**. Linkki tulee sähköpostiisi, on voimassa 15 minuuttia ja toimii
-  kerran. Avaa linkki ja paina **Kirjaudu**. Vain sivuston asetuksiin määritetty osoite
-  (`ADMIN_EMAIL`) voi kirjautua; julkista rekisteröitymistä ei ole.
-- Kirjautuminen otetaan käyttöön, kun sähköpostipalvelu (Resend) on määritetty. Sitä ennen
-  kirjautumissivu kertoo, ettei kirjautuminen ole vielä käytössä.
+- Kirjaudu **sähköpostilla ja salasanalla**. Kirjautuminen toimii, vaikka sähköpostipalvelua
+  (Resend) ei olisi vielä otettu käyttöön. Julkista rekisteröitymistä ei ole.
+- **Oletustunnukset** (ensimmäinen kirjautuminen): sähköposti `admin@uradynamo.fi` ja salasana, joka on
+  annettu sivuston omistajalle erikseen. Salasanaa ei ole tallennettu koodiin, vaan tietokannassa on vain
+  sen tiiviste. Ensimmäisellä kirjautumisella ylläpito avaa **Oma tili** -sivun ja **pyytää vaihtamaan
+  salasanan**. Muu ylläpito avautuu vasta, kun oma salasana on asetettu. Samalla kannattaa vaihtaa
+  kirjautumissähköpostiksi oma osoite.
+- **Oma tili** (valikon alaosassa, *Oma tili (sähköposti ja salasana)*): vaihda kirjautumissähköposti ja/tai
+  salasana. Muutos vaatii nykyisen salasanan. Salasanassa on oltava vähintään 12 merkkiä; useamman sanan
+  lause on helppo muistaa. Tallennus kirjaa ulos kaikki muut laitteet.
+- **Unohtunut salasana**: kirjautumissivulla *Unohditko salasanan?* → saat kertakäyttöisen
+  kirjautumislinkin (voimassa 15 minuuttia) ja voit asettaa uuden salasanan ilman vanhaa. Tämä edellyttää,
+  että sähköpostipalvelu on käytössä; sitä ennen salasanan nollaa tekninen ylläpitäjä (docs/DEPLOYMENT.md).
+- Viiden väärän salasanan jälkeen tili lukittuu 15 minuutiksi. Lisäksi samasta osoitteesta voi yrittää
+  kirjautua enintään 10 kertaa vartissa, ja jokaisessa kirjautumisessa on automaattinen ihmistarkistus.
 - Istunto päättyy 8 tunnin kuluttua. Muista **Kirjaudu ulos**, kun käytät yhteistä laitetta.
 
 ## Sisällön muokkaus

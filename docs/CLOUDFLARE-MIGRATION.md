@@ -4,6 +4,9 @@ Status: **PARTIAL_DOMAIN_AND_RESEND_ONLY**. The application runtime, D1, R2, Que
 routing and browser rendering are proven on the deployed Worker (temporary workers.dev URL); Supabase
 is removed. Remaining: (1) register/delegate `uradynamo.fi` (NXDOMAIN on 2026-10-06) and attach it;
 (2) configure Resend and complete email and magic-link acceptance. Operating runbook: docs/DEPLOYMENT.md.
+Admin sign-in no longer depends on Resend: email + password accounts (migration 0004, default account
+`admin@uradynamo.fi` with a forced password change) work once 0004 is applied, the code is deployed and
+the site runs on `uradynamo.fi` (POST APIs and the Turnstile widget are pinned to that host).
 
 ## Current production state (2026-10-06)
 

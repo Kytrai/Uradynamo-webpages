@@ -27,7 +27,7 @@ beforeAll(async () => {
   const db = await runtime.getD1Database('DB'), dir = new URL('../../migrations/',import.meta.url);
   for (const file of readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) {
     const sql = readFileSync(new URL(file,dir),'utf8').replace(/^--.*$/gm,'');
-    for (const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|PRAGMA)\b|$)/).filter(s => s.trim())) await db.prepare(statement.trim() + ';').run();
+    for (const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|PRAGMA|DROP)\b|$)/).filter(s => s.trim())) await db.prepare(statement.trim() + ';').run();
   }
 },60_000);
 afterAll(async () => {await runtime?.dispose();});

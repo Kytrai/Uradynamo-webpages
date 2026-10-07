@@ -18,6 +18,8 @@
     "test:unit": "vitest run",
     "test:booking": "vitest run tests/unit/time.test.ts tests/unit/cloudflare.test.ts tests/unit/cloudflare-runtime.test.ts tests/unit/cloudflare-delivery-edges.test.ts",
     "test:security": "vitest run tests/unit/readiness-security-seo.test.ts tests/unit/sanitize.test.ts tests/unit/cloudflare.test.ts",
+    "test:admin": "playwright test --config playwright.admin.config.ts",
+    "test:admin:api": "vitest run tests/unit/admin-runtime.test.ts tests/unit/admin-password.test.ts",
     "test:public": "playwright test --config playwright.readiness.config.ts",
     "test:a11y": "playwright test --config playwright.readiness.config.ts --grep accessibility",
     "test:seo": "vitest run tests/unit/readiness-security-seo.test.ts",
