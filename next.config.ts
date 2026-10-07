@@ -23,13 +23,14 @@ const nextConfig: NextConfig = {
   // hostname (workers.dev) can never become canonical.
   env: { NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://uradynamo.fi" },
   images: {
-    // Uploaded images are served same-origin from R2 by the Worker (/media/*).
-    unoptimized: true,
-    formats: ["image/avif", "image/webp"],
+    // No Next image optimizer on Workers. Unsplash stock photos are resized by
+    // Unsplash via this loader; same-origin images (/images/*, R2 /media/*) are
+    // served as-is (Photo marks them unoptimized).
+    loader: "custom",
+    loaderFile: "./src/lib/image-loader.ts",
     // Stock photos are served from Unsplash until the client's own photos are
     // added to /public/images (see src/content/images.ts).
     remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com" }],
-    minimumCacheTTL: 2678400,
   },
   async headers() {
     return [

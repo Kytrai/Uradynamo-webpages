@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { BrandMark } from "@/components/brand/BrandMark";
 import type { SiteImage } from "@/content/images";
+import { isResizable } from "@/lib/image-loader";
 
 type PhotoProps = {
   image: SiteImage;
@@ -32,7 +33,10 @@ export function Photo({ image, sizes, priority, className = "", imgClassName = "
           alt={image.alt}
           fill
           sizes={sizes}
-          preload={priority}
+          unoptimized={!isResizable(image.src)}
+          // LCP image: fetch first and eagerly (Next 16 recommends these over `preload`).
+          fetchPriority={priority ? "high" : undefined}
+          loading={priority ? "eager" : undefined}
           onError={() => setFailed(true)}
           className={`object-cover ${imgClassName}`}
           style={{ objectPosition: image.position }}
