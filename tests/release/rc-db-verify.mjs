@@ -23,7 +23,8 @@ import { join } from 'node:path';
 
 const ROOT = process.cwd();
 const RC = join(ROOT, '.wrangler', 'rc');
-const DB_ID = '00ef88e3-ae18-4769-9624-896b0d754316'; // only the local state key; remote is never used
+// Local state key: must match the root (local-only) wrangler.jsonc, which `wrangler dev` below uses.
+const DB_ID = /"database_id"\s*:\s*"([^"]+)"/.exec(readFileSync(join(ROOT, 'wrangler.jsonc'), 'utf8'))[1];
 const PORT = 8811, TURNSTILE_PORT = 8812, EMAIL_PORT = 8813;
 const BASE = `http://127.0.0.1:${PORT}`;
 const ADMIN = { email: 'rc-admin@example.test', password: 'RC verify admin 2026' };
