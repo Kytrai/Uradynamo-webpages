@@ -8,19 +8,17 @@ import { deliverOutbox, recoverOutbox } from './src/lib/cloudflare/outbox';
 import type { CloudflareEnv } from './src/lib/cloudflare/types';
 import { SECURITY_CSP } from './src/lib/cloudflare/headers';
 import { serveMedia } from './src/lib/cloudflare/media-route';
+import { hostPolicy } from './src/lib/cloudflare/host-policy';
 
 const worker = {
   async fetch(request: Request,env: CloudflareEnv,ctx: ExecutionContext) {
-    const url = new URL(request.url), path = url.pathname;
-    // www → canonical apex, permanently, keeping path and query string.
-    const canonical = new URL(env.APP_BASE_URL);
-    if (url.hostname === `www.${canonical.hostname}`) {
-      url.hostname = canonical.hostname;
-      return Response.redirect(url.toString(),301);
-    }
-    // Only the canonical host may be indexed. Any other hostname, and workers.dev
-    // even while it temporarily is APP_BASE_URL, is noindex and disallows crawling.
-    const indexable = url.hostname === canonical.hostname && !url.hostname.endsWith('.workers.dev');
+    const path = new URL(request.url).pathname;
+    // www → canonical apex (301). Only the canonical host may be indexed, and only
+    // when it is the production domain; every other host (workers.dev, previews,
+    // local) is noindex and disallows crawling. See host-policy.ts.
+    const policy = hostPolicy(request.url,env.APP_BASE_URL);
+    if (policy.redirectTo) return Response.redirect(policy.redirectTo,301);
+    const indexable = policy.indexable;
     if (!indexable && path === '/robots.txt') {
       return new Response('User-agent: *\nDisallow: /\n',{headers:{'Content-Type':'text/plain; charset=utf-8',
         'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store'}});
