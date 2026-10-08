@@ -2,15 +2,28 @@
 
 import { inputClass, labelClass } from "@/components/admin/ui";
 import type { Field } from "@/lib/cms/fields";
+import { GalleryField, type GalleryItem } from "./GalleryField";
 import { ImageField, type ImageOption } from "./ImageField";
 import { RichTextEditor } from "./RichTextEditor";
-import type { UploadedMedia } from "./upload";
+import type { UploadedMedia, UploadedVideo } from "./upload";
+import { VideosField, type VideoItem, type VideoOption } from "./VideosField";
 
 export type EditorContext = {
   errors: Record<string, string>;
   imageOptions: ImageOption[];
-  onUploaded: (m: UploadedMedia) => void;
+  /** Adds or updates an image in the editor's image list (upload, alt, focal point). */
+  onMediaChanged: (m: UploadedMedia) => void;
+  /** The page's default content, e.g. for "restore default image". */
+  defaults: Record<string, unknown>;
+  videoOptions: VideoOption[];
+  /** Adds an uploaded video to the editor's video list. */
+  onVideoUploaded: (v: UploadedVideo) => void;
 };
+
+/** Value at a dotted path ("hero.image", "items.0.title") in an object. */
+function at(obj: unknown, path: string): unknown {
+  return path.split(".").reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined), obj);
+}
 
 const fid = (path: string) => `f-${path.replace(/[^a-zA-Z0-9]/g, "-")}`;
 
@@ -115,18 +128,53 @@ export function FieldEditor({
             id={id}
             label={field.label}
             value={(value as string) ?? ""}
+            defaultValue={typeof at(ctx.defaults, path) === "string" ? (at(ctx.defaults, path) as string) : undefined}
             onChange={onChange}
             options={ctx.imageOptions}
-            onUploaded={ctx.onUploaded}
+            onMediaChanged={ctx.onMediaChanged}
           />
           <Help text={field.help} id={helpId} />
           <ErrorText message={error} />
         </div>
       );
+    case "gallery":
+      return (
+        <div>
+          <GalleryField
+            id={id}
+            label={field.label}
+            help={field.help}
+            max={field.max}
+            value={(value as GalleryItem[]) ?? []}
+            onChange={onChange}
+            options={ctx.imageOptions}
+            onMediaChanged={ctx.onMediaChanged}
+          />
+          <ErrorText message={error} />
+        </div>
+      );
+    case "videos":
+      return (
+        <div>
+          <VideosField
+            id={id}
+            label={field.label}
+            help={field.help}
+            max={field.max}
+            value={(value as VideoItem[]) ?? []}
+            onChange={onChange}
+            videoOptions={ctx.videoOptions}
+            imageOptions={ctx.imageOptions}
+            onVideoUploaded={ctx.onVideoUploaded}
+            onMediaChanged={ctx.onMediaChanged}
+          />
+          <ErrorText message={error ?? Object.entries(ctx.errors).find(([k]) => k.startsWith(`${path}.`))?.[1]} />
+        </div>
+      );
     case "stringList": {
       const items = (value as string[]) ?? [];
       return (
-        <fieldset>
+        <fieldset className="min-w-0">
           <legend className={labelClass}>{field.label}</legend>
           <ul className="space-y-2">
             {items.map((item, i) => (
@@ -164,9 +212,12 @@ export function FieldEditor({
     }
     case "list": {
       const items = (value as Record<string, unknown>[]) ?? [];
-      const empty = () => Object.fromEntries(Object.entries(field.fields).map(([k, f]) => [k, f.type === "stringList" || f.type === "list" ? [] : ""]));
+      const empty = () =>
+        Object.fromEntries(
+          Object.entries(field.fields).map(([k, f]) => [k, f.type === "stringList" || f.type === "list" || f.type === "gallery" || f.type === "videos" ? [] : ""]),
+        );
       return (
-        <fieldset>
+        <fieldset className="min-w-0">
           <legend className={labelClass}>{field.label}</legend>
           <ol className="space-y-3">
             {items.map((item, i) => (
@@ -230,7 +281,7 @@ export function FieldEditor({
         );
       }
       return (
-        <fieldset className="rounded-2xl border border-line bg-white/70 p-5">
+        <fieldset className="min-w-0 rounded-2xl border border-line bg-white/70 p-5">
           <legend className="px-1 font-semibold">{field.label}</legend>
           {inner}
         </fieldset>

@@ -2,13 +2,15 @@ import Link from "next/link";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { Arrow, ButtonLink } from "@/components/ui/ButtonLink";
 import { CtaBand } from "@/components/ui/CtaBand";
+import { GallerySection } from "@/components/ui/GallerySection";
 import { Photo } from "@/components/ui/Photo";
 import { RichText } from "@/components/ui/RichText";
+import { VideoSection } from "@/components/ui/VideoSection";
 import type { loadService } from "@/lib/cms/source";
 import { serviceSchema } from "@/lib/seo";
 
 export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadService>> }) {
-  const { area: route, content: area, others, img } = data;
+  const { area: route, content: area, others, img, vid } = data;
   return (
     <>
       <section aria-labelledby="page-title">
@@ -64,10 +66,10 @@ export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadServ
           </h2>
           <ol className="border-t border-line lg:col-span-8">
             {area.items.map((item, i) => (
-              <li key={item.title} className="grid gap-3 border-b border-line py-8 sm:grid-cols-12 sm:gap-6">
+              <li key={item.title} className="grid gap-3 border-b border-line py-8 sm:grid-cols-12 sm:gap-x-6">
                 <span className="text-sm tabular-nums text-ink-soft sm:col-span-1 sm:pt-1.5">0{i + 1}</span>
-                <h3 className="text-title sm:col-span-4">{item.title}</h3>
-                <p className="text-ink-soft sm:col-span-7 sm:pt-1">{item.text}</p>
+                <h3 className="text-title sm:col-span-11">{item.title}</h3>
+                <p className="max-w-2xl text-ink-soft sm:col-span-11 sm:col-start-2">{item.text}</p>
               </li>
             ))}
           </ol>
@@ -100,6 +102,9 @@ export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadServ
           </div>
         </div>
       </section>
+
+      <GallerySection gallery={area.gallery} img={img} id="service-gallery" />
+      <VideoSection videos={area.videos} img={img} vid={vid} id="service-videos" />
 
       <CtaBand
         primary={{ ...area.cta, href: route.cta.href }}

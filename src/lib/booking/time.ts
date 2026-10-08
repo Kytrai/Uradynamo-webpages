@@ -87,6 +87,19 @@ export function formatDateFi(date: string): string {
   return `${weekdayFmt.format(d)} ${longFmt.format(d)}`;
 }
 
+const WEEKDAYS_SHORT = ["ma", "ti", "ke", "to", "pe", "la", "su"];
+
+/** "2026-10-15" → "to 15.10." (compact lists of several appointments) */
+export function formatDayShortFi(date: string): string {
+  const [, m, d] = date.split("-").map(Number);
+  return `${WEEKDAYS_SHORT[isoWeekday(date) - 1]} ${d}.${m}.`;
+}
+
+/** "12:00" + 60 → "13:00" (wall clock; durations never cross midnight here) */
+export function addMinutesToTime(time: string, minutes: number): string {
+  return fromMinutes(toMinutes(time) + minutes);
+}
+
 /** "09:00" → "9.00" (Finnish convention) */
 export function formatTimeFi(time: string): string {
   const minutes = toMinutes(time);

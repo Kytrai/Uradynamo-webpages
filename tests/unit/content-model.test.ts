@@ -35,3 +35,26 @@ describe("content model", () => {
     expect([...refs].sort()).toEqual(["builtin:hero", "media:00000000-0000-4000-8000-000000000001"]);
   });
 });
+
+describe("gallery field", () => {
+  const def = pageDefinitions.find((d) => d.key === "liike-ja-hyvinvointi")!;
+  const schema = contentSchema(def.fields, sanitizeRichText);
+  const withGallery = (images: unknown) => ({ ...structuredClone(def.defaults), gallery: { heading: "Kuvia", images } });
+
+  it("accepts images with optional captions", () => {
+    const r = schema.safeParse(withGallery([
+      { image: "media:00000000-0000-4000-8000-000000000001", caption: "Pienryhmä" },
+      { image: "builtin:hero", caption: "" },
+    ]));
+    expect(r.success).toBe(true);
+  });
+  it("rejects invalid image references, multi-line captions and too many images", () => {
+    expect(schema.safeParse(withGallery([{ image: "https://evil.example/x.jpg", caption: "" }])).success).toBe(false);
+    expect(schema.safeParse(withGallery([{ image: "builtin:hero", caption: "rivi\nvaihto" }])).success).toBe(false);
+    expect(schema.safeParse(withGallery(Array.from({ length: 25 }, () => ({ image: "builtin:hero", caption: "" })))).success).toBe(false);
+  });
+  it("every editable page has an (empty) gallery by default except contact and settings", () => {
+    const withGalleries = pageDefinitions.filter((d) => "gallery" in d.fields).map((d) => d.key);
+    expect(withGalleries).toEqual(["etusivu", "ura-ja-osaaminen", "opetus-ja-koulutus", "fysioterapia-ja-toimintakyky", "liike-ja-hyvinvointi", "uradynamo"]);
+  });
+});

@@ -38,7 +38,8 @@ function plain(title: string, intro: string, rows: Row[], outro: string[]): stri
     "",
     intro,
     "",
-    ...rows.filter(([, v]) => v).map(([l, v]) => `${l}: ${v}`),
+    // Multi-line values (e.g. several appointment times) start on their own line.
+    ...rows.filter(([, v]) => v).map(([l, v]) => (v!.includes("\n") ? `${l}:\n  ${v!.split("\n").join("\n  ")}` : `${l}: ${v}`)),
     "",
     ...outro.flatMap((p) => [p, ""]),
     `${site.legalName}`,
@@ -100,6 +101,70 @@ export function bookingNotificationEmail(b: BookingEmailData) {
   const outro = [`Varauksen tiedot ja hallinta: ${b.siteUrl}/admin/varaukset/${b.bookingId}`];
   return {
     subject: `Uusi varaus: ${b.serviceName} ${formatDateFi(b.date)} klo ${formatTimeFi(b.startTime)} – ${b.name}`,
+    text: plain(title, intro, rows, outro),
+    html: layout(title, intro, rows, outro),
+  };
+}
+
+export type BookingGroupEmailData = {
+  groupId: string;
+  serviceName: string;
+  occurrences: { date: string; startTime: string; endTime: string }[];
+  name: string;
+  email: string;
+  phone?: string;
+  notes?: string;
+  siteUrl: string;
+};
+
+/** "torstai 15.10.2026 klo 12.00–13.00", one line per appointment. */
+function groupLines(g: BookingGroupEmailData): string {
+  return g.occurrences
+    .map((o) => `${formatDateFi(o.date)} klo ${formatTimeFi(o.startTime)}–${formatTimeFi(o.endTime)}`)
+    .join("\n");
+}
+
+/** One confirmation for every appointment booked together (never one per time). */
+export function bookingGroupConfirmationEmail(g: BookingGroupEmailData) {
+  const count = g.occurrences.length;
+  const title = "Ajanvarauksesi on vahvistettu";
+  const intro = `Hei ${g.name}, kiitos varauksesta! Varasit ${count} aikaa. Tässä kaikkien aikojen tiedot.`;
+  const rows: Row[] = [
+    ["Palvelu", g.serviceName],
+    [`Ajat (${count})`, groupLines(g)],
+    ["Nimi", g.name],
+    ["Sähköposti", g.email],
+    ["Puhelin", g.phone],
+    ["Lisätiedot", g.notes],
+  ];
+  const outro = [
+    bookingTexts.cancellation,
+    `Yhteydenottolomake: ${g.siteUrl}/yhteystiedot`,
+    "Tervetuloa!",
+  ];
+  return {
+    subject: `Varausvahvistus: ${g.serviceName} (${count} aikaa)`,
+    text: plain(title, intro, rows, outro),
+    html: layout(title, intro, rows, outro),
+  };
+}
+
+export function bookingGroupNotificationEmail(g: BookingGroupEmailData) {
+  const count = g.occurrences.length;
+  const title = "Uusi ajanvaraus (useampi aika)";
+  const intro = `Asiakas varasi ${count} aikaa yhdellä varauksella.`;
+  const rows: Row[] = [
+    ["Palvelu", g.serviceName],
+    [`Ajat (${count})`, groupLines(g)],
+    ["Asiakas", g.name],
+    ["Sähköposti", g.email],
+    ["Puhelin", g.phone],
+    ["Lisätiedot", g.notes],
+    ["Varausryhmä-ID", g.groupId],
+  ];
+  const outro = [`Ajat näkyvät kalenterissa: ${g.siteUrl}/admin/kalenteri`];
+  return {
+    subject: `Uusi varaus: ${g.serviceName} (${count} aikaa) – ${g.name}`,
     text: plain(title, intro, rows, outro),
     html: layout(title, intro, rows, outro),
   };

@@ -1,11 +1,13 @@
 import { Crescent } from "@/components/brand/Crescent";
 import { CtaBand } from "@/components/ui/CtaBand";
+import { GallerySection } from "@/components/ui/GallerySection";
 import { Photo } from "@/components/ui/Photo";
 import { RichText } from "@/components/ui/RichText";
+import { VideoSection } from "@/components/ui/VideoSection";
 import type { loadAbout } from "@/lib/cms/source";
 
 export function AboutView({ data }: { data: Awaited<ReturnType<typeof loadAbout>> }) {
-  const { about, home, img } = data;
+  const { about, home, img, vid } = data;
   const { expert } = about;
   return (
     <>
@@ -87,6 +89,9 @@ export function AboutView({ data }: { data: Awaited<ReturnType<typeof loadAbout>
           </ul>
         </div>
       </section>
+
+      <GallerySection gallery={about.gallery} img={img} id="about-gallery" />
+      <VideoSection videos={about.videos} img={img} vid={vid} id="about-videos" />
 
       <div className="pt-20 sm:pt-28">
         <CtaBand

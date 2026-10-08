@@ -1,129 +1,139 @@
-# UraDynamo – tuotantoon vienti
+# Julkaisu ja ylläpito – runbook
 
-Järjestys: **Supabase → Resend → Vercel → smoke test → Cloudflare DNS**.
-Älä tulosta salaisuuksia lokeihin tai commitoi niitä. Kaikki avaimet kuuluvat
-Vercelin Environment Variables -asetuksiin.
+Koko sovellus on **yksi Cloudflare Worker** `uradynamo-webpages` (tili `16945ab3a63add670c69246f14f317a5`).
+Älä luo toista Workeria, D1-kantaa, R2-bucketia tai jonoa: resurssit ovat jo olemassa.
+Nykyinen tila ja historia: docs/CLOUDFLARE-MIGRATION.md.
 
----
+## Resurssit
 
-## 1. Supabase (tietokanta, kirjautuminen, kuvat)
+| Binding | Resurssi | Huom. |
+| --- | --- | --- |
+| `DB` | D1 `uradynamo-prod` (`00ef88e3-ae18-4769-9624-896b0d754316`) | EU-lainkäyttöalue, migraatiot `migrations/` |
+| `MEDIA` | R2 `uradynamo-media-prod` | EU-lainkäyttöalue, vain Workerin kautta |
+| `EMAIL_QUEUE` | Queue `uradynamo-email-prod` | tuottaja + kuluttaja, DLQ `uradynamo-email-dlq` |
+| cron | `*/5 * * * *` | palauttaa jumiin jääneet sähköpostit jonoon |
 
-1. Luo projekti osoitteessa <https://supabase.com/dashboard> (Free).
-   - **Region: EU** (esim. *North EU (Stockholm)* tai *Central EU (Frankfurt)*); tietosuojaseloste olettaa EU-alueen.
-   - Tallenna tietokannan salasana salasanamanageriin.
-2. **Authentication → Sign In / Providers**:
-   - *Allow new users to sign up*: **pois päältä** (ei julkista rekisteröitymistä).
-   - *Email* provider: päällä (ylläpitäjät kirjautuvat sähköpostilla ja salasanalla).
-   - *Site URL*: `https://uradynamo.fi` (tai aluksi *.vercel.app-osoite).
-3. Aja migraatiot (tietokanta, RLS, Storage-bucket `media`) ja perusdata:
-   ```bash
-   npx supabase link --project-ref <ref>
-   npx supabase db push            # supabase/migrations/*
-   psql "<session pooler url>" -f supabase/seed.sql
-   ```
-   tai ilman CLI:tä: `DATABASE_URL='<session pooler, portti 5432>' npm run db:migrate -- --seed`.
-4. Luo ylläpitäjä (ainoa tapa saada pääsy /adminiin):
-   ```bash
-   SUPABASE_URL=https://<ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=… DATABASE_URL=… \
-   ADMIN_EMAIL=<osoite> ADMIN_PASSWORD='<vähintään 12 merkkiä>' npm run admin:create
-   ```
-   Pääsyn poisto: `delete from public.admin_users where email = '<osoite>';`
-5. Tarkista **Table Editorista**, että jokaisessa taulussa on **RLS enabled**, ja **Storage**-näkymästä
-   bucket `media` (public, sallitut tyypit JPEG/PNG/WebP, max 10 Mt).
-6. Sovelluksen `DATABASE_URL` Verceliin on **Transaction pooler** (portti **6543**).
-7. (Suositus) Sähköpostien uudelleenyritys 5 min välein pg_cronilla, ks. `docs/BOOKING.md`.
+Workerin muuttujat ja secretit (vain **nimet**, arvoja ei koskaan dokumentteihin, terminaaliin tai gitiin):
 
-Varausten ja sisällön hallinta tapahtuu ylläpitopaneelissa (/admin, ks. `docs/ADMIN.md`).
-Supabase-dashboard on varalla teknisiin tarpeisiin.
+| Nimi | Tyyppi | Pakollinen |
+| --- | --- | --- |
+| `APP_BASE_URL` | var (`wrangler.jsonc`) | kyllä, `https://uradynamo.fi` |
+| `TURNSTILE_SECRET_KEY` | secret | kyllä |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | secret (julkinen arvo, palautetaan `/api/config`) | kyllä |
+| `RATE_LIMIT_SECRET` | secret | kyllä |
+| `RESEND_API_KEY` | secret | sähköpostille |
+| `EMAIL_FROM` | secret/var | sähköpostille (Resendissä varmennettu domain) |
+| `ADMIN_EMAIL` | secret/var | sähköpostille ja ylläpidon kirjautumiselle |
+| `EMAIL_REPLY_TO` | secret/var | valinnainen |
 
-## 2. Resend (sähköposti)
+Ilman kolmea sähköpostiarvoa Worker toimii, mutta julkinen ajanvaraus ja ylläpidon kirjautuminen
+vastaavat `email_not_configured`, ja yhteydenotot sekä sähköpostit odottavat D1:ssä.
 
-1. Luo tili <https://resend.com> ja API-avain (*Sending access*).
-2. **Domainin verifiointi** (vaaditaan, jotta vahvistukset lähtevät asiakkaille):
-   Resend → Domains → Add domain → `uradynamo.fi` (region EU, esim. `eu-west-1`).
-   Resend näyttää tarkat tietueet; tyypillisesti:
+Secretin asetus: `npx wrangler secret put RESEND_API_KEY --name uradynamo-webpages` (arvo kysytään).
+Nimien tarkistus: `npx wrangler secret list --name uradynamo-webpages`.
 
-   | Tyyppi | Nimi | Arvo |
-   | --- | --- | --- |
-   | MX | `send` | `feedback-smtp.eu-west-1.amazonses.com` (prioriteetti 10) |
-   | TXT | `send` | `v=spf1 include:amazonses.com ~all` |
-   | TXT | `resend._domainkey` | (Resendin antama DKIM-avain) |
-   | TXT | `_dmarc` | `v=DMARC1; p=none;` *(vain jos DMARC-tietuetta ei vielä ole)* |
+## Julkaisu
 
-   Nämä ovat **alidomainien** (`send.`, `resend._domainkey.`) tietueita eivätkä koske
-   nykyisiä juuren MX-, SPF-, DKIM- tai DMARC-tietueita. Jos `_dmarc` on jo olemassa, älä muuta sitä.
-3. Ennen verifiointia: `EMAIL_FROM` voi olla `UraDynamo <onboarding@resend.dev>`,
-   mutta Resend toimittaa testilähettäjältä viestejä **vain tilin omaan osoitteeseen**.
-   Asiakasvahvistukset vaativat verifioidun domainin.
+1. `git status` puhdas ja oikea commit checkoutattuna (preflight estää julkaisun likaisesta puusta).
+2. `npm ci && npm run typecheck && npm run lint && npm test`
+3. `npm run build:cloudflare && SMOKE_PORT=8799 node scripts/local-smoke.mjs && npm run test:admin`
+4. Migraatiot, jos uusia on (ks. alla).
+5. `npm run deploy` (preflight → OpenNext build → deploy samaan Workeriin). Kirjaa tulosteen
+   `Current Version ID` ja commit-SHA (docs/CLOUDFLARE-MIGRATION.md).
+6. Tuotantovarmistus (ks. alla) ja sivujen tarkistus selaimella (desktop + mobiili).
 
----
+Windowsissa OpenNext-build voi vaatia Git Bashin PATHiin; vaihtoehto: `bash scripts/build-cloudflare-linux.sh` (WSL/Linux).
 
-## 3. Vercel
+## D1-migraatiot
 
-1. Vercel → Add New Project → tuo GitHub-repo `arcticpearl-tech/uradynamo-webpages`
-   (Framework: Next.js, oletusasetukset).
-2. Environment Variables (Production ja Preview):
+Skeemaa muutetaan vain uusilla versioiduilla tiedostoilla `migrations/NNNN_kuvaus.sql`.
+Älä koskaan aja käsin SQL:ää dashboardissa, älä muokkaa jo ajettua migraatiota äläkä poista/luo kantaa uudelleen.
+Triggerien rungoissa käytä muotoa `SELECT RAISE(ABORT, '...') WHERE ehto;` (Wranglerin etäajo pilkkoo
+`CASE … END;` -rakenteen väärin).
 
-   | Muuttuja | Arvo |
-   | --- | --- |
-   | `DATABASE_URL` | Supabase transaction pooler (6543) |
-   | `RESEND_API_KEY` | Resend API key |
-   | `EMAIL_FROM` | `UraDynamo <ajanvaraus@uradynamo.fi>` (verifioinnin jälkeen) |
-   | `EMAIL_NOTIFY_TO` | UraDynamon sisäinen osoite (ei näy sivustolla) |
-   | `EMAIL_REPLY_TO` | valinnainen |
-   | `RATE_LIMIT_SECRET` | `openssl rand -hex 32` |
-   | `SUPABASE_URL` | `https://<ref>.supabase.co` |
-   | `SUPABASE_ANON_KEY` | Supabase publishable/anon key (ylläpidon kirjautuminen) |
-   | `SUPABASE_SERVICE_ROLE_KEY` | service role key (vain palvelimella: kuvien tallennus) |
-   | `CRON_SECRET` | `openssl rand -hex 32` (sähköpostien uudelleenyritys) |
-   | `NEXT_PUBLIC_SITE_URL` | aluksi `https://<projekti>.vercel.app`, DNS-vaihdon jälkeen `https://uradynamo.fi` |
+```bash
+npx wrangler d1 info uradynamo-prod                      # tunniste ja jurisdiction eu
+npx wrangler d1 migrations list DB --remote              # odottavat migraatiot
+npx wrangler d1 time-travel info uradynamo-prod          # kirjaa bookmark ennen ajoa
+npx wrangler d1 migrations apply DB --remote
+```
 
-3. Deploy. Production URL näkyy muodossa `https://<projekti>.vercel.app`.
-4. **Tuotantovarmistus** (pakollinen): oikea testivaraus, idempotenssi, tuplavarauksen esto,
-   admin, sähköposti ja peruutus automaattisesti:
-   ```bash
-   BASE_URL=https://<projekti>.vercel.app ADMIN_EMAIL=… ADMIN_PASSWORD=… TEST_EMAIL=<luettava osoite> \
-     npm run verify:production
-   ```
-   Tarkista lisäksi selaimella: etusivu, palvelusivut, ajanvaraus mobiilissa, yhteydenotto,
-   ylläpidon kirjautuminen, tekstin muutos + julkaisu, kuvan vaihto ja ajan estäminen (docs/ADMIN.md).
-5. Valvonta: Vercel → Logs → hälytykset tapahtumille `booking.db_unavailable`, `booking.error`,
-   `email.failed`, `server.exception` (ks. docs/BOOKING.md).
+## Ylläpidon tunnukset
 
----
+- Migraatio `0004_admin_accounts.sql` luo oletustilin `admin@uradynamo.fi` (vain salasanan PBKDF2-tiiviste;
+  salasana on annettu omistajalle erikseen). Tili vaatii salasanan vaihdon ensimmäisellä kirjautumisella.
+  Aja migraatio ennen julkaisua (`npx wrangler d1 migrations apply DB --remote`) ja tarkista heti
+  julkaisun jälkeen, että omistaja kirjautuu ja vaihtaa salasanan.
+- Kirjautuminen (POST) toimii vain kanonisessa osoitteessa `APP_BASE_URL` (https://uradynamo.fi), ja
+  Turnstile-widget on rajattu samaan domainiin. Väliaikaisessa workers.dev-osoitteessa kirjautuminen ei toimi.
+- **Salasanan nollaus ilman sähköpostia** (vain tekninen ylläpitäjä, Wrangler-tunnuksilla): laske uusi tiiviste
+  paikallisesti ja aseta se, jolloin vaihto pakotetaan seuraavalla kirjautumisella:
+  ```bash
+  node --experimental-strip-types -e "import('./src/lib/cloudflare/password.ts').then(async m => console.log(await m.hashPassword(process.argv[1])))" '<väliaikainen salasana>'
+  npx wrangler d1 execute DB --remote --command "UPDATE admin_users SET password_hash = '<tiiviste>', must_change_password = 1, failed_attempts = 0, locked_until = NULL WHERE email = '<osoite>'"
+  ```
+  Toimita väliaikainen salasana omistajalle eri kanavaa pitkin kuin osoite. Älä tallenna sitä mihinkään.
+- Kun Resend on käytössä, omistaja voi nollata salasanan itse kirjautumissivun linkillä *Unohditko salasanan?*.
 
-## 4. Cloudflare DNS → Vercel (uradynamo.fi)
+## Palautus (rollback)
 
-**Ennen muutoksia:** vie nykyinen zone (Cloudflare → DNS → Records → Export) ja
-tallenna se. Älä poista tai muuta MX-, SPF-, DKIM-, DMARC- tai muita TXT-tietueita.
+- Koodi: `npx wrangler deployments list --name uradynamo-webpages` ja
+  `npx wrangler rollback <version-id> --name uradynamo-webpages`. Bindingit ja data säilyvät.
+- Skeemavirhe: korjaa uudella eteenpäin-migraatiolla.
+- Data: D1 Time Travel (`npx wrangler d1 time-travel restore uradynamo-prod --bookmark=<bookmark>`) vain
+  vaikutusarvion jälkeen ja vasta kun nykyinen bookmark on kirjattu: palautus kumoaa myös myöhemmät varaukset.
 
-1. Vercel → Project → Settings → Domains → lisää `uradynamo.fi` ja `www.uradynamo.fi`.
-   Valitse `www.uradynamo.fi` → **Redirect to `uradynamo.fi` (308)**.
-2. Vercel näyttää tarvittavat tietueet. Tyypillisesti:
+## Tuotantovarmistus
 
-   | Tyyppi | Nimi | Arvo | Proxy |
-   | --- | --- | --- | --- |
-   | A | `@` (uradynamo.fi) | `76.76.21.21` | **DNS only** (harmaa pilvi) |
-   | CNAME | `www` | `cname.vercel-dns.com` | **DNS only** |
+`scripts/production-verify.ts` ajaa Workerin omat funktiot (varaus, yhteydenotto, media, API) oikeita
+tuotantobindingeja vastaan, merkityllä testidatalla (`tuotantotesti@example.invalid`), ja poistaa kaiken
+luomansa. Se tarkistaa mm. rinnakkaisvarauksen (1 onnistuu, toinen 409), 60 lukkoriviä, idempotenssin,
+päällekkäisyyden eston, outboxin, jonon kuluttajan, R2-latauksen/korvauksen/poiston ja ylläpidon lukituksen.
 
-   Käytä aina Vercelin näyttämiä arvoja, jos ne poikkeavat yllä olevista.
-   Korvaa vain nykyiset web-tietueet (`@` A/AAAA/CNAME ja `www`), älä muita.
-   Jos juuressa on vanhan sivuston AAAA-tietue, poista se (muuten osa liikenteestä menee vanhaan palvelimeen).
-3. Odota, että Vercel näyttää domainit *Valid Configuration* ja on myöntänyt
-   HTTPS-sertifikaatin (yleensä minuutteja).
-4. Päivitä `NEXT_PUBLIC_SITE_URL=https://uradynamo.fi` ja tee redeploy (canonical, sitemap ja robots).
-5. Tarkista:
-   ```bash
-   curl -sI https://uradynamo.fi | head -1            # 200
-   curl -sI https://www.uradynamo.fi | grep -i location  # → https://uradynamo.fi/
-   curl -sI http://uradynamo.fi | grep -i location       # → https://
-   dig MX uradynamo.fi +short                           # ennallaan
-   ```
+```bash
+npx wrangler d1 time-travel info uradynamo-prod          # kirjaa bookmark ensin
+npx esbuild scripts/production-verify.ts --bundle --platform=node --format=esm \
+  --packages=external --outfile=.wrangler/production-verify.mjs
+node .wrangler/production-verify.mjs --confirm-production
+```
 
-Sovelluksessa on lisäksi varmistuksena `www → apex` -redirect (`next.config.ts`).
+Skripti olettaa, ettei sähköpostia ole määritetty. Kun Resend on käytössä, sen tilalla tehdään
+alla oleva käsin tehtävä hyväksyntä.
 
-### Myöhemmin: lsts.fi → uradynamo.fi
+## Domain
 
-Kun uusi sivusto on todettu toimivaksi: Cloudflaressa `lsts.fi`-zonelle
-*Rules → Redirect Rules* → kaikki pyynnöt 301 → `https://uradynamo.fi`
-(tai lisää `lsts.fi` Vercel-projektiin redirect-domainiksi). Säilytä lsts.fi:n sähköpostitietueet.
+Kanoninen osoite on `https://uradynamo.fi`; `www.uradynamo.fi` ohjataan Workerissa pysyvästi (301)
+apex-osoitteeseen polku ja kyselyparametrit säilyttäen. Kun `uradynamo.fi`-zone on tällä Cloudflare-tilillä:
+
+1. Lisää `wrangler.jsonc`:iin
+   `"routes": [{ "pattern": "uradynamo.fi", "custom_domain": true }, { "pattern": "www.uradynamo.fi", "custom_domain": true }]`
+2. `npm run deploy`. Cloudflare luo custom domainien DNS-tietueet ja TLS-sertifikaatit; muihin
+   tietueisiin (MX, TXT) ei kosketa. Jos nimelle on jo ristiriitainen tietue, deploy pysähtyy: älä poista
+   tietueita tarkistamatta, mihin ne kuuluvat.
+3. Tarkista: `curl -I https://uradynamo.fi/`, `curl -I "https://www.uradynamo.fi/ajanvaraus?x=1"`
+   (301 → `https://uradynamo.fi/ajanvaraus?x=1`), suora lataus `/ajanvaraus`, `/admin/login`, `/api/health`.
+4. Aja varmistukset oikeaa domainia vastaan:
+   `READINESS_BASE_URL=https://uradynamo.fi node scripts/readiness-smoke.mjs` ja
+   `BASE_URL=https://uradynamo.fi node .wrangler/production-verify.mjs --confirm-production` (ks. yllä).
+   Tarkista, että `https://uradynamo.fi/robots.txt` sallii indeksoinnin ja ettei vastauksissa ole `X-Robots-Tag`-otsaketta.
+5. Poista väliaikainen osoite: `"workers_dev": false` `wrangler.jsonc`:ssa ja `npm run deploy`.
+   (`https://uradynamo-webpages.t3jato02.workers.dev` on käytössä vain tuotantovarmennukseen, on noindex
+   eikä hyväksy kirjoituksia, koska POST-pyynnöt on sidottu osoitteeseen `https://uradynamo.fi`.)
+
+## Resendin käyttöönotto (viimeinen vaihe)
+
+1. Varmenna `uradynamo.fi` Resendissä (DNS-tietueet Cloudflaressa; älä muuta olemassa olevia MX-tietueita).
+2. `npx wrangler secret put RESEND_API_KEY --name uradynamo-webpages`
+3. `npx wrangler secret put EMAIL_FROM --name uradynamo-webpages` (esim. `UraDynamo <ajanvaraus@uradynamo.fi>`)
+4. `npx wrangler secret put ADMIN_EMAIL --name uradynamo-webpages`
+5. Valinnainen: `npx wrangler secret put EMAIL_REPLY_TO --name uradynamo-webpages`
+6. Secretin asetus julkaisee uuden version automaattisesti; uutta deployta ei tarvita. Tarkista
+   `/api/config` → `"emailConfigured": true`.
+7. Tee yksi oikea testivaraus omalla osoitteella → asiakkaan vahvistus (ja .ics) saapuu.
+8. Omistajan ilmoitus uudesta varauksesta saapuu `ADMIN_EMAIL`-osoitteeseen.
+9. Lähetä yhteydenotto → ilmoitus saapuu, Reply-To on lähettäjä.
+10. `/admin/login` → linkki saapuu, kirjautuminen toimii, linkki ei toimi toista kertaa, uloskirjautuminen toimii.
+11. Ylläpidossa: testivarauksen peruutus → peruutusviesti saapuu; outbox-näkymässä viestit `sent`.
+12. Jos ennen käyttöönottoa kertyi odottavia viestejä, ne lähtevät 5 minuutin sisällä (cron).
+13. Tarkista Workerin lokit (ei henkilötietoja) ja että DLQ `uradynamo-email-dlq` on tyhjä.
+14. Vasta näiden jälkeen migraation tila on PASS (docs/CLOUDFLARE-MIGRATION.md).

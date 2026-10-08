@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { mainNav, serviceNav } from "@/content/site";
+import { headerNav, serviceNav } from "@/content/site";
+import { InstagramIcon } from "@/components/brand/InstagramIcon";
 import { buttonClass } from "@/components/ui/ButtonLink";
 import { Logo } from "./Logo";
 
 const isActive = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`);
 
-export function SiteHeader() {
+export function SiteHeader({ instagram }: { instagram?: string | null }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [servicesOpen, setServicesOpen] = useState(false);
@@ -78,7 +79,7 @@ export function SiteHeader() {
       {/* The blur lives on this inner bar: backdrop-filter on the header itself
           would trap the fixed-position mobile menu inside the header box. */}
       <div className="border-b border-line/70 bg-paper/90 backdrop-blur-md supports-[backdrop-filter]:bg-paper/80">
-      <div className="container-site flex h-16 items-center justify-between gap-6 lg:h-20">
+      <div className="container-site flex h-16 items-center justify-between gap-3 sm:gap-6 lg:h-20">
         <Logo />
 
         {/* Desktop navigation */}
@@ -123,7 +124,7 @@ export function SiteHeader() {
                 </ul>
               </div>
             </li>
-            {mainNav.map((link) => (
+            {headerNav.map((link) => (
               <li key={link.href}>
                 <Link
                   href={link.href}
@@ -137,7 +138,19 @@ export function SiteHeader() {
           </ul>
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 sm:gap-2">
+          {instagram && (
+            <a
+              href={instagram}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="UraDynamo Instagramissa (avautuu uuteen välilehteen)"
+              title="UraDynamo Instagramissa"
+              className="inline-flex size-11 items-center justify-center rounded-full transition-[background-color,transform] hover:scale-105 hover:bg-paper-deep max-[379px]:hidden"
+            >
+              <InstagramIcon className="size-6" />
+            </a>
+          )}
           <Link href="/ajanvaraus" className={buttonClass("primary", "min-h-11 max-sm:hidden")}>
             Varaa aika
           </Link>
@@ -170,6 +183,10 @@ export function SiteHeader() {
         className="fixed inset-x-0 bottom-0 top-16 overflow-y-auto bg-paper lg:hidden"
       >
         <nav aria-label="Mobiilivalikko" className="container-site flex min-h-full flex-col pb-10 pt-6">
+          {/* From sm up the header shows "Varaa aika"; below it the button leads the menu. */}
+          <Link href="/ajanvaraus" className={buttonClass("primary", "mb-8 w-full sm:hidden")}>
+            Varaa aika
+          </Link>
           <p className="eyebrow mb-2">Palvelut</p>
           <ul className="mb-8 border-t border-line">
             {serviceNav.map((link) => (
@@ -185,7 +202,7 @@ export function SiteHeader() {
             ))}
           </ul>
           <ul className="mb-10 space-y-1">
-            {mainNav.map((link) => (
+            {headerNav.map((link) => (
               <li key={link.href}>
                 <Link
                   href={link.href}
@@ -197,9 +214,18 @@ export function SiteHeader() {
               </li>
             ))}
           </ul>
-          <Link href="/ajanvaraus" className={buttonClass("primary", "mt-auto w-full")}>
-            Varaa aika
-          </Link>
+          {instagram && (
+            <a
+              href={instagram}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-auto flex min-h-14 items-center gap-3 border-y border-line text-lg"
+            >
+              <InstagramIcon className="size-7" />
+              Seuraa meitä Instagramissa
+              <span className="sr-only"> (avautuu uuteen välilehteen)</span>
+            </a>
+          )}
         </nav>
       </div>
     </header>

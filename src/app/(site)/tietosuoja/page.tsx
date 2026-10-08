@@ -93,6 +93,14 @@ export default async function PrivacyPage() {
           analytiikkaa, joka vaatii suostumuksen, siitä kerrotaan tässä selosteessa ja suostumus pyydetään
           ennen käyttöä.
         </p>
+        <p>
+          Jos sivulla on YouTube- tai Vimeo-video, palvelusta ei ladata mitään ennen kuin painat videon
+          toistopainiketta. Toiston aikana video toistetaan kyseisen palvelun soittimella (YouTube
+          evästeettömässä tilassa youtube-nocookie.com-osoitteesta, Vimeo seurannan estävällä
+          asetuksella), ja palvelu vastaanottaa laitteesi teknisiä tietoja, kuten IP-osoitteen. Palvelu
+          voi tällöin tallentaa laitteellesi tietoja oman tietosuojaselosteensa mukaisesti. Sivuston omat
+          videot toistetaan sivuston omalta palvelimelta.
+        </p>
 
         <h2>5. Säilytysajat</h2>
         <ul>
@@ -106,11 +114,10 @@ export default async function PrivacyPage() {
         <p>Käytämme luotettavia palveluntarjoajia, jotka käsittelevät tietoja puolestamme:</p>
         <ul>
           <li>
-            <strong>Vercel Inc.</strong> – verkkosivuston ylläpito ja palvelinympäristö.
-          </li>
-          <li>
-            <strong>Supabase Inc.</strong> – ajanvarausten ja sivuston sisällön tietokanta, kuvien tallennus ja
-            ylläpidon kirjautuminen. Tietokannan sijainti: {legal.databaseRegion}.
+            <strong>Cloudflare, Inc.</strong> – verkkosivuston ylläpito ja palvelinympäristö, ajanvarausten,
+            yhteydenottojen ja sivuston sisällön tietokanta sekä kuvien ja videoiden tallennus. Tietojen
+            sijainti: {legal.databaseRegion}. Lomakkeiden väärinkäytön estossa käytetään Cloudflare
+            Turnstile -palvelua, joka käsittelee selaimen teknisiä tietoja.
           </li>
           <li>
             <strong>Resend (Plus Five Five, Inc.)</strong> – sähköpostien, kuten varausvahvistusten ja

@@ -3,9 +3,10 @@ import { connection } from "next/server";
 import { BookingFlow, type BookingServiceOption } from "@/components/booking/BookingFlow";
 import { buttonClass } from "@/components/ui/ButtonLink";
 import { bookingTexts } from "@/content/booking";
-import { listActiveServices } from "@/lib/booking/repository";
-import { getDb } from "@/lib/db";
 import { pageMetadata } from "@/lib/seo";
+import { cloudflareEnv } from "@/lib/cloudflare/context";
+import { services as d1Services } from "@/lib/cloudflare/booking";
+import { emailConfigured } from "@/lib/cloudflare/types";
 
 export const metadata = pageMetadata({
   title: bookingTexts.meta.title,
@@ -14,31 +15,29 @@ export const metadata = pageMetadata({
 });
 
 async function loadServices(): Promise<BookingServiceOption[] | null> {
-  const sql = getDb();
-  if (!sql) return null;
-  try {
-    const rows = await listActiveServices(sql);
-    return rows.map(({ slug, name, description, duration }) => ({ slug, name, description, duration }));
-  } catch (error) {
-    console.error("[ajanvaraus] loading services failed:", (error as Error).message);
-    return null;
-  }
+  const cf = cloudflareEnv();
+  // Closed until email works: see the public booking gate in cloudflare/api.ts.
+  if (!cf || !emailConfigured(cf)) return null;
+  try { return (await d1Services(cf.DB)).map(s => ({slug:s.slug,name:s.name,description:s.description,duration:s.duration_minutes})); }
+  catch { return null; }
 }
 
 export default async function BookingPage({ searchParams }: PageProps<"/ajanvaraus">) {
   await connection(); // Always render at request time: services and times are live data.
   const { palvelu } = await searchParams;
   const services = await loadServices();
+  const available = Boolean(services && services.length > 0);
 
   return (
     <div className="container-site pb-24 pt-10 sm:pt-16 lg:pb-32 lg:pt-20">
       <header className="max-w-3xl">
         <p className="eyebrow">Ajanvaraus</p>
         <h1 className="mt-5 text-headline">{bookingTexts.heading}</h1>
-        <p className="mt-5 text-lead text-ink-soft">{bookingTexts.lead}</p>
+        {/* The lead promises an emailed confirmation: only shown when booking works. */}
+        {available && <p className="mt-5 text-lead text-ink-soft">{bookingTexts.lead}</p>}
       </header>
       <div className="mt-12 lg:mt-16">
-        {services && services.length > 0 ? (
+        {services && available ? (
           <BookingFlow services={services} initialService={typeof palvelu === "string" ? palvelu : undefined} />
         ) : (
           <div className="max-w-2xl rounded-[1.5rem] bg-paper-deep p-8 sm:p-10">

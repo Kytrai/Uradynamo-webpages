@@ -19,29 +19,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      # Includes D1/R2 integrity and concurrency tests in workerd (Miniflare).
       - run: npm test
-
-      # Real local Supabase (Postgres, Auth, Storage, REST) for integration and E2E tests.
-      - name: Start Supabase
-        run: npx supabase start -x studio,imgproxy,realtime,edge-runtime,logflare,vector,supavisor,postgres-meta,mailpit
-      - name: Write .env.local
-        run: |
-          eval "$(npx supabase status -o env | grep -E '^(API_URL|DB_URL|ANON_KEY|SERVICE_ROLE_KEY)=')"
-          {
-            echo "DATABASE_URL=$DB_URL"
-            echo "SUPABASE_URL=$API_URL"
-            echo "SUPABASE_ANON_KEY=$ANON_KEY"
-            echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
-            echo "EMAIL_TRANSPORT=log"
-            echo "RATE_LIMIT_SECRET=ci"
-          } > .env.local
-          {
-            echo "TEST_DATABASE_URL=$DB_URL"
-            echo "TEST_SUPABASE_URL=$API_URL"
-            echo "TEST_SUPABASE_ANON_KEY=$ANON_KEY"
-            echo "TEST_SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
-          } >> "$GITHUB_ENV"
-      - run: npm run test:integration
-      - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      # Versioned D1 migrations apply cleanly to an empty local database.
+      - run: npx wrangler d1 migrations apply DB --local --persist-to .wrangler/ci-state
+      # The actual Cloudflare Worker build (OpenNext).
+      - run: npm run build:cloudflare

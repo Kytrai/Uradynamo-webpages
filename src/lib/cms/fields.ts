@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { VIDEO_REF } from "./video-ref";
 
 /**
  * Content model DSL. One definition per page drives:
@@ -19,6 +20,10 @@ export type TextField = {
 export type TextareaField = { type: "textarea"; label: string; help?: string; max?: number; rows?: number };
 export type RichTextField = { type: "richtext"; label: string; help?: string };
 export type ImageField = { type: "image"; label: string; help?: string };
+/** Any number of images with optional captions (empty = section hidden). */
+export type GalleryField = { type: "gallery"; label: string; help?: string; max?: number };
+/** Uploaded videos and YouTube/Vimeo links, each with a title and optional cover image. */
+export type VideosField = { type: "videos"; label: string; help?: string; max?: number };
 export type StringListField = { type: "stringList"; label: string; itemLabel: string; help?: string; max?: number };
 export type ListField = {
   type: "list";
@@ -37,13 +42,17 @@ export type GroupField = {
   fields: Record<string, Field>;
 };
 
-export type Field = TextField | TextareaField | RichTextField | ImageField | StringListField | ListField | GroupField;
+export type Field = TextField | TextareaField | RichTextField | ImageField | GalleryField | VideosField | StringListField | ListField | GroupField;
 export type Fields = Record<string, Field>;
 
 export type ValueOf<F> = F extends { type: "text" | "textarea" | "richtext" | "image" }
   ? string
   : F extends { type: "stringList" }
     ? string[]
+    : F extends { type: "gallery" }
+      ? { image: string; caption: string }[]
+    : F extends { type: "videos" }
+      ? { video: string; title: string; poster: string }[]
     : F extends { type: "list"; fields: infer S }
       ? { [K in keyof S]: ValueOf<S[K]> }[]
       : F extends { type: "group"; fields: infer S }
@@ -82,6 +91,30 @@ function fieldSchema(field: Field, richText: (html: string) => string): z.ZodTyp
       return z.string().max(30000, "Teksti on liian pitkä.").transform(richText);
     case "image":
       return z.string().refine((v) => v === "" || IMAGE_REF.test(v), "Virheellinen kuva.");
+    case "gallery":
+      return z
+        .array(
+          z.object({
+            image: z.string().refine((v) => IMAGE_REF.test(v), "Virheellinen kuva."),
+            caption: z.string().trim().max(160).refine((v) => noControl(v) && !/[\r\n]/.test(v), "Kuvateksti on virheellinen."),
+          }),
+        )
+        .max(field.max ?? 24);
+    case "videos":
+      return z
+        .array(
+          z.object({
+            video: z.string().refine((v) => VIDEO_REF.test(v), "Virheellinen video."),
+            title: z
+              .string()
+              .trim()
+              .min(1, "Anna videolle nimi.")
+              .max(120)
+              .refine((v) => noControl(v) && !/[\r\n]/.test(v), "Videon nimi on virheellinen."),
+            poster: z.string().refine((v) => v === "" || IMAGE_REF.test(v), "Virheellinen kansikuva."),
+          }),
+        )
+        .max(field.max ?? 6);
     case "stringList":
       return z.array(z.string().trim().max(200).refine(noControl)).max(field.max ?? 20);
     case "list":

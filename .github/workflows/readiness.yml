@@ -1,0 +1,90 @@
+name: Cloudflare readiness
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      production_origin:
+        description: Optional HTTPS origin for GET-only post-deploy smoke
+        required: false
+        type: string
+jobs:
+  fast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:fast
+      - name: Dependency security gate
+        run: node scripts/audit-gate.mjs
+  worker-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SITE_URL: https://uradynamo.fi
+      READINESS_BASE_URL: http://127.0.0.1:8787
+      APP_BASE_URL: http://127.0.0.1:8787
+      ADMIN_EMAIL: owner@example.invalid
+      EMAIL_FROM: sender@example.invalid
+      RATE_LIMIT_SECRET: isolated-ci-placeholder
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:cloudflare
+      - run: npx wrangler d1 migrations apply DB --local
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - name: Start isolated Worker
+        run: |
+          npx wrangler dev --local --port 8787 > /tmp/readiness-worker.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:8787/api/health > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "Worker readiness timeout (log withheld to avoid secret disclosure)"
+          exit 1
+      - run: npm run test:production-smoke
+      - run: npm run test:public
+      # Admin sign-in, forced password change, account and content editing in a
+      # browser against the built Worker (own isolated local D1 on port 8797).
+      - run: npm run test:admin
+      - name: Mobile performance budgets
+        run: npm run test:performance
+      - name: Desktop performance budgets
+        env:
+          LHCI_DESKTOP: '1'
+        run: npm run test:performance
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: readiness-evidence
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 14
+  post-deploy-smoke:
+    if: github.event_name == 'workflow_dispatch' && inputs.production_origin != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: GET-only production smoke
+        env:
+          READINESS_BASE_URL: ${{ inputs.production_origin }}
+        run: node scripts/readiness-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: production-smoke
+          path: test-results/production-smoke.json

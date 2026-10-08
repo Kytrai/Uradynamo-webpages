@@ -1,0 +1,4 @@
+# Cloudflare static assets headers (copied to .open-next/assets by OpenNext).
+# Only content-hashed build output is immutable; /brand and /images keep defaults.
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable

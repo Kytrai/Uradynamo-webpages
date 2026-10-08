@@ -1,9 +1,9 @@
 import "server-only";
+import { cloudflareEnv } from "@/lib/cloudflare/context";
+import { loadContent } from "@/lib/cloudflare/content";
 import { serviceAreas } from "@/content/services";
-import { getDb } from "@/lib/db";
 import { getPageDefinition } from "./pages";
-import { getPageState } from "./store";
-import { getPublished, imageResolver, type ImageResolver } from "./public";
+import { getPublished, imageResolver, videoResolver, type ImageResolver } from "./public";
 import type { AboutContent, ContactContent, HomeContent, ServiceContent, SettingsContent } from "./pages";
 
 /**
@@ -14,8 +14,8 @@ export type ContentMode = { previewKey?: string };
 
 async function load<T>(key: string, mode: ContentMode): Promise<T> {
   if (mode.previewKey === key) {
-    const sql = getDb();
-    if (sql) return (await getPageState(sql, key)).draft as T;
+    const cf = cloudflareEnv();
+    if (cf) return (await loadContent(cf.DB,key,true)).content as T;
   }
   return getPublished(key as never) as Promise<T>;
 }
@@ -42,8 +42,8 @@ export async function loadHome(mode: ContentMode = {}) {
     ...serviceAreas.map((a) => load<ServiceContent>(a.slug, mode)),
   ]);
   const areas: ServiceArea[] = serviceAreas.map((a, i) => ({ slug: a.slug, href: a.href, content: services[i] }));
-  const img = await imageResolver(home, about, services);
-  return { home, about, areas, img };
+  const [img, vid] = await Promise.all([imageResolver(), videoResolver()]);
+  return { home, about, areas, img, vid };
 }
 
 export async function loadService(slug: string, mode: ContentMode = {}) {
@@ -53,14 +53,14 @@ export async function loadService(slug: string, mode: ContentMode = {}) {
   const others = serviceAreas
     .map((a, i) => ({ slug: a.slug, href: a.href, title: contents[i].title }))
     .filter((o) => o.slug !== slug);
-  const img: ImageResolver = await imageResolver(content);
-  return { area: serviceAreas[index], content, others, img };
+  const [img, vid] = await Promise.all([imageResolver(), videoResolver()]);
+  return { area: serviceAreas[index], content, others, img: img as ImageResolver, vid };
 }
 
 export async function loadAbout(mode: ContentMode = {}) {
   const [about, home] = await Promise.all([load<AboutContent>("uradynamo", mode), load<HomeContent>("etusivu", mode)]);
-  const img = await imageResolver(about);
-  return { about, home, img };
+  const [img, vid] = await Promise.all([imageResolver(), videoResolver()]);
+  return { about, home, img, vid };
 }
 
 /** The contact form keeps working during a database outage (it only sends email). */

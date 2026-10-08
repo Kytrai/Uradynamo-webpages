@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ContactForm } from "@/components/contact/ContactForm";
+import { InstagramIcon } from "@/components/brand/InstagramIcon";
 import { Arrow } from "@/components/ui/ButtonLink";
 import { RichText } from "@/components/ui/RichText";
 import type { loadContact } from "@/lib/cms/source";
@@ -37,8 +38,11 @@ export function ContactView({ data, topic }: { data: Awaited<ReturnType<typeof l
                 rel="noopener noreferrer"
                 className="group flex min-h-16 items-center justify-between border-b border-line text-lg"
               >
-                Instagram
-                <span className="sr-only"> (avautuu uuteen välilehteen)</span>
+                <span className="inline-flex items-center gap-3">
+                  <InstagramIcon className="size-6" />
+                  Instagram
+                  <span className="sr-only"> (avautuu uuteen välilehteen)</span>
+                </span>
                 <Arrow className="text-rose group-hover:translate-x-1" />
               </a>
             )}

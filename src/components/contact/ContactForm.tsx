@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/ButtonLink";
 import { Field } from "@/components/ui/Field";
+import { Turnstile } from "@/components/ui/Turnstile";
 import { contactSchema, fieldErrors } from "@/lib/validation";
 
 type Status = "idle" | "sending" | "sent" | "error";
@@ -23,6 +24,9 @@ export function ContactForm({ topic, texts }: { topic?: Topic; texts: Texts }) {
   const [errorText, setErrorText] = useState("");
   const [honeypot, setHoneypot] = useState("");
   const startedAt = useRef(0);
+  const submissionKey = useRef<string | null>(null);
+  const [turnstileToken,setTurnstileToken] = useState("");
+  const [challengeReset,setChallengeReset] = useState(0);
   const doneRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -46,6 +50,8 @@ export function ContactForm({ topic, texts }: { topic?: Topic; texts: Texts }) {
       return;
     }
     setErrors({});
+    if (!turnstileToken) return;
+    submissionKey.current ??= crypto.randomUUID();
     setStatus("sending");
     try {
       const res = await fetch("/api/contact", {
@@ -53,6 +59,8 @@ export function ContactForm({ topic, texts }: { topic?: Topic; texts: Texts }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...values,
+          idempotencyKey: submissionKey.current,
+          turnstileToken,
           topic,
           website: honeypot,
           elapsedMs: Date.now() - startedAt.current,
@@ -77,6 +85,9 @@ export function ContactForm({ topic, texts }: { topic?: Topic; texts: Texts }) {
     } catch {
       setErrorText("Yhteysvirhe. Tarkista verkkoyhteys ja yritä uudelleen.");
       setStatus("error");
+    } finally {
+      setTurnstileToken("");
+      setChallengeReset(n => n + 1);
     }
   }
 
@@ -137,9 +148,10 @@ export function ContactForm({ topic, texts }: { topic?: Topic; texts: Texts }) {
         {status === "error" ? errorText : ""}
       </div>
       <div>
+        <Turnstile action="contact" onToken={setTurnstileToken} reset={challengeReset} />
         <button
           type="submit"
-          disabled={status === "sending"}
+          disabled={status === "sending" || !turnstileToken}
           aria-busy={status === "sending"}
           className={buttonClass("primary", "w-full disabled:opacity-60 sm:w-auto")}
         >

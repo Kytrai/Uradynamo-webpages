@@ -4,9 +4,22 @@ Ylläpito löytyy osoitteesta **/admin** (esim. https://uradynamo.fi/admin).
 
 ## Kirjautuminen
 
-- Kirjaudu sähköpostilla ja salasanalla. Tunnuksen luo sivuston tekninen ylläpitäjä
-  (`npm run admin:create`); sivustolla ei ole julkista rekisteröitymistä.
-- Istunto päättyy 12 tunnin kuluttua. Muista **Kirjaudu ulos**, kun käytät yhteistä laitetta.
+- Kirjaudu **sähköpostilla ja salasanalla**. Kirjautuminen toimii, vaikka sähköpostipalvelua
+  (Resend) ei olisi vielä otettu käyttöön. Julkista rekisteröitymistä ei ole.
+- **Oletustunnukset** (ensimmäinen kirjautuminen): sähköposti `admin@uradynamo.fi` ja salasana, joka on
+  annettu sivuston omistajalle erikseen. Salasanaa ei ole tallennettu koodiin, vaan tietokannassa on vain
+  sen tiiviste. Ensimmäisellä kirjautumisella ylläpito avaa **Oma tili** -sivun ja **pyytää vaihtamaan
+  salasanan**. Muu ylläpito avautuu vasta, kun oma salasana on asetettu. Samalla kannattaa vaihtaa
+  kirjautumissähköpostiksi oma osoite.
+- **Oma tili** (valikon alaosassa, *Oma tili (sähköposti ja salasana)*): vaihda kirjautumissähköposti ja/tai
+  salasana. Muutos vaatii nykyisen salasanan. Salasanassa on oltava vähintään 12 merkkiä; useamman sanan
+  lause on helppo muistaa. Tallennus kirjaa ulos kaikki muut laitteet.
+- **Unohtunut salasana**: kirjautumissivulla *Unohditko salasanan?* → saat kertakäyttöisen
+  kirjautumislinkin (voimassa 15 minuuttia) ja voit asettaa uuden salasanan ilman vanhaa. Tämä edellyttää,
+  että sähköpostipalvelu on käytössä; sitä ennen salasanan nollaa tekninen ylläpitäjä (docs/DEPLOYMENT.md).
+- Viiden väärän salasanan jälkeen tili lukittuu 15 minuutiksi. Lisäksi samasta osoitteesta voi yrittää
+  kirjautua enintään 10 kertaa vartissa, ja jokaisessa kirjautumisessa on automaattinen ihmistarkistus.
+- Istunto päättyy 8 tunnin kuluttua. Muista **Kirjaudu ulos**, kun käytät yhteistä laitetta.
 
 ## Sisällön muokkaus
 
@@ -25,12 +38,71 @@ Valikosta **Sisältö** → valitse sivu (Etusivu, palvelusivut, UraDynamo, Yhte
 
 ## Kuvat
 
-- **Media → Kuvat**: lataa uusi kuva (JPEG, PNG tai WebP). Kirjoita kuvalle lyhyt kuvaus
-  (alt-teksti) näkövammaisia varten.
-- Kuvat pienennetään ja optimoidaan automaattisesti, ja niistä poistetaan sijaintitiedot.
-- Kuvan vaihtaminen sivulle: avaa sivu Sisällössä → **Vaihda kuva** → valitse kirjastosta tai lataa uusi →
-  **Julkaise**.
-- Kuvaa, joka on käytössä jollain sivulla, ei voi poistaa.
+Kuvia voi lisätä kolmella tavalla, ja kaikki toimivat myös puhelimella:
+
+- **Vedä ja pudota**: vedä kuva tietokoneen kansiosta suoraan sivun kuvapaikkaan, galleriaan tai
+  Kuvat-sivun latausalueelle. Useita kuvia voi vetää kerralla.
+- **Valitse koneelta**: painikkeesta (puhelimessa myös kameralla tai kuvagalleriasta).
+- **Liitä leikepöydältä** (Ctrl+V / Cmd+V) Kuvat-sivulla ja kuvan valintaikkunassa.
+
+Jokaisella kuvalla näkyy latauspalkki. Väärän tyyppiset tiedostot ohitetaan, ja niistä näytetään ilmoitus.
+Sallitut tyypit ovat JPEG, PNG ja WebP (enintään 10 Mt). Kuvat pienennetään ja optimoidaan automaattisesti,
+ja niistä poistetaan sijaintitiedot.
+
+### Kuva sivulle
+
+Avaa sivu Sisällössä. Kuvapaikassa on kolme vaihtoehtoa:
+
+- **Pudota uusi kuva** esikatselun päälle: se vaihtuu sivulle heti (luonnokseen).
+- **Vaihda kuva**: avaa kuvakirjaston (*Omat kuvat* / *Oletuskuvat*), jossa voit hakea, valita tai ladata uuden kuvan.
+- **Palauta oletuskuva**: palauttaa alkuperäisen kuvan.
+
+Lopuksi paina **Julkaise**.
+
+### Kuvagalleria (lisää kuvia sivulle)
+
+Etusivulla, palvelusivuilla ja UraDynamo-sivulla on **Kuvagalleria**-osio, johon voi lisätä enintään 24 kuvaa.
+
+- Vedä kuvat galleriaan tai valitse ne kirjastosta (**Valitse kirjastosta**, voit valita useita kuvia).
+- Kirjoita halutessasi kuvateksti kuvan alle.
+- Järjestä kuvia vetämällä tai nuolipainikkeilla (← →). Poista kuva painikkeella ✕.
+- Tyhjä galleria ei näy sivustolla. Kun kuvia on vähintään kolme, ensimmäinen näytetään isompana.
+
+### Kuvaus ja rajaus
+
+**Rajaa ja kuvaa** (sivulla) tai **Muokkaa** (Kuvat-sivulla) avaa kuvan asetukset:
+
+- **Tärkein kohta**: klikkaa tai vedä kuvasta kohta, joka pidetään aina näkyvissä (esim. kasvot).
+  Esikatselu näyttää, miten kuva rajautuu leveänä, vaakana ja pystynä. Näppäimistöllä onnistuu nuolinäppäimillä.
+- **Kuvan kuvaus (alt-teksti)**: lyhyt kuvaus näkövammaisille ja hakukoneille. Kuvat, joilta kuvaus
+  puuttuu, on merkitty (*Kuvaus puuttuu*). Kuvat-sivulla voit näyttää vain ne.
+- **Vaihda kuvatiedosto**: uusi tiedosto korvaa kuvan kaikilla sivuilla, joilla se on käytössä.
+  Muutos näkyy sivustolla heti, eikä erillistä julkaisua tarvita.
+- **Poista kuva**: onnistuu vain, jos kuva ei ole käytössä millään sivulla.
+
+## Videot
+
+Etusivulla, palvelusivuilla ja UraDynamo-sivulla on **Videot**-osio (enintään 6 videota, kuvagallerian jälkeen).
+Tyhjä osio ei näy sivustolla.
+
+- **Oma video**: vedä videotiedosto osioon tai paina **Valitse video**. MP4, WebM tai MOV, enintään 50 Mt.
+  Latauspalkki näyttää edistymisen. Video tallennetaan sivuston omaan palveluun.
+- **YouTube tai Vimeo**: liitä videon osoite kenttään **Tai lisää YouTube- tai Vimeo-linkki** ja paina
+  **Lisää linkki** (tai Enter). Pidemmät videot kannattaa lisätä näin: ne eivät kuluta sivuston tallennustilaa.
+- **Videon nimi** näkyy videon alla ja ruudunlukijoille. Se on pakollinen.
+- **Kansikuva** (valinnainen): kuva, joka näkyy ennen toistoa.
+- Järjestä videoita nuolilla (← →), ja poista video sivulta painikkeella ✕. Lopuksi paina **Julkaise**.
+- **Media → Videot**: kaikki ladatut videot, niiden koko ja kesto sekä sivut, joilla niitä käytetään.
+  Täältä voi myös ladata videoita etukäteen (sivulla *Valitse aiemmin ladattu video*) ja poistaa
+  videon, jota ei käytetä millään sivulla.
+
+Vinkkejä:
+
+- MP4 toimii kaikissa selaimissa. iPhonen MOV-videot toimivat yleensä, mutta HEVC-muotoiset videot eivät
+  näy kaikissa selaimissa. Valitse iPhonessa tarvittaessa *Asetukset → Kamera → Formaatit → Yhteensopivin*,
+  tai lisää video YouTubeen.
+- YouTube- ja Vimeo-videoista ei ladata mitään ennen kuin kävijä painaa toistopainiketta, joten
+  sivusto ei aseta niiden evästeitä etukäteen (ks. tietosuojaseloste).
 
 ## Ajanvaraus
 

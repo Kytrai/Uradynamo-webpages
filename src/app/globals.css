@@ -18,7 +18,7 @@
   --color-rose: #be8c7e;
   --color-rose-light: #ddb3a5;
   --color-rose-soft: #f1e0d7;
-  --color-rose-text: #8f5c4d;
+  --color-rose-text: #885749; /* ≥4.6:1 on paper-deep and rose-soft (WCAG AA small text) */
   --color-sage: #6f8a6d;
   --color-error: #a3261b;
 
@@ -26,10 +26,10 @@
   --font-display: var(--nf-display), ui-serif, Georgia, serif;
   --font-script: var(--nf-script), cursive;
 
-  --text-display: clamp(2.5rem, 1.7rem + 3.9vw, 5.25rem);
+  --text-display: clamp(1.875rem, 0.75rem + 5.6vw, 5.25rem);
   --text-display--line-height: 1.04;
   --text-display--letter-spacing: -0.02em;
-  --text-headline: clamp(2rem, 1.45rem + 2.2vw, 3.5rem);
+  --text-headline: clamp(1.75rem, 1.3rem + 2.4vw, 3.5rem);
   --text-headline--line-height: 1.08;
   --text-headline--letter-spacing: -0.015em;
   --text-title: clamp(1.5rem, 1.25rem + 0.9vw, 2rem);
@@ -66,6 +66,11 @@
     font-weight: 600;
     color: var(--color-pine);
     text-wrap: balance;
+    /* Long Finnish compounds ("käytännönläheisesti") must not push narrow
+       layouts wider than the screen: hyphenate where supported, otherwise
+       break the word as a last resort. */
+    hyphens: auto;
+    overflow-wrap: anywhere;
   }
 
   p {

@@ -1,71 +1,35 @@
 import "server-only";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { getDb } from "@/lib/db";
-import { logEvent } from "@/lib/log";
-import { SESSION_COOKIE, decodeSession, getUser } from "./supabase-auth";
+import { cloudflareEnv } from "@/lib/cloudflare/context";
+import { SESSION_COOKIE, sessionForToken } from "@/lib/cloudflare/auth";
 
-export type Admin = { userId: string; email: string };
+export type Admin = { userId: string; email: string; mustChangePassword: boolean };
 
 /**
- * Server-side admin check, run on every admin page, action and API call:
- *   1. a session cookie exists,
- *   2. Supabase Auth confirms the access token belongs to a live session,
- *   3. that user is listed in public.admin_users.
- * Being signed in is not enough; the admin role is checked explicitly.
+ * Server-side admin check for admin pages: a live, unrevoked D1 session of an
+ * existing admin account (or of the configured ADMIN_EMAIL). Admin API calls are
+ * authorised by the Worker (requireSession in lib/cloudflare/auth.ts), never by the page.
  */
 export const getAdmin = cache(async (): Promise<Admin | null> => {
-  const session = decodeSession((await cookies()).get(SESSION_COOKIE)?.value);
-  if (!session) return null;
-  const user = await getUser(session.accessToken).catch(() => null);
-  if (!user) return null;
-  return isAdminUser(user.id);
+  const cf = cloudflareEnv();
+  if (!cf) return null;
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
+  const session = await sessionForToken(cf, token);
+  return session
+    ? { userId: session.admin_user_id ?? "owner", email: session.email, mustChangePassword: session.must_change_password === 1 }
+    : null;
 });
 
-export async function isAdminUser(userId: string): Promise<Admin | null> {
-  const sql = getDb();
-  if (!sql) return null;
-  const rows = await sql<Admin[]>`
-    select user_id::text as "userId", email from public.admin_users where user_id = ${userId}::uuid
-  `;
-  return rows[0] ?? null;
-}
-
-/** For admin pages: redirects to the login page unless the visitor is an admin. */
-export async function requireAdmin(): Promise<Admin> {
+/**
+ * For admin pages: redirects to the login page unless the visitor is an admin,
+ * and to the account page while a password change is required.
+ */
+export async function requireAdmin({ allowPasswordChange = false } = {}): Promise<Admin> {
   const admin = await getAdmin();
   if (!admin) redirect("/admin/login");
-  return admin;
-}
-
-/**
- * For server actions: requires an admin and a same-origin request (CSRF
- * defence in depth on top of SameSite cookies and Next's action checks).
- */
-export async function requireAdminAction(): Promise<Admin> {
-  const h = await headers();
-  const origin = h.get("origin");
-  const host = h.get("x-forwarded-host") ?? h.get("host");
-  if (!origin || new URL(origin).host !== host) {
-    logEvent("warn", "admin.csrf_rejected");
-    throw new Error("Forbidden");
-  }
-  const admin = await getAdmin();
-  if (!admin) throw new Error("Unauthorized");
-  return admin;
-}
-
-/** For admin route handlers: returns the admin or an error response. */
-export async function requireAdminRequest(request: Request): Promise<Admin | Response> {
-  if (request.method !== "GET" && request.method !== "HEAD") {
-    const origin = request.headers.get("origin");
-    const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-    if (!origin || new URL(origin).host !== host) {
-      return Response.json({ error: "forbidden" }, { status: 403 });
-    }
-  }
-  const admin = await getAdmin();
-  if (!admin) return Response.json({ error: "unauthorized" }, { status: 401 });
+  if (admin.mustChangePassword && !allowPasswordChange) redirect("/admin/tili");
   return admin;
 }

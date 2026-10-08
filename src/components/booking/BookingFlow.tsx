@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/ButtonLink";
+import { Turnstile } from "@/components/ui/Turnstile";
 import { Field } from "@/components/ui/Field";
 import { bookingTexts } from "@/content/booking";
-import { addDays, formatDateFi, formatTimeFi, isoWeekday } from "@/lib/booking/time";
-import { bookingSchema, fieldErrors } from "@/lib/validation";
+import { addDays, addMinutesToTime, formatDateFi, formatDayShortFi, formatTimeFi, isoWeekday, toMinutes } from "@/lib/booking/time";
+import { bookingSchema, fieldErrors, MAX_GROUP_SLOTS } from "@/lib/validation";
 
 export type BookingServiceOption = {
   slug: string;
@@ -18,7 +19,9 @@ export type BookingServiceOption = {
 type Day = { date: string; slots: string[] };
 type Details = { name: string; email: string; phone: string; notes: string };
 type Confirmed = { id: string; service: string; date: string; startTime: string; endTime: string };
-type Pending = { key: string; service: string; date: string; time: string };
+type Pending = { key: string; service: string; date?: string; time?: string; kind?: "group" };
+type Slot = { date: string; time: string };
+type ConfirmedGroup = { groupId: string; service: string; occurrences: { date: string; startTime: string; endTime: string }[] };
 
 const STEP_TITLES = [
   "Valitse palvelu",
@@ -59,29 +62,41 @@ function writePending(p: Pending | null) {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Form fill time for the server's bot heuristics (only ever called on submit). */
+const elapsedSince = (start: number) => Date.now() - start;
+const slotKey = (s: Slot) => `${s.date}T${s.time}`;
+const bySlot = (a: Slot, b: Slot) => (slotKey(a) < slotKey(b) ? -1 : 1);
+const MAX_SLOTS_TEXT = `Voit valita enintään ${MAX_GROUP_SLOTS} aikaa kerralla.`;
 
-type SubmitOutcome =
-  | { kind: "confirmed"; booking: Confirmed }
-  | { kind: "rejected"; status: number; data: { error?: string; message?: string; fields?: Record<string, string> } }
+type RejectedData = {
+  error?: string; message?: string; fields?: Record<string, string>;
+  details?: { conflicts?: { date: string; time: string; reason: string }[] };
+};
+type SubmitOutcome<T> =
+  | { kind: "confirmed"; result: T }
+  | { kind: "rejected"; status: number; data: RejectedData }
   | { kind: "unknown" };
 
 /**
  * Sends the booking with an idempotency key. Network failures and timeouts are
- * retried with the same key, so the server creates at most one booking.
+ * retried with the same key, so the server creates at most one booking (or
+ * one booking group: the same key protects every time in it).
  */
-async function submitWithRetry(payload: Record<string, unknown>): Promise<SubmitOutcome> {
+async function submitWithRetry<T>(
+  url: string, payload: Record<string, unknown>, pick: (data: Record<string, unknown>) => T,
+): Promise<SubmitOutcome<T>> {
   const delays = [0, 1000, 3000];
   for (const delay of delays) {
     if (delay) await sleep(delay);
     try {
-      const res = await fetch("/api/booking", {
+      const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(15_000),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.status === 201 || res.status === 200) return { kind: "confirmed", booking: data.booking };
+      if (res.status === 201 || res.status === 200) return { kind: "confirmed", result: pick(data) };
       if (res.status >= 500 && res.status !== 503) continue; // unclear outcome: retry with same key
       return { kind: "rejected", status: res.status, data };
     } catch {
@@ -89,6 +104,43 @@ async function submitWithRetry(payload: Record<string, unknown>): Promise<Submit
     }
   }
   return { kind: "unknown" };
+}
+
+async function lookupGroupStatus(key: string): Promise<"not_found" | "unknown" | ConfirmedGroup> {
+  try {
+    const res = await fetch(`/api/booking/group/status?key=${encodeURIComponent(key)}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) return "unknown";
+    const data = await res.json();
+    if (data.status === "not_found") return "not_found";
+    if (data.group && data.status === "active") return data.group as ConfirmedGroup;
+    return "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
+ * Authoritative re-check of every selected time (writes nothing). The
+ * selection on screen is never trusted: null = check failed, [] = all free.
+ */
+async function checkGroup(service: string, slots: Slot[]): Promise<Slot[] | null> {
+  try {
+    const res = await fetch("/api/booking/group/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ service, slots }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { conflicts: Slot[] };
+    return data.conflicts.map((c) => ({ date: c.date, time: c.time }));
+  } catch {
+    return null;
+  }
 }
 
 async function lookupStatus(key: string): Promise<"confirmed" | "not_found" | "unknown" | Confirmed> {
@@ -132,7 +184,19 @@ export function BookingFlow({
   const [submitting, setSubmitting] = useState(false);
   const [unknownOutcome, setUnknownOutcome] = useState(false);
   const [confirmed, setConfirmed] = useState<Confirmed | null>(null);
+  // Multi-appointment mode: several explicit times for the same service,
+  // booked together as one booking group. Off by default.
+  const [multi, setMulti] = useState(false);
+  const [selected, setSelected] = useState<Slot[]>([]);
+  const [conflicts, setConflicts] = useState<Slot[]>([]);
+  const [showSelected, setShowSelected] = useState(false);
+  const [checkingGroup, setCheckingGroup] = useState(false);
+  const [confirmedGroup, setConfirmedGroup] = useState<ConfirmedGroup | null>(null);
+  const inFlight = useRef(false);
+  const selectionFocus = useRef<HTMLElement | null>(null);
   const [honeypot, setHoneypot] = useState("");
+  const [turnstileToken,setTurnstileToken] = useState("");
+  const [challengeReset,setChallengeReset] = useState(0);
   const startedAt = useRef<number>(0);
   const idempotencyKey = useRef<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -149,6 +213,18 @@ export function BookingFlow({
     if (!pending) return;
     let cancelled = false;
     void (async () => {
+      if (pending.kind === "group") {
+        const group = await lookupGroupStatus(pending.key);
+        if (cancelled) return;
+        if (typeof group === "object") {
+          writePending(null);
+          setConfirmedGroup(group);
+          setStep(5);
+        } else if (group === "not_found") {
+          writePending(null);
+        }
+        return;
+      }
       const result = await lookupStatus(pending.key);
       if (cancelled) return;
       if (typeof result === "object") {
@@ -208,17 +284,21 @@ export function BookingFlow({
     setTime(null);
     setMonth(null);
     setNotice(null);
+    // Times belong to one service: a new service starts a fresh selection.
+    setSelected([]);
+    setConflicts([]);
     idempotencyKey.current = null;
     setStep(1);
     void loadDays(s);
   }
 
   /** Re-checks the chosen time on the server before continuing. */
-  async function chooseTime(t: string) {
-    if (!service || !date) return;
+  async function chooseTime(t: string, forDate = date) {
+    if (!service || !forDate) return;
+    setDate(forDate);
     setCheckingSlot(t);
     setNotice(null);
-    const fresh = await fetchDays(service, { from: date, to: date });
+    const fresh = await fetchDays(service, { from: forDate, to: forDate });
     setCheckingSlot(null);
     if (!fresh) {
       setNotice(bookingTexts.unavailable);
@@ -226,7 +306,7 @@ export function BookingFlow({
     }
     const freshSlots = fresh[0]?.slots ?? [];
     setDays((prev) =>
-      prev ? prev.map((d) => (d.date === date ? { ...d, slots: freshSlots } : d)).filter((d) => d.slots.length > 0) : prev,
+      prev ? prev.map((d) => (d.date === forDate ? { ...d, slots: freshSlots } : d)).filter((d) => d.slots.length > 0) : prev,
     );
     if (!freshSlots.includes(t)) {
       setTime(null);
@@ -239,10 +319,118 @@ export function BookingFlow({
   }
 
   const day = days?.find((d) => d.date === date) ?? null;
+  const isGroup = multi && selected.length >= 2;
+  const conflictKeys = new Set(conflicts.map(slotKey));
+  const selectedKeys = new Set(selected.map(slotKey));
+  const atMax = selected.length >= MAX_GROUP_SLOTS;
+  const endOf = (t: string) => addMinutesToTime(t, service?.duration ?? 0);
+  /** A time that would overlap one already chosen on the same day (one person, one appointment at a time). */
+  const overlapsSelected = (slot: Slot) =>
+    selected.some((s) => s.date === slot.date && s.time !== slot.time &&
+      Math.abs(toMinutes(s.time) - toMinutes(slot.time)) < (service?.duration ?? 0));
+  const slotLabel = (s: Slot) => `${formatDayShortFi(s.date)} klo ${formatTimeFi(s.time)}–${formatTimeFi(endOf(s.time))}`;
+
+  function startMulti() {
+    setMulti(true);
+    setNotice(null);
+    // A time already picked in the single flow becomes the first selection.
+    if (date && time) setSelected([{ date, time }]);
+  }
+
+  function stopMulti() {
+    setMulti(false);
+    setSelected([]);
+    setConflicts([]);
+    setShowSelected(false);
+    setNotice(null);
+    setTime(null);
+  }
+
+  /** Tap toggles; the cap is enforced while selecting, never discovered on submit. */
+  function toggleSlot(slot: Slot) {
+    const key = slotKey(slot);
+    if (selectedKeys.has(key)) {
+      setSelected((prev) => prev.filter((s) => slotKey(s) !== key));
+      setConflicts((prev) => prev.filter((s) => slotKey(s) !== key));
+      setNotice(null);
+      return;
+    }
+    if (atMax) {
+      setNotice(MAX_SLOTS_TEXT);
+      return;
+    }
+    if (overlapsSelected(slot)) {
+      setNotice("Tämä aika menee päällekkäin jo valitsemasi ajan kanssa.");
+      return;
+    }
+    setNotice(null);
+    setSelected((prev) => [...prev, slot].sort(bySlot));
+  }
+
+  function removeSlot(slot: Slot) {
+    const key = slotKey(slot);
+    const remaining = selected.filter((s) => slotKey(s) !== key);
+    setSelected(remaining);
+    setConflicts((prev) => prev.filter((s) => slotKey(s) !== key));
+    setNotice(null);
+    idempotencyKey.current = null;
+    // The removed row's button disappears: keep focus on the selection summary.
+    setTimeout(() => selectionFocus.current?.focus(), 0);
+    if (remaining.length === 0) setShowSelected(false);
+    // Removing every time on the review step returns to the calendar.
+    if (step >= 3 && remaining.length < 2) setStep(remaining.length ? 2 : 1);
+  }
+
+  /** Marks unavailable times, keeps every other selection for correction. */
+  function showConflicts(found: Slot[]) {
+    setConflicts(found);
+    setShowSelected(true);
+    const first = found[0];
+    setNotice(
+      found.length === 1
+        ? `Yksi valitsemistasi ajoista ei ole enää vapaa: ${formatDayShortFi(first.date)} klo ${formatTimeFi(first.time)}. Poista se tai valitse toinen aika.`
+        : `${found.length} valitsemistasi ajoista ei ole enää vapaana: ${found.map((c) => `${formatDayShortFi(c.date)} klo ${formatTimeFi(c.time)}`).join(", ")}. Poista ne tai valitse toiset ajat.`,
+    );
+  }
+
+  /** "Jatka" with a multi-selection: authoritative re-check, then details. */
+  async function continueMulti() {
+    if (!service || selected.length === 0 || checkingGroup) return;
+    if (selected.length === 1) {
+      // One time is an ordinary single booking.
+      await chooseTime(selected[0].time, selected[0].date);
+      return;
+    }
+    setCheckingGroup(true);
+    setNotice(null);
+    const found = await checkGroup(service.slug, selected);
+    setCheckingGroup(false);
+    if (found === null) {
+      setNotice(bookingTexts.unavailable);
+      return;
+    }
+    if (found.length) {
+      showConflicts(found);
+      void loadDays(service);
+      return;
+    }
+    setConflicts([]);
+    idempotencyKey.current = null;
+    setStep(3);
+  }
+
+  /** Moves between available days without leaving the times view. */
+  function shiftDay(direction: -1 | 1) {
+    if (!days || !date) return;
+    const i = days.findIndex((d) => d.date === date);
+    const next = i < 0 ? days.find((d) => (direction > 0 ? d.date > date : false)) : days[i + direction];
+    if (next) setDate(next.date);
+  }
 
   function submitDetails(e: React.FormEvent) {
     e.preventDefault();
-    const parsed = bookingSchema.safeParse({ service: service?.slug, date, time, ...details });
+    const probe = isGroup ? selected[0] : { date, time };
+    const parsed = bookingSchema.safeParse({ service: service?.slug, date: probe.date, time: probe.time, ...details });
     if (!parsed.success) {
       const errs = fieldErrors(parsed.error);
       setErrors(errs);
@@ -265,7 +453,9 @@ export function BookingFlow({
   }
 
   async function confirm() {
-    if (!service || !date || !time || submitting) return;
+    if (isGroup) return confirmGroup();
+    if (!service || !date || !time || submitting || inFlight.current || !turnstileToken) return;
+    inFlight.current = true;
     const key = idempotencyKey.current ?? crypto.randomUUID();
     idempotencyKey.current = key;
     setSubmitting(true);
@@ -273,19 +463,23 @@ export function BookingFlow({
     setUnknownOutcome(false);
     writePending({ key, service: service.slug, date, time });
 
-    const outcome = await submitWithRetry({
+    const outcome = await submitWithRetry<Confirmed>("/api/booking", {
       idempotencyKey: key,
+      turnstileToken,
       service: service.slug,
       date,
       time,
       ...details,
       website: honeypot,
-      elapsedMs: Date.now() - startedAt.current,
-    });
+      elapsedMs: elapsedSince(startedAt.current),
+    }, (data) => data.booking as Confirmed);
+    inFlight.current = false;
+    setTurnstileToken("");
+    setChallengeReset(n => n + 1);
 
     if (outcome.kind === "confirmed") {
       writePending(null);
-      setConfirmed(outcome.booking);
+      setConfirmed(outcome.result);
       setSubmitting(false);
       setStep(5);
       return;
@@ -332,10 +526,115 @@ export function BookingFlow({
     setNotice(data.message ?? bookingTexts.unavailable);
   }
 
+  /**
+   * Group submit: re-check every time on the server first; only if all are
+   * still free, create the whole group in one transaction. Any unavailable
+   * time means nothing is created; the other selections stay for correction.
+   */
+  async function confirmGroup() {
+    if (!service || selected.length < 2 || submitting || inFlight.current || !turnstileToken) return;
+    inFlight.current = true;
+    setSubmitting(true);
+    setNotice(null);
+    setUnknownOutcome(false);
+    const slots = selected;
+
+    const found = await checkGroup(service.slug, slots);
+    if (found === null || found.length) {
+      inFlight.current = false;
+      setSubmitting(false);
+      if (found === null) setNotice(bookingTexts.unavailable);
+      else await backToSelection(found);
+      return;
+    }
+
+    const key = idempotencyKey.current ?? crypto.randomUUID();
+    idempotencyKey.current = key;
+    writePending({ key, service: service.slug, kind: "group" });
+    const outcome = await submitWithRetry<ConfirmedGroup>("/api/booking/group", {
+      idempotencyKey: key,
+      turnstileToken,
+      service: service.slug,
+      slots,
+      ...details,
+      website: honeypot,
+      elapsedMs: elapsedSince(startedAt.current),
+    }, (data) => data as unknown as ConfirmedGroup);
+    inFlight.current = false;
+    setTurnstileToken("");
+    setChallengeReset((n) => n + 1);
+
+    if (outcome.kind === "confirmed") {
+      writePending(null);
+      setConfirmedGroup(outcome.result);
+      setSubmitting(false);
+      setStep(5);
+      return;
+    }
+    if (outcome.kind === "unknown") {
+      const status = await lookupGroupStatus(key);
+      setSubmitting(false);
+      if (typeof status === "object") {
+        writePending(null);
+        setConfirmedGroup(status);
+        setStep(5);
+      } else if (status === "not_found") {
+        writePending(null);
+        setNotice("Yhteys katkesi, eikä varausta tallennettu. Tarkista verkkoyhteys ja yritä uudelleen.");
+      } else {
+        setUnknownOutcome(true);
+      }
+      return;
+    }
+
+    writePending(null);
+    setSubmitting(false);
+    const { status, data } = outcome;
+    if (status === 409 && data.error === "group_conflict") {
+      const reported = data.details?.conflicts?.map((c) => ({ date: c.date, time: c.time })) ?? [];
+      await backToSelection(reported.length ? reported : slots);
+      return;
+    }
+    if (status === 422 && data.fields) {
+      setErrors(data.fields);
+      idempotencyKey.current = null;
+      setStep(3);
+      return;
+    }
+    if (status === 429) {
+      setNotice("Liian monta yritystä lyhyessä ajassa. Odota hetki ja yritä uudelleen.");
+      return;
+    }
+    setNotice(data.message ?? bookingTexts.unavailable);
+  }
+
+  async function backToSelection(found: Slot[]) {
+    idempotencyKey.current = null;
+    if (found[0]) setDate(found[0].date);
+    showConflicts(found);
+    if (service) await loadDays(service);
+    setStep(2);
+  }
+
   async function recheckUnknown() {
     const key = idempotencyKey.current;
     if (!key) return;
     setSubmitting(true);
+    if (isGroup) {
+      const group = await lookupGroupStatus(key);
+      setSubmitting(false);
+      if (typeof group === "object") {
+        writePending(null);
+        setUnknownOutcome(false);
+        setConfirmedGroup(group);
+        setStep(5);
+      } else if (group === "not_found") {
+        writePending(null);
+        setUnknownOutcome(false);
+        setNotice("Varausta ei tallennettu. Voit yrittää uudelleen.");
+      }
+      return;
+    }
     const status = await lookupStatus(key);
     setSubmitting(false);
     if (typeof status === "object") {
@@ -366,7 +665,7 @@ export function BookingFlow({
             tabIndex={-1}
             className="text-title outline-none focus-visible:outline-2"
           >
-            {STEP_TITLES[step]}
+            {step === 2 && multi ? "Valitse ajat" : STEP_TITLES[step]}
           </h2>
 
           <div aria-live="polite" role="status" className="empty:hidden mt-5 rounded-2xl bg-rose-soft px-5 py-4 text-ink">
@@ -374,7 +673,7 @@ export function BookingFlow({
           </div>
 
           {step === 0 && (
-            <fieldset className="mt-6">
+            <fieldset className="mt-6 min-w-0">
               <legend className="sr-only">Palvelu</legend>
               <ul className="border-t border-line">
                 {services.map((s) => {
@@ -407,6 +706,10 @@ export function BookingFlow({
             </fieldset>
           )}
 
+          {(step === 1 || step === 2) && service && !loadingDays && days && days.length > 0 && (
+            <MultiToggle multi={multi} onStart={startMulti} onStop={stopMulti} />
+          )}
+
           {step === 1 && (
             <div className="mt-6">
               {loadingDays && <p className="py-10 text-ink-soft">Haetaan vapaita aikoja…</p>}
@@ -425,9 +728,10 @@ export function BookingFlow({
                   month={month}
                   onMonth={setMonth}
                   selected={date}
+                  marks={multi ? countByDate(selected) : undefined}
                   onSelect={(d) => {
                     setDate(d);
-                    setTime(null);
+                    if (!multi) setTime(null);
                     setNotice(null);
                     setStep(2);
                   }}
@@ -436,7 +740,45 @@ export function BookingFlow({
             </div>
           )}
 
-          {step === 2 && (
+          {step === 2 && multi && date && (
+            <div className="mt-6">
+              <DayNav
+                date={date}
+                hasPrev={Boolean(days && days.findIndex((d) => d.date === date) > 0)}
+                hasNext={Boolean(days && days.some((d) => d.date > date))}
+                onShift={shiftDay}
+              />
+              {day && day.slots.length > 0 ? (
+                <ul aria-label={`Vapaat ajat, ${formatDateFi(date)}`} className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
+                  {day.slots.map((t) => {
+                    const on = selectedKeys.has(slotKey({ date, time: t }));
+                    const full = !on && atMax;
+                    const overlap = !on && !full && overlapsSelected({ date, time: t });
+                    return (
+                      <li key={t}>
+                        <button
+                          type="button"
+                          aria-pressed={on}
+                          aria-disabled={full || overlap || undefined}
+                          aria-describedby={full ? "booking-max-note" : undefined}
+                          aria-label={overlap ? `${formatTimeFi(t)}, päällekkäin valitun ajan kanssa` : undefined}
+                          onClick={() => toggleSlot({ date, time: t })}
+                          className={`flex min-h-12 w-full items-center justify-center gap-1.5 rounded-full border-2 text-[1.0625rem] tabular-nums transition-colors ${on ? "border-pine bg-pine font-medium text-paper" : full || overlap ? "border-ink/10 text-ink-soft line-through decoration-1" : "border-ink/20 hover:border-pine hover:text-pine"}`}
+                        >
+                          {on && <CheckIcon />}
+                          {formatTimeFi(t)}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="text-ink-soft">Tälle päivälle ei ole enää vapaita aikoja. Valitse toinen päivä.</p>
+              )}
+            </div>
+          )}
+
+          {step === 2 && !multi && (
             <div className="mt-6">
               {date && <p className="mb-6 text-lg first-letter:uppercase">{formatDateFi(date)}</p>}
               {day && day.slots.length > 0 ? (
@@ -460,6 +802,37 @@ export function BookingFlow({
                 <p className="text-ink-soft">Tälle päivälle ei ole enää vapaita aikoja. Valitse toinen päivä.</p>
               )}
             </div>
+          )}
+
+          {(step === 3 || step === 4) && isGroup && service && (
+            <section aria-labelledby="booking-selected-heading" className="mt-6 rounded-2xl bg-paper-deep p-5 sm:p-6">
+              <h3
+                id="booking-selected-heading"
+                ref={(el) => { selectionFocus.current = el; }}
+                tabIndex={-1}
+                className="text-lg font-medium outline-none focus-visible:outline-2"
+              >
+                Valitut ajat
+              </h3>
+              <p className="mt-2">
+                {service.name}
+                <span className="block text-ink-soft">{formatDuration(service.duration)}</span>
+              </p>
+              <ul className="mt-4 space-y-1 tabular-nums">
+                {selected.map((s) => (
+                  <li key={slotKey(s)}>{slotLabel(s)}</li>
+                ))}
+              </ul>
+              <p className="mt-4 font-medium">{selected.length} aikaa</p>
+              <button
+                type="button"
+                onClick={() => setStep(2)}
+                disabled={submitting || unknownOutcome}
+                className="mt-3 min-h-11 text-pine link-underline disabled:opacity-50"
+              >
+                Muokkaa aikoja
+              </button>
+            </section>
           )}
 
           {step === 3 && (
@@ -525,11 +898,15 @@ export function BookingFlow({
             </form>
           )}
 
-          {step === 4 && service && date && time && (
+          {step === 4 && service && (isGroup || (date && time)) && (
             <div className="mt-6">
               <dl className="border-t border-line">
-                <Row label="Palvelu" value={`${service.name} (${formatDuration(service.duration)})`} />
-                <Row label="Aika" value={`${formatDateFi(date)} klo ${formatTimeFi(time)}`} />
+                {!isGroup && date && time && (
+                  <>
+                    <Row label="Palvelu" value={`${service.name} (${formatDuration(service.duration)})`} />
+                    <Row label="Aika" value={`${formatDateFi(date)} klo ${formatTimeFi(time)}`} />
+                  </>
+                )}
                 <Row label="Nimi" value={details.name} />
                 <Row label="Sähköposti" value={details.email} />
                 {details.phone && <Row label="Puhelin" value={details.phone} />}
@@ -564,13 +941,44 @@ export function BookingFlow({
                 <button
                   type="button"
                   onClick={confirm}
-                  disabled={submitting || unknownOutcome}
+                  disabled={submitting || unknownOutcome || !turnstileToken}
                   aria-busy={submitting}
                   className={buttonClass("primary", "disabled:opacity-60")}
                 >
-                  {submitting ? "Vahvistetaan…" : "Vahvista varaus"}
+                  {submitting ? "Vahvistetaan…" : isGroup ? `Vahvista ${selected.length} aikaa` : "Vahvista varaus"}
                 </button>
+                <Turnstile action="booking" onToken={setTurnstileToken} reset={challengeReset} />
               </div>
+            </div>
+          )}
+
+          {step === 5 && confirmedGroup && (
+            <div className="mt-6">
+              <p className="text-lead text-ink-soft">
+                {details.name ? `Kiitos, ${details.name.split(" ")[0]}! ` : "Kiitos! "}Varauksesi on tallennettu (
+                {confirmedGroup.occurrences.length} aikaa).
+                {details.email ? (
+                  <>
+                    {" "}Vahvistus kaikista ajoista lähetetään osoitteeseen{" "}
+                    <strong className="font-medium text-ink">{details.email}</strong>.
+                  </>
+                ) : (
+                  " Vahvistus lähetetään sähköpostiisi."
+                )}
+              </p>
+              <dl className="mt-8 border-t border-line">
+                <Row label="Palvelu" value={confirmedGroup.service} />
+                <Row
+                  label={`Ajat (${confirmedGroup.occurrences.length})`}
+                  value={confirmedGroup.occurrences
+                    .map((o) => `${formatDayShortFi(o.date)} klo ${formatTimeFi(o.startTime)}–${formatTimeFi(o.endTime)}`)
+                    .join("\n")}
+                />
+              </dl>
+              <p className="mt-6 text-ink-soft">{bookingTexts.cancellation}</p>
+              <Link href="/" className={buttonClass("secondary", "mt-8")}>
+                Takaisin etusivulle
+              </Link>
             </div>
           )}
 
@@ -602,8 +1010,82 @@ export function BookingFlow({
 
           {(step === 1 || step === 2) && (
             <button type="button" onClick={back} className={buttonClass("secondary", "mt-10")}>
-              Takaisin
+              {step === 2 && multi ? "Valitse toinen päivä" : "Takaisin"}
             </button>
+          )}
+
+          {(step === 1 || step === 2) && multi && service && (
+            <section
+              aria-label="Valitut ajat"
+              className="sticky bottom-0 z-20 -mx-5 mt-8 border-t border-line bg-paper px-5 py-4 shadow-[0_-8px_24px_-16px_rgb(0_0_0/0.25)] sm:mx-0 sm:rounded-2xl sm:border"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p
+                  ref={(el) => { selectionFocus.current = el; }}
+                  tabIndex={-1}
+                  aria-live="polite"
+                  className="min-w-0 font-medium outline-none focus-visible:outline-2"
+                >
+                  {selected.length} {selected.length === 1 ? "aika" : "aikaa"} valittu
+                  {atMax && (
+                    <span id="booking-max-note" className="block text-sm font-normal text-ink-soft">
+                      {MAX_SLOTS_TEXT}
+                    </span>
+                  )}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowSelected((v) => !v)}
+                    aria-expanded={showSelected}
+                    aria-controls="booking-selected-times"
+                    disabled={selected.length === 0}
+                    className="min-h-11 rounded-full border border-ink/20 px-4 text-[0.9375rem] font-medium disabled:opacity-40"
+                  >
+                    {showSelected ? "Piilota valitut ajat" : "Näytä valitut ajat"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void continueMulti()}
+                    disabled={selected.length === 0 || checkingGroup}
+                    aria-busy={checkingGroup}
+                    className={buttonClass("primary", "min-h-11 disabled:opacity-50")}
+                  >
+                    {checkingGroup ? "Tarkistetaan…" : conflicts.length ? "Tarkista uudelleen" : "Jatka"}
+                  </button>
+                </div>
+              </div>
+              {showSelected && selected.length > 0 && (
+                <ul id="booking-selected-times" className="mt-3 max-h-[45vh] divide-y divide-line overflow-y-auto border-t border-line">
+                  {selected.map((s) => {
+                    const bad = conflictKeys.has(slotKey(s));
+                    return (
+                      <li key={slotKey(s)} className="flex items-center justify-between gap-3 py-3">
+                        <div className="min-w-0">
+                          <p className="tabular-nums">{slotLabel(s)}</p>
+                          <p className="text-sm text-ink-soft">
+                            {service.name}
+                            {bad && (
+                              <strong className="ml-2 inline-flex items-center gap-1 font-semibold text-error">
+                                <span aria-hidden="true">!</span> Ei enää vapaa
+                              </strong>
+                            )}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeSlot(s)}
+                          aria-label={`Poista ${formatDateFi(s.date)} klo ${formatTimeFi(s.time)}`}
+                          className="min-h-11 shrink-0 rounded-full border border-ink/20 px-4 text-[0.9375rem]"
+                        >
+                          Poista
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
           )}
         </div>
       </div>
@@ -614,13 +1096,88 @@ export function BookingFlow({
             <h2 className="eyebrow font-sans">Valintasi</h2>
             <dl className="mt-5 space-y-4">
               <Summary label="Palvelu" value={service ? service.name : null} />
-              <Summary label="Päivä" value={date ? formatDateFi(date) : null} />
-              <Summary label="Aika" value={time ? `klo ${formatTimeFi(time)}` : null} />
+              {multi ? (
+                <div>
+                  <dt className="text-sm text-ink-soft">Ajat</dt>
+                  <dd className={selected.length ? "text-lg tracking-[-0.01em]" : "text-ink-soft/70"}>
+                    {selected.length ? `${selected.length} valittu` : "–"}
+                    {selected.length > 0 && (
+                      <ul className="mt-1 space-y-0.5 text-sm tabular-nums tracking-normal text-ink-soft">
+                        {selected.map((s) => (
+                          <li key={slotKey(s)}>{slotLabel(s)}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </dd>
+                </div>
+              ) : (
+                <>
+                  <Summary label="Päivä" value={date ? formatDateFi(date) : null} />
+                  <Summary label="Aika" value={time ? `klo ${formatTimeFi(time)}` : null} />
+                </>
+              )}
             </dl>
             <p className="mt-6 border-t border-line pt-5 text-sm text-ink-soft">{bookingTexts.cancellation}</p>
           </div>
         </aside>
       )}
+    </div>
+  );
+}
+
+function countByDate(slots: Slot[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const s of slots) m.set(s.date, (m.get(s.date) ?? 0) + 1);
+  return m;
+}
+
+function CheckIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.25">
+      <path d="m4.5 10.5 3.5 3.5 7.5-8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Secondary entry to multi-appointment mode; the default stays one time. */
+function MultiToggle({ multi, onStart, onStop }: { multi: boolean; onStart: () => void; onStop: () => void }) {
+  if (!multi) {
+    return (
+      <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <button type="button" onClick={onStart} className="min-h-11 rounded-full border border-ink/20 px-5 font-medium hover:border-pine hover:text-pine">
+          Valitse useampi aika
+        </button>
+        <span className="text-sm text-ink-soft">Voit varata saman palvelun useaksi kerraksi kerralla.</span>
+      </div>
+    );
+  }
+  return (
+    <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-pine-soft px-5 py-3 text-pine-deep">
+      <p className="text-[0.9375rem]">Valitse kaikki haluamasi ajat. Valinnat säilyvät, kun vaihdat päivää.</p>
+      <button type="button" onClick={onStop} className="min-h-11 font-medium link-underline">
+        Valitse vain yksi aika
+      </button>
+    </div>
+  );
+}
+
+function DayNav({ date, hasPrev, hasNext, onShift }: {
+  date: string; hasPrev: boolean; hasNext: boolean; onShift: (d: -1 | 1) => void;
+}) {
+  const arrow = "inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-ink/20 disabled:opacity-30";
+  return (
+    <div className="mb-6 flex items-center justify-between gap-3">
+      <button type="button" onClick={() => onShift(-1)} disabled={!hasPrev} className={arrow} aria-label="Edellinen vapaa päivä">
+        <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <path d="M12 5 7 10l5 5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      <p aria-live="polite" className="min-w-0 text-center text-lg first-letter:uppercase">{formatDateFi(date)}</p>
+      <button type="button" onClick={() => onShift(1)} disabled={!hasNext} className={arrow} aria-label="Seuraava vapaa päivä">
+        <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5">
+          <path d="m8 5 5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
     </div>
   );
 }
@@ -669,12 +1226,15 @@ function Calendar({
   month,
   onMonth,
   selected,
+  marks,
   onSelect,
 }: {
   days: Day[];
   month: string;
   onMonth: (m: string) => void;
   selected: string | null;
+  /** Multi mode: how many times are chosen per date (shown with a badge, not color alone). */
+  marks?: Map<string, number>;
   onSelect: (date: string) => void;
 }) {
   const available = useMemo(() => new Map(days.map((d) => [d.date, d.slots.length])), [days]);
@@ -734,11 +1294,16 @@ function Calendar({
                 <button
                   type="button"
                   onClick={() => onSelect(d)}
-                  aria-pressed={selected === d}
-                  aria-label={`${formatDateFi(d)}, ${available.get(d)} vapaata aikaa`}
-                  className={`flex aspect-square w-full min-h-11 items-center justify-center rounded-full text-[1.0625rem] font-medium tabular-nums transition-colors ${selected === d ? "bg-pine text-paper" : "bg-pine-soft text-pine-deep hover:bg-pine hover:text-paper"}`}
+                  aria-pressed={marks ? undefined : selected === d}
+                  aria-label={`${formatDateFi(d)}, ${available.get(d)} vapaata aikaa${marks?.get(d) ? `, ${marks.get(d)} valittu` : ""}`}
+                  className={`relative flex aspect-square w-full min-h-11 items-center justify-center rounded-full text-[1.0625rem] font-medium tabular-nums transition-colors ${!marks && selected === d ? "bg-pine text-paper" : marks?.get(d) ? "bg-pine-soft text-pine-deep ring-2 ring-pine ring-inset hover:bg-pine hover:text-paper" : "bg-pine-soft text-pine-deep hover:bg-pine hover:text-paper"}`}
                 >
                   {Number(d.slice(8))}
+                  {marks?.get(d) ? (
+                    <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-pine px-1 text-[0.6875rem] font-semibold leading-none text-paper">
+                      {marks.get(d)}
+                    </span>
+                  ) : null}
                 </button>
               ) : (
                 <span className="flex aspect-square w-full min-h-11 items-center justify-center text-[1.0625rem] tabular-nums text-ink-soft/60">

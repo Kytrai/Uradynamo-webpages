@@ -6,7 +6,7 @@ import { pageMetadata } from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { contact } = await loadContact();
-  const img = await imageResolver(contact.seo);
+  const img = await imageResolver();
   return pageMetadata({ title: "Yhteystiedot", description: contact.seo.description, path: "/yhteystiedot", seo: contact.seo, img });
 }
 

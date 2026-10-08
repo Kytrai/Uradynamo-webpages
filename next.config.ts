@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
+import { SECURITY_CSP } from "./src/lib/cloudflare/headers";
+
+initOpenNextCloudflareForDev();
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -8,36 +12,25 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
   {
     key: "Content-Security-Policy",
-    value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+    value: SECURITY_CSP,
   },
 ];
 
-// Uploaded images are served from Supabase Storage.
-const supabaseUrl = process.env.SUPABASE_URL ? new URL(process.env.SUPABASE_URL) : null;
-const supabaseIsLocal = supabaseUrl ? ["127.0.0.1", "localhost"].includes(supabaseUrl.hostname) : false;
-
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Canonical origin for canonical tags, sitemap, robots, Open Graph and JSON-LD.
+  // Inlined at build time; never derived from the request host, so a temporary
+  // hostname (workers.dev) can never become canonical.
+  env: { NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://uradynamo.fi" },
   images: {
-    formats: ["image/avif", "image/webp"],
+    // No Next image optimizer on Workers. Unsplash stock photos are resized by
+    // Unsplash via this loader; same-origin images (/images/*, R2 /media/*) are
+    // served as-is (Photo marks them unoptimized).
+    loader: "custom",
+    loaderFile: "./src/lib/image-loader.ts",
     // Stock photos are served from Unsplash until the client's own photos are
     // added to /public/images (see src/content/images.ts).
-    remotePatterns: [
-      { protocol: "https", hostname: "images.unsplash.com" },
-      ...(supabaseUrl
-        ? [
-            {
-              protocol: supabaseUrl.protocol.replace(":", "") as "http" | "https",
-              hostname: supabaseUrl.hostname,
-              port: supabaseUrl.port,
-              pathname: "/storage/v1/object/public/media/**",
-            },
-          ]
-        : []),
-    ],
-    // Only for local development/tests against a local Supabase.
-    dangerouslyAllowLocalIP: supabaseIsLocal,
-    minimumCacheTTL: 2678400,
+    remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com" }],
   },
   async headers() {
     return [
@@ -48,7 +41,7 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
-      // www → apex (canonical). Vercel's domain settings do this too; this is a safety net.
+      // www → apex (canonical).
       {
         source: "/:path*",
         has: [{ type: "host", value: "www.uradynamo.fi" }],

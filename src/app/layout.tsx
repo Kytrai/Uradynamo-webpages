@@ -43,7 +43,15 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="fi" className={`${sans.variable} ${display.variable} ${script.variable}`}>
+    // data-scroll-behavior lets Next.js suspend the global smooth scrolling during
+    // route transitions, so a new page opens at the top instead of animating (and
+    // possibly stopping midway) from the previous page's position. Same-page hash
+    // links still scroll smoothly.
+    <html
+      lang="fi"
+      data-scroll-behavior="smooth"
+      className={`${sans.variable} ${display.variable} ${script.variable}`}
+    >
       <body className="flex min-h-dvh flex-col">{children}</body>
     </html>
   );
