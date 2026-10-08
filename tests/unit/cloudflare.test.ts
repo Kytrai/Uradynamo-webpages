@@ -1,6 +1,6 @@
 import { readFileSync,readdirSync } from 'node:fs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createD1Booking, availableTimes } from '@/lib/cloudflare/booking';
 import { createContact } from '@/lib/cloudflare/contact';
 import { deliverOutbox, recoverOutbox } from '@/lib/cloudflare/outbox';
@@ -16,6 +16,12 @@ import { serveMedia } from '@/lib/cloudflare/media-route';
 import { ApiError, first, query, type CloudflareEnv } from '@/lib/cloudflare/types';
 
 const now = Date.parse('2026-10-06T06:00:00Z');
+
+// Fixtures are fixed dates around `now`, but sessions and the cancel/delete
+// cut-offs read the real clock (Date.now()). Pin Date to `now` (still ticking)
+// so the suite does not start failing as the calendar passes the fixture dates.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true }); vi.setSystemTime(now); });
+afterEach(() => { vi.useRealTimers(); });
 const serviceId = '10000000-0000-4000-8000-000000000001';
 const input = {service:'uraohjaus',date:'2026-10-07',time:'09:00',name:'Test Person',email:'customer@example.com'};
 let mf: Miniflare, env: CloudflareEnv;
@@ -285,7 +291,8 @@ describe('contact and Turnstile',() => {
 
 describe('booking administration',() => {
   it('admin bookings use the same integrity path and cancellation releases locks atomically',async () => {
-    // Cancellation requires starts_at > real now, so book tomorrow, not the fixed yesterday-adjacent fixture date.
+    // Runs on the file-level pinned clock (see top): the 2026-10-08 booking is in
+    // the future relative to Date.now(), which the cancel endpoint compares with.
     const b = await createD1Booking(env, { ...input, date: '2026-10-08' }, crypto.randomUUID(),'admin',now);
     const auth = await redeemMagicLink(env,await magicToken(),now);
     await env.DB.prepare('UPDATE admin_sessions SET expires_at = ?').bind(Date.now() + 3600000).run();
