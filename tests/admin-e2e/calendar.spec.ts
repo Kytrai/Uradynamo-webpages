@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { ADMIN_AUTH_STATE } from "./accounts.mjs";
+import { settleAnimations } from "../public-readiness/settle";
 
 // Calendar UX flows. Authentication comes from the setup project
 // (storageState, one real login per run) — no per-test login calls, so the
@@ -331,7 +332,9 @@ test("keyboard flow, small viewport layout, contact handoff and accessibility", 
   // ID; name/email/phone/message never appear in any URL the browser loads.
   await page.goto("/admin/yhteydenotot");
   await expect(page.getByRole("heading", { name: "Yhteydenotot", level: 1 })).toBeVisible();
-  const who = { name: `Yhteys Ihminen ${info.project.name}`, email: `yhteys-${info.project.name}@example.test`, phone: "040 765 4321" };
+  // Unique per run so the test is repeatable against the same local state.
+  const run = `${info.project.name}-${crypto.randomUUID().slice(0, 8)}`;
+  const who = { name: `Yhteys Ihminen ${run}`, email: `yhteys-${run}@example.test`, phone: "040 765 4321" };
   const created = await page.request.post("/api/contact", {
     headers: { origin: new URL(page.url()).origin },
     data: { idempotencyKey: crypto.randomUUID(), turnstileToken: "contact:ok", ...who, message: "Toivoisin aikaa torstaina klo 12, kiitos." },
@@ -367,7 +370,13 @@ test("keyboard flow, small viewport layout, contact handoff and accessibility", 
   await expect(dialog(page).getByLabel("Asiakkaan nimi")).toHaveValue("");
   await page.keyboard.press("Escape");
   await page.goto("/admin/yhteydenotot");
+  await expect(page.getByRole("heading", { name: "Yhteydenotot", level: 1 })).toBeVisible();
   if (info.project.name !== "desktop") return;
+  // Audit the settled UI. The earlier click left the pointer where the newest
+  // card's "Luo varaus" link now renders; its hover colours fade in over 200 ms
+  // (transition-colors), and axe could sample the mid-fade blend (1.33:1).
+  await page.mouse.move(0, 0);
+  await settleAnimations(page);
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   expect(result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.help}`)).toEqual([]);
 });
