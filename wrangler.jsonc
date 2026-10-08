@@ -1,9 +1,14 @@
 {
+  // LOCAL / CI ONLY. This is deliberately NOT a deployable configuration:
+  // the Worker name, D1 id, R2 bucket and queues below do not exist, so a plain
+  // `wrangler deploy` (or a Git-triggered build that runs one) fails instead of
+  // replacing production. `wrangler dev --local`, local D1 migrations and the
+  // test suites use it with local state only.
+  // Production: wrangler.production.jsonc via `npm run release:production`.
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "uradynamo-webpages",
+  "name": "uradynamo-local-only-not-deployable",
   "main": "worker.ts",
-  "account_id": "16945ab3a63add670c69246f14f317a5",
-  "workers_dev": true,
+  "workers_dev": false,
   "preview_urls": false,
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
@@ -15,27 +20,24 @@
   "services": [
     {
       "binding": "WORKER_SELF_REFERENCE",
-      "service": "uradynamo-webpages"
+      "service": "uradynamo-local-only-not-deployable"
     }
   ],
   "images": {
     "binding": "IMAGES"
   },
   "d1_databases": [{
-    "binding": "DB", "database_name": "uradynamo-prod",
-    "database_id": "00ef88e3-ae18-4769-9624-896b0d754316",
+    "binding": "DB", "database_name": "uradynamo-local",
+    "database_id": "00000000-0000-4000-8000-00000000d1c0",
     "migrations_dir": "migrations"
   }],
-  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "uradynamo-media-prod", "jurisdiction": "eu" }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "uradynamo-media-local" }],
   "queues": {
-    "producers": [{ "binding": "EMAIL_QUEUE", "queue": "uradynamo-email-prod" }],
-    "consumers": [{ "queue": "uradynamo-email-prod", "max_batch_size": 10, "max_retries": 5, "dead_letter_queue": "uradynamo-email-dlq" }]
+    "producers": [{ "binding": "EMAIL_QUEUE", "queue": "uradynamo-email-local" }],
+    "consumers": [{ "queue": "uradynamo-email-local", "max_batch_size": 10, "max_retries": 5 }]
   },
   "triggers": { "crons": ["*/5 * * * *"] },
-  // TEMPORARY: booking is tested on workers.dev until uradynamo.fi exists. POST
-  // origin, Turnstile hostname and email links follow APP_BASE_URL. Restore
-  // https://uradynamo.fi when the domain is attached (docs/DEPLOYMENT.md).
-  "vars": { "APP_BASE_URL": "https://uradynamo-webpages.t3jato02.workers.dev" },
+  "vars": { "APP_BASE_URL": "http://127.0.0.1:8787" },
   "observability": {
     "enabled": true
   }

@@ -1,5 +1,9 @@
 # Julkaisu ja ylläpito – runbook
 
+> **Tuotantojulkaisu vain omistajan erillisestä pyynnöstä ja vain `npm run release:production` -komennolla.**
+> `wrangler.jsonc` on vain paikalliseen käyttöön; tuotantoasetukset ovat tiedostossa `wrangler.production.jsonc`.
+> Katso AGENTS.md ja docs/BOOKING_RELEASE_RUNBOOK.md ("Production deploy lock").
+
 Koko sovellus on **yksi Cloudflare Worker** `uradynamo-webpages` (tili `16945ab3a63add670c69246f14f317a5`).
 Älä luo toista Workeria, D1-kantaa, R2-bucketia tai jonoa: resurssit ovat jo olemassa.
 Nykyinen tila ja historia: docs/CLOUDFLARE-MIGRATION.md.
@@ -17,7 +21,7 @@ Workerin muuttujat ja secretit (vain **nimet**, arvoja ei koskaan dokumentteihin
 
 | Nimi | Tyyppi | Pakollinen |
 | --- | --- | --- |
-| `APP_BASE_URL` | var (`wrangler.jsonc`) | kyllä, `https://uradynamo.fi` |
+| `APP_BASE_URL` | var (`wrangler.production.jsonc`) | kyllä, `https://uradynamo.fi` |
 | `TURNSTILE_SECRET_KEY` | secret | kyllä |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | secret (julkinen arvo, palautetaan `/api/config`) | kyllä |
 | `RATE_LIMIT_SECRET` | secret | kyllä |
@@ -38,7 +42,7 @@ Nimien tarkistus: `npx wrangler secret list --name uradynamo-webpages`.
 2. `npm ci && npm run typecheck && npm run lint && npm test`
 3. `npm run build:cloudflare && SMOKE_PORT=8799 node scripts/local-smoke.mjs && npm run test:admin`
 4. Migraatiot, jos uusia on (ks. alla).
-5. `npm run deploy` (preflight → OpenNext build → deploy samaan Workeriin). Kirjaa tulosteen
+5. `npm run release:production` (vartija: `URADYNAMO_PRODUCTION_RELEASE=YES`, `URADYNAMO_RELEASE_SHA`, migraatiot → build → deploy). Kirjaa tulosteen
    `Current Version ID` ja commit-SHA (docs/CLOUDFLARE-MIGRATION.md).
 6. Tuotantovarmistus (ks. alla) ja sivujen tarkistus selaimella (desktop + mobiili).
 
@@ -53,16 +57,16 @@ Triggerien rungoissa käytä muotoa `SELECT RAISE(ABORT, '...') WHERE ehto;` (Wr
 
 ```bash
 npx wrangler d1 info uradynamo-prod                      # tunniste ja jurisdiction eu
-npx wrangler d1 migrations list DB --remote              # odottavat migraatiot
+npx wrangler d1 migrations list DB --remote -c wrangler.production.jsonc              # odottavat migraatiot
 npx wrangler d1 time-travel info uradynamo-prod          # kirjaa bookmark ennen ajoa
-npx wrangler d1 migrations apply DB --remote
+npx wrangler d1 migrations apply DB --remote -c wrangler.production.jsonc
 ```
 
 ## Ylläpidon tunnukset
 
 - Migraatio `0004_admin_accounts.sql` luo oletustilin `admin@uradynamo.fi` (vain salasanan PBKDF2-tiiviste;
   salasana on annettu omistajalle erikseen). Tili vaatii salasanan vaihdon ensimmäisellä kirjautumisella.
-  Aja migraatio ennen julkaisua (`npx wrangler d1 migrations apply DB --remote`) ja tarkista heti
+  Aja migraatio ennen julkaisua (`npx wrangler d1 migrations apply DB --remote -c wrangler.production.jsonc`) ja tarkista heti
   julkaisun jälkeen, että omistaja kirjautuu ja vaihtaa salasanan.
 - Kirjautuminen (POST) toimii vain kanonisessa osoitteessa `APP_BASE_URL` (https://uradynamo.fi), ja
   Turnstile-widget on rajattu samaan domainiin. Väliaikaisessa workers.dev-osoitteessa kirjautuminen ei toimi.
@@ -70,7 +74,7 @@ npx wrangler d1 migrations apply DB --remote
   paikallisesti ja aseta se, jolloin vaihto pakotetaan seuraavalla kirjautumisella:
   ```bash
   node --experimental-strip-types -e "import('./src/lib/cloudflare/password.ts').then(async m => console.log(await m.hashPassword(process.argv[1])))" '<väliaikainen salasana>'
-  npx wrangler d1 execute DB --remote --command "UPDATE admin_users SET password_hash = '<tiiviste>', must_change_password = 1, failed_attempts = 0, locked_until = NULL WHERE email = '<osoite>'"
+  npx wrangler d1 execute DB --remote -c wrangler.production.jsonc --command "UPDATE admin_users SET password_hash = '<tiiviste>', must_change_password = 1, failed_attempts = 0, locked_until = NULL WHERE email = '<osoite>'"
   ```
   Toimita väliaikainen salasana omistajalle eri kanavaa pitkin kuin osoite. Älä tallenna sitä mihinkään.
 - Kun Resend on käytössä, omistaja voi nollata salasanan itse kirjautumissivun linkillä *Unohditko salasanan?*.
@@ -105,9 +109,9 @@ alla oleva käsin tehtävä hyväksyntä.
 Kanoninen osoite on `https://uradynamo.fi`; `www.uradynamo.fi` ohjataan Workerissa pysyvästi (301)
 apex-osoitteeseen polku ja kyselyparametrit säilyttäen. Kun `uradynamo.fi`-zone on tällä Cloudflare-tilillä:
 
-1. Lisää `wrangler.jsonc`:iin
+1. Lisää `wrangler.production.jsonc`:iin
    `"routes": [{ "pattern": "uradynamo.fi", "custom_domain": true }, { "pattern": "www.uradynamo.fi", "custom_domain": true }]`
-2. `npm run deploy`. Cloudflare luo custom domainien DNS-tietueet ja TLS-sertifikaatit; muihin
+2. `npm run release:production`. Cloudflare luo custom domainien DNS-tietueet ja TLS-sertifikaatit; muihin
    tietueisiin (MX, TXT) ei kosketa. Jos nimelle on jo ristiriitainen tietue, deploy pysähtyy: älä poista
    tietueita tarkistamatta, mihin ne kuuluvat.
 3. Tarkista: `curl -I https://uradynamo.fi/`, `curl -I "https://www.uradynamo.fi/ajanvaraus?x=1"`
@@ -116,7 +120,7 @@ apex-osoitteeseen polku ja kyselyparametrit säilyttäen. Kun `uradynamo.fi`-zon
    `READINESS_BASE_URL=https://uradynamo.fi node scripts/readiness-smoke.mjs` ja
    `BASE_URL=https://uradynamo.fi node .wrangler/production-verify.mjs --confirm-production` (ks. yllä).
    Tarkista, että `https://uradynamo.fi/robots.txt` sallii indeksoinnin ja ettei vastauksissa ole `X-Robots-Tag`-otsaketta.
-5. Poista väliaikainen osoite: `"workers_dev": false` `wrangler.jsonc`:ssa ja `npm run deploy`.
+5. Poista väliaikainen osoite: `"workers_dev": false` `wrangler.production.jsonc`:ssa ja `npm run release:production`.
    (`https://uradynamo-webpages.t3jato02.workers.dev` on käytössä vain tuotantovarmennukseen, on noindex
    eikä hyväksy kirjoituksia, koska POST-pyynnöt on sidottu osoitteeseen `https://uradynamo.fi`.)
 

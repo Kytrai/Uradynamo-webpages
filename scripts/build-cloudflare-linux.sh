@@ -19,7 +19,7 @@ if ! command -v node >/dev/null 2>&1; then
   export PATH="$build_root/tools/node-v22.19.0-linux-x64/bin:$PATH"
 fi
 cd "$repo_root"
-for path in src public scripts migrations tests package.json package-lock.json next.config.ts open-next.config.ts wrangler.jsonc worker.ts tsconfig.json postcss.config.mjs eslint.config.mjs vitest.config.mts vitest.integration.config.mts playwright.config.ts; do
+for path in src public scripts migrations tests package.json package-lock.json next.config.ts open-next.config.ts wrangler.jsonc wrangler.production.jsonc worker.ts tsconfig.json postcss.config.mjs eslint.config.mjs vitest.config.mts vitest.integration.config.mts playwright.config.ts; do
   cp -R "$path" "$build_root/app/"
 done
 cd "$build_root/app"

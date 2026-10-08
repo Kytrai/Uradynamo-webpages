@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createD1Booking, availableTimes, availabilityRange } from '@/lib/cloudflare/booking';
 import {
   cancelSeries, createAvailabilityBlock, createBookingGroup, createBookingSeries, createRecurringBlock,
@@ -11,6 +11,12 @@ import { handleApi } from '@/lib/cloudflare/api';
 import { first, query, type CloudflareEnv } from '@/lib/cloudflare/types';
 
 const now = Date.parse('2026-10-06T06:00:00Z');
+
+// Fixtures are fixed dates around `now`, but sessions and the cancel/delete
+// cut-offs read the real clock (Date.now()). Pin Date to `now` (still ticking)
+// so the suite does not start failing as the calendar passes the fixture dates.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true }); vi.setSystemTime(now); });
+afterEach(() => { vi.useRealTimers(); });
 const serviceId = '10000000-0000-4000-8000-000000000001';
 const customer = { name: 'Test Person', email: 'customer@example.com' };
 let mf: Miniflare, env: CloudflareEnv;

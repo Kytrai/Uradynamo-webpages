@@ -6,7 +6,7 @@ production Worker `uradynamo-webpages`. Complements docs/DEPLOYMENT.md.
 
 Values (secrets, passwords, exported data) never go into this file, git, chat or
 a terminal transcript. Commands below are PowerShell on Windows; Git must be on
-`PATH` for `npm run deploy` (its preflight runs `git status`):
+`PATH` for `npm run release:production` (its guard runs `git`):
 
 ```powershell
 $env:Path = "C:\Program Files\Git\cmd;$env:Path"
@@ -16,14 +16,14 @@ $env:Path = "C:\Program Files\Git\cmd;$env:Path"
 
 | Fact | Evidence |
 | --- | --- |
-| Production D1 `uradynamo-prod` has exactly one pending migration: `0005_recurring_calendar.sql` | `wrangler d1 migrations list DB --remote` |
+| Production D1 `uradynamo-prod` has exactly one pending migration: `0005_recurring_calendar.sql` | `wrangler d1 migrations list DB --remote -c wrangler.production.jsonc` |
 | 0005 is additive: new tables/indexes/triggers + 3 nullable `bookings` columns; no row is updated or deleted | upgrade test, 16 legacy tables compared row-for-row (local + real D1 preview) |
 | A failing migration file is atomic on real D1: error + non-zero exit, **not** recorded in `d1_migrations`, **no** partial objects | disposable remote D1 with a deliberately broken copy of 0005 |
 | The pre-calendar Worker keeps working on the 0005 schema (new columns nullable, new triggers inert until blocks exist) | schema analysis; legacy rows unchanged; old code never touches new tables |
 | The new Worker requires 0005 (it queries the new tables) | → **migrate first, then deploy** |
 | D1 has **no automatic down-migration**. Recovery = Time Travel restore or restore-forward | Cloudflare D1 |
 | Turnstile widget "UraDynamo production" accepts `uradynamo-webpages.t3jato02.workers.dev`, `uradynamo.fi`, `www.uradynamo.fi`; the server also requires `hostname == APP_BASE_URL` host and the right action | widget API listing; `security.ts` |
-| Rollback target before this release: Worker version `ee26e4ff-1623-4b9a-b4c5-d2e3bd0a1c88` (verify on the day) | `wrangler deployments list` |
+| Rollback target: the version recorded in step 2 *and verified to run the expected SHA*. Note: `ee26e4ff` is NOT pre-calendar (it is the Workers Build of `9beb316`) | `wrangler deployments list` |
 
 ## Known risks to decide before releasing
 
@@ -68,6 +68,34 @@ $env:Path = "C:\Program Files\Git\cmd;$env:Path"
    the details come from `GET /api/admin/contacts/:id` behind the admin session.
    No customer name, email, phone or message text is put in any URL.
 
+## Production deploy lock (incident 2026-10-07)
+
+**What happened.** The Cloudflare Git integration (*Workers Builds*) is connected to the
+production Worker `uradynamo-webpages`, and every push to `ccr-e59b745f-7jl4vp` was built
+and deployed to production within about 2 minutes (GitHub check run "Workers Builds:
+uradynamo-webpages", dashboard path `…/uradynamo-webpages/production/builds/…`). The
+calendar code therefore reached production from 08:00Z, before migration 0005 (applied
+16:15Z), and the booking-times API returned 503. After the verified release (`80021a75`,
+`cdb34fd`) the next push (`839b437`) replaced it again (`4680cc8b`).
+
+**Repo guard (this branch).** `wrangler.jsonc` is local-only and not deployable, so a
+Git-triggered `wrangler deploy` / `opennextjs-cloudflare deploy` fails instead of replacing
+production. `npm run deploy` refuses. `npm run release:production` is the only path, with
+the checks listed in AGENTS.md. Until this guard is on the production branch, **every push
+to that branch still deploys production**.
+
+**Owner action in the Cloudflare dashboard (required, cannot be done with the CLI token):**
+Workers & Pages → `uradynamo-webpages` → Settings → Build →
+- either **Disconnect** the Git repository (recommended: releases only via
+  `npm run release:production`),
+- or keep it for previews only: set *Branch control → Production branch* to a branch
+  nobody pushes to (e.g. `production-release`), and **turn off "Enable automatic production
+  branch deployments"**. Non-production branch builds may stay on. They only upload
+  preview versions (`wrangler versions upload`) and do not change live traffic.
+
+Check afterwards: push a harmless commit to a feature branch and confirm that
+`npx wrangler deployments list --name uradynamo-webpages` shows no new deployment.
+
 ## Release order
 
 ### 1. Verify the canonical SHA
@@ -96,14 +124,14 @@ The export contains customer data: store it outside git, encrypted/private, dele
 when no longer needed. Record the counts you will compare after migrating:
 
 ```powershell
-npx wrangler d1 execute DB --remote --command "SELECT (SELECT count(*) FROM bookings) b, (SELECT count(*) FROM bookings WHERE status='confirmed') c, (SELECT count(*) FROM booking_slot_locks) l, (SELECT count(*) FROM email_outbox) o, (SELECT count(*) FROM audit_log) a"
+npx wrangler d1 execute DB --remote -c wrangler.production.jsonc --command "SELECT (SELECT count(*) FROM bookings) b, (SELECT count(*) FROM bookings WHERE status='confirmed') c, (SELECT count(*) FROM booking_slot_locks) l, (SELECT count(*) FROM email_outbox) o, (SELECT count(*) FROM audit_log) a"
 ```
 
 ### 3. Inspect migration status
 
 ```powershell
 npx wrangler d1 info uradynamo-prod                 # jurisdiction eu, expected id
-npx wrangler d1 migrations list DB --remote         # must list ONLY 0005_recurring_calendar.sql
+npx wrangler d1 migrations list DB --remote -c wrangler.production.jsonc         # must list ONLY 0005_recurring_calendar.sql
 ```
 
 Anything else listed → stop and investigate.
@@ -111,7 +139,7 @@ Anything else listed → stop and investigate.
 ### 4. Apply migrations
 
 ```powershell
-npx wrangler d1 migrations apply DB --remote
+npx wrangler d1 migrations apply DB --remote -c wrangler.production.jsonc
 ```
 
 Non-zero exit → go to **Database recovery / migration failed**. Do not deploy.
@@ -119,11 +147,11 @@ Non-zero exit → go to **Database recovery / migration failed**. Do not deploy.
 ### 5. Verify schema
 
 ```powershell
-npx wrangler d1 execute DB --remote --command "SELECT name FROM d1_migrations ORDER BY id"
-npx wrangler d1 execute DB --remote --command "SELECT type,name FROM sqlite_master WHERE name IN ('booking_series','booking_groups','booking_series_exceptions','availability_blocks','availability_block_series','availability_block_exceptions','booking_no_block_overlap','booking_no_recurring_block_overlap','block_no_booking_overlap','block_series_no_booking_overlap','bookings_series','bookings_group') ORDER BY type,name"
-npx wrangler d1 execute DB --remote --command "PRAGMA quick_check"          # ok   (integrity_check is not allowed on D1)
-npx wrangler d1 execute DB --remote --command "PRAGMA foreign_key_check"    # no rows
-npx wrangler d1 execute DB --remote --command "SELECT count(*) n FROM bookings WHERE series_id IS NOT NULL OR group_id IS NOT NULL OR occurrence_index IS NOT NULL"   # 0
+npx wrangler d1 execute DB --remote -c wrangler.production.jsonc --command "SELECT name FROM d1_migrations ORDER BY id"
+npx wrangler d1 execute DB --remote -c wrangler.production.jsonc --command "SELECT type,name FROM sqlite_master WHERE name IN ('booking_series','booking_groups','booking_series_exceptions','availability_blocks','availability_block_series','availability_block_exceptions','booking_no_block_overlap','booking_no_recurring_block_overlap','block_no_booking_overlap','block_series_no_booking_overlap','bookings_series','bookings_group') ORDER BY type,name"
+npx wrangler d1 execute DB --remote -c wrangler.production.jsonc --command "PRAGMA quick_check"          # ok   (integrity_check is not allowed on D1)
+npx wrangler d1 execute DB --remote -c wrangler.production.jsonc --command "PRAGMA foreign_key_check"    # no rows
+npx wrangler d1 execute DB --remote -c wrangler.production.jsonc --command "SELECT count(*) n FROM bookings WHERE series_id IS NOT NULL OR group_id IS NOT NULL OR occurrence_index IS NOT NULL"   # 0
 ```
 
 Expect 12 objects in the second query, and the step-2 counts unchanged.
@@ -132,7 +160,10 @@ The pre-calendar Worker is still serving and keeps working on this schema.
 ### 6. Deploy the Worker
 
 ```powershell
-npm run deploy        # preflight (Worker name, D1 id, secret names, clean tree) → OpenNext build → deploy
+$env:URADYNAMO_PRODUCTION_RELEASE = "YES"
+$env:URADYNAMO_RELEASE_SHA = "<full approved SHA>"   # must equal HEAD of this clean worktree
+npm run release:production:check   # all guards, no build/deploy
+npm run release:production         # guards → build → same-SHA recheck → deploy (message "release <SHA>")
 ```
 
 Record the printed **Current Version ID** with the commit SHA (docs/CLOUDFLARE-MIGRATION.md).
@@ -220,7 +251,7 @@ Verified behaviour on real D1: the failed file is applied atomically. Nothing fr
 it remains and it is **not** recorded in `d1_migrations`.
 
 1. Do **not** deploy. Production keeps running the old Worker on the old schema.
-2. Confirm: `wrangler d1 migrations list DB --remote` still lists 0005;
+2. Confirm: `wrangler d1 migrations list DB --remote -c wrangler.production.jsonc` still lists 0005;
    `SELECT name FROM sqlite_master WHERE name = 'booking_series'` returns nothing.
 3. Fix forward: understand the error, correct the migration in a new commit (it was
    never applied, so changing it is allowed), re-run the RC verification, apply again.

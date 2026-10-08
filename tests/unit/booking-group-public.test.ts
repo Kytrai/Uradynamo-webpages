@@ -209,6 +209,24 @@ describe('public group creation', () => {
     expect(await count('SELECT count(*) AS n FROM bookings')).toBe(0);
   });
 
+  it('Turnstile is required for single and group bookings: missing or invalid tokens create nothing', async () => {
+    const single = (turnstileToken?: string) => call('/api/booking', 'POST', {
+      idempotencyKey: crypto.randomUUID(), service: 'fysioterapia', date: day(7), time: '12:00', ...customer,
+      ...(turnstileToken === undefined ? {} : { turnstileToken }),
+    });
+    for (const token of [undefined, '', 'bad']) {
+      expect((await single(token)).status, `single booking, token ${JSON.stringify(token)}`).toBe(403);
+      const { turnstileToken: _omit, ...withoutToken } = groupBody(slotsOf([7, '12:00'], [14, '12:00']));
+      void _omit;
+      const group = await call('/api/booking/group', 'POST', token === undefined ? withoutToken : { ...withoutToken, turnstileToken: token });
+      expect(group.status, `group booking, token ${JSON.stringify(token)}`).toBe(403);
+    }
+    expect(await count('SELECT count(*) AS n FROM bookings')).toBe(0);
+    expect(await count('SELECT count(*) AS n FROM email_outbox')).toBe(0);
+    expect((await single('ok-token')).status).toBe(201);
+    expect(await count('SELECT count(*) AS n FROM bookings')).toBe(1);
+  });
+
   it('status lookup resolves a group after a reload, not_found before', async () => {
     const key = crypto.randomUUID();
     expect(await (await call(`/api/booking/group/status?key=${key}`)).json()).toEqual({ status: 'not_found' });
