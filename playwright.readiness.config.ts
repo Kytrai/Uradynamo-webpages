@@ -23,7 +23,7 @@ export default defineConfig({
     { name: "chromium-desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
     { name: "firefox-desktop", testMatch: "public.spec.ts", use: { ...devices["Desktop Firefox"] } },
     { name: "webkit-desktop", testMatch: "public.spec.ts", use: { ...devices["Desktop Safari"] } },
-    { name: "chromium-mobile", testMatch: "public.spec.ts", use: { ...devices["Pixel 5"] } },
-    { name: "webkit-mobile", testMatch: "public.spec.ts", use: { ...devices["iPhone 13"] } },
+    { name: "chromium-mobile", testMatch: /(public|services)\.spec\.ts$/, use: { ...devices["Pixel 5"] } },
+    { name: "webkit-mobile", testMatch: /(public|services)\.spec\.ts$/, use: { ...devices["iPhone 13"] } },
   ],
 });

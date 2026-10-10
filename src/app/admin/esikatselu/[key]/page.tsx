@@ -4,9 +4,10 @@ import { AboutView } from "@/components/views/AboutView";
 import { ContactView } from "@/components/views/ContactView";
 import { HomeView } from "@/components/views/HomeView";
 import { ServiceView } from "@/components/views/ServiceView";
+import { ServicesIndexView } from "@/components/views/ServicesIndexView";
 import { requireAdmin } from "@/lib/admin/auth";
 import { getPageDefinition, serviceKeys } from "@/lib/cms/pages";
-import { loadAbout, loadContact, loadHome, loadService } from "@/lib/cms/source";
+import { loadAbout, loadContact, loadHome, loadService, loadServiceDirectory } from "@/lib/cms/source";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Esikatselu", robots: { index: false, follow: false } };
@@ -22,6 +23,7 @@ export default async function PreviewPage({ params }: PageProps<"/admin/esikatse
   let body: React.ReactNode;
   if (key === "etusivu" || key === "asetukset") body = <HomeView data={await loadHome(mode)} />;
   else if (serviceKeys.includes(key)) body = <ServiceView data={await loadService(key, mode)} />;
+  else if (key === "palvelut") body = <ServicesIndexView data={await loadServiceDirectory(mode)} />;
   else if (key === "uradynamo") body = <AboutView data={await loadAbout(mode)} />;
   else if (key === "yhteystiedot") body = <ContactView data={await loadContact(mode)} />;
   else notFound();

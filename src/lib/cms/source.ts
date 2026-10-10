@@ -1,10 +1,11 @@
 import "server-only";
 import { cloudflareEnv } from "@/lib/cloudflare/context";
 import { loadContent } from "@/lib/cloudflare/content";
+import { bookableServices } from "@/lib/cloudflare/booking";
 import { serviceAreas } from "@/content/services";
 import { getPageDefinition } from "./pages";
 import { getPublished, imageResolver, videoResolver, type ImageResolver } from "./public";
-import type { AboutContent, ContactContent, HomeContent, ServiceContent, SettingsContent } from "./pages";
+import type { AboutContent, ContactContent, HomeContent, ServiceContent, ServicesIndexContent, SettingsContent } from "./pages";
 
 /**
  * Where page content comes from: the published version (public site) or, for
@@ -46,15 +47,43 @@ export async function loadHome(mode: ContentMode = {}) {
   return { home, about, areas, img, vid };
 }
 
+/**
+ * Booking services that can be booked right now, for the "Varaa aika" links
+ * next to individual services. Empty without bindings or if the check fails:
+ * the link is a convenience, the booking API enforces the rule itself.
+ */
+async function bookableSlugs(): Promise<Set<string>> {
+  const cf = cloudflareEnv();
+  if (!cf) return new Set();
+  try {
+    return new Set((await bookableServices(cf.DB)).map((s) => s.slug));
+  } catch {
+    return new Set();
+  }
+}
+
 export async function loadService(slug: string, mode: ContentMode = {}) {
-  const contents = await Promise.all(serviceAreas.map((a) => load<ServiceContent>(a.slug, mode)));
+  const [contents, bookable] = await Promise.all([
+    Promise.all(serviceAreas.map((a) => load<ServiceContent>(a.slug, mode))),
+    bookableSlugs(),
+  ]);
   const index = serviceAreas.findIndex((a) => a.slug === slug);
   const content = contents[index];
   const others = serviceAreas
     .map((a, i) => ({ slug: a.slug, href: a.href, title: contents[i].title }))
     .filter((o) => o.slug !== slug);
   const [img, vid] = await Promise.all([imageResolver(), videoResolver()]);
-  return { area: serviceAreas[index], content, others, img: img as ImageResolver, vid };
+  return { area: serviceAreas[index], content, others, bookable, img: img as ImageResolver, vid };
+}
+
+/** The services directory (/palvelut): every service area with its services. */
+export async function loadServiceDirectory(mode: ContentMode = {}) {
+  const [page, ...services] = await Promise.all([
+    load<ServicesIndexContent>("palvelut", mode),
+    ...serviceAreas.map((a) => load<ServiceContent>(a.slug, mode)),
+  ]);
+  const areas: ServiceArea[] = serviceAreas.map((a, i) => ({ slug: a.slug, href: a.href, content: services[i] }));
+  return { page, areas, img: await imageResolver() };
 }
 
 export async function loadAbout(mode: ContentMode = {}) {

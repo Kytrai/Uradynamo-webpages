@@ -7,7 +7,7 @@ import { mediaItem, type MediaRow } from "@/lib/cloudflare/media";
 import { listVideos } from "@/lib/cloudflare/videos";
 import { images, type SiteImage } from "@/content/images";
 import { getPageDefinition } from "./pages";
-import type { AboutContent, ContactContent, HomeContent, ServiceContent, SettingsContent } from "./pages";
+import type { AboutContent, ContactContent, HomeContent, ServiceContent, ServicesIndexContent, SettingsContent } from "./pages";
 
 /**
  * Published content for the public site, read from D1 through the Worker's
@@ -21,6 +21,7 @@ type ContentByKey = {
   "opetus-ja-koulutus": ServiceContent;
   "fysioterapia-ja-toimintakyky": ServiceContent;
   "liike-ja-hyvinvointi": ServiceContent;
+  palvelut: ServicesIndexContent;
   uradynamo: AboutContent;
   yhteystiedot: ContactContent;
   asetukset: SettingsContent;

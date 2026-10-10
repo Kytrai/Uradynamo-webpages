@@ -1,8 +1,15 @@
 import { images, type SiteImage } from "./images";
+import type { BookingLink, ServiceStatus } from "@/lib/services/status";
 
 export type ServiceItem = {
   title: string;
   text: string;
+  /** Defaults to "available". See src/lib/services/status.ts. */
+  status?: ServiceStatus;
+  /** Estimated start for a "coming" service, e.g. "keväällä 2027". */
+  availableFrom?: string;
+  /** Booking service slug (D1 services.slug) for the "Varaa aika" link. */
+  booking?: BookingLink;
 };
 
 export type ServiceCta = {
@@ -42,8 +49,8 @@ export const serviceAreas: ServiceArea[] = [
     slug: "ura-ja-osaaminen",
     href: "/ura-ja-osaaminen",
     title: "Ura & osaaminen",
-    summary: "Selkeyttä uravalintoihin, opintoihin ja oman osaamisen sanoittamiseen.",
-    keywords: ["Uraohjaus", "Opinto-ohjaus", "Työnhaku", "Osaamisen tunnistaminen"],
+    summary: "Selkeyttä opintoihin, työnhakuun ja oman osaamisen sanoittamiseen.",
+    keywords: ["Opinto-ohjaus", "Työnhaku", "Osaamisen tunnistaminen", "Ryhmäohjaus"],
     headline: "Yhdessä kohti sinun tulevaisuuttasi.",
     lead: "Tietoa, neuvontaa ja ohjausta. Kun seuraava askel ei ole itsestään selvä, hyvä keskustelu auttaa näkemään vaihtoehdot ja tekemään päätöksen, jonka takana voi seistä.",
     image: images.career,
@@ -51,12 +58,9 @@ export const serviceAreas: ServiceArea[] = [
     itemsHeading: "Mitä teemme yhdessä",
     items: [
       {
-        title: "Uraohjaus",
-        text: "Pysähdytään nykytilanteeseen, vahvuuksiin ja toiveisiin. Rakennetaan realistinen suunnitelma seuraaviin askeliin.",
-      },
-      {
         title: "Opinto-ohjaus",
         text: "Alan valinta, jatko-opinnot, aikuiskoulutus ja hakeminen. Tuki myös silloin, kun opinnot ovat jumissa.",
+        booking: "opinto-ohjaus",
       },
       {
         title: "Työnhaku",
@@ -65,6 +69,24 @@ export const serviceAreas: ServiceArea[] = [
       {
         title: "Osaamisen tunnistaminen",
         text: "Työssä, opinnoissa ja elämässä kertynyt osaaminen näkyväksi ja sanoiksi, joita työnantaja ymmärtää.",
+      },
+      {
+        title: "Ryhmäohjaus",
+        text: "Ohjattuja pienryhmiä opintojen, työnhaun ja oman osaamisen teemoista. Sisältö sovitaan ryhmän tarpeiden mukaan.",
+      },
+      {
+        title: "Uraohjaus",
+        text: "Tukea oman osaamisen tunnistamiseen, opintojen suunnitteluun ja työelämän uusiin mahdollisuuksiin.",
+        status: "coming",
+        availableFrom: "keväällä 2027",
+        booking: "uraohjaus",
+      },
+      {
+        title: "Erityinen tuki",
+        text: "Yksilöllistä tukea opintoihin silloin, kun oppiminen vaatii lisätukea tai erityisiä järjestelyjä.",
+        status: "coming",
+        availableFrom: "keväällä 2027",
+        booking: "erityinen-tuki",
       },
     ],
     forWhom: [
@@ -76,14 +98,20 @@ export const serviceAreas: ServiceArea[] = [
       "Tapaamiset ovat luottamuksellisia keskusteluja paikan päällä tai etänä. Yksi tapaaminen voi riittää selkiyttämään tilanteen; pidempi prosessi sopii isompiin muutoksiin.",
     cta: {
       heading: "Aloitetaan keskustelulla.",
-      text: "Varaa uraohjaus tai maksuton tutustumiskeskustelu.",
+      text: "Varaa opinto-ohjaus tai maksuton tutustumiskeskustelu.",
       label: "Varaa aika",
-      href: "/ajanvaraus?palvelu=uraohjaus",
+      href: "/ajanvaraus?palvelu=opinto-ohjaus",
+    },
+    secondaryCta: {
+      heading: "Ohjausta ryhmälle?",
+      text: "Kerro ryhmästä ja tavoitteista, niin suunnitellaan sopiva kokonaisuus.",
+      label: "Kysy ryhmäohjauksesta",
+      href: "/yhteystiedot?aihe=ryhma",
     },
     meta: {
-      title: "Ura & osaaminen – uraohjaus ja opinto-ohjaus",
+      title: "Ura & osaaminen – opinto-ohjaus, työnhaku ja ryhmäohjaus",
       description:
-        "Uraohjausta, opinto-ohjausta, työnhaun tukea ja osaamisen tunnistamista. Henkilökohtaisesti paikan päällä tai etänä.",
+        "Opinto-ohjausta, työnhaun tukea, osaamisen tunnistamista ja ryhmäohjausta. Uraohjaus ja erityinen tuki tulossa keväällä 2027.",
     },
   },
   {
@@ -153,6 +181,7 @@ export const serviceAreas: ServiceArea[] = [
       {
         title: "Fysioterapia",
         text: "Tutkiminen, arvio ja hoito tuki- ja liikuntaelinten vaivoihin, kipujen hallintaan ja palautumiseen. Selkeä suunnitelma ensimmäisestä käynnistä lähtien.",
+        booking: "fysioterapia",
       },
       {
         title: "Toimintakyky",
@@ -165,6 +194,18 @@ export const serviceAreas: ServiceArea[] = [
       {
         title: "Henkilökohtainen ohjaus",
         text: "Kotiharjoitusohjelma ja ohjaus, joiden avulla edistyminen jatkuu tapaamisten välissä.",
+      },
+      {
+        title: "Hieronta",
+        text: "Lihashuoltoa ja rentoutusta kehon jännityksiin, kuormitukseen ja palautumiseen.",
+        status: "coming",
+        booking: "hieronta",
+      },
+      {
+        title: "Urheiluhieronta",
+        text: "Liikkujan lihashuoltoa harjoittelun, kilpailujen ja palautumisen tueksi.",
+        status: "coming",
+        booking: "urheiluhieronta",
       },
     ],
     forWhom: [
@@ -191,7 +232,7 @@ export const serviceAreas: ServiceArea[] = [
     href: "/liike-ja-hyvinvointi",
     title: "Liike & hyvinvointi",
     summary: "Liikuntaa ja valmennusta, joka sopii omaan elämään ja kestää aikaa.",
-    keywords: ["Liikunta", "Hyvinvointivalmennus", "Ryhmätoiminta", "Yksilöllinen ohjaus"],
+    keywords: ["Ryhmäliikunta", "Hyvinvointivalmennus", "Yksilövalmennus", "Liikunta"],
     headline: "Liikettä läpi elämän.",
     lead: "Voimaa, energiaa ja hyvää oloa. Rakennetaan tapa liikkua ja voida hyvin, joka sopii juuri sinun arkeesi.",
     image: images.movement,
@@ -199,8 +240,12 @@ export const serviceAreas: ServiceArea[] = [
     itemsHeading: "Palvelut",
     items: [
       {
+        title: "Ryhmäliikunta",
+        text: "Ohjattua ryhmäliikuntaa ja pienryhmiä työyhteisöille, yhdistyksille ja kaveriporukoille.",
+      },
+      {
         title: "Liikunta",
-        text: "Ryhmäliikuntaa, kehonhuoltoa ja liikkumisen iloa – turvallisesti ohjattuna eri lähtötasoille.",
+        text: "Kehonhuoltoa ja liikkumisen iloa – turvallisesti ohjattuna eri lähtötasoille.",
       },
       {
         title: "Hyvinvointivalmennus",
@@ -209,10 +254,7 @@ export const serviceAreas: ServiceArea[] = [
       {
         title: "Henkilökohtainen ohjaus",
         text: "Yksilövalmennus (personal training) omien tavoitteiden ja kehon mukaan.",
-      },
-      {
-        title: "Ryhmätoiminta",
-        text: "Pienryhmät ja ryhmäliikunta työyhteisöille, yhdistyksille ja kaveriporukoille.",
+        booking: "personal-training",
       },
     ],
     forWhom: [
@@ -224,20 +266,20 @@ export const serviceAreas: ServiceArea[] = [
       "Yksilövalmennus alkaa lähtötilanteen kartoituksella. Ryhmille suunnitellaan sisältö yhdessä tilaajan kanssa.",
     cta: {
       heading: "Aloita yksilövalmennus.",
-      text: "Varaa ensimmäinen tapaaminen tai kysy ryhmätoiminnasta.",
+      text: "Varaa ensimmäinen tapaaminen tai kysy ryhmäliikunnasta.",
       label: "Varaa aika",
       href: "/ajanvaraus?palvelu=personal-training",
     },
     secondaryCta: {
       heading: "Ryhmälle tai työyhteisölle?",
       text: "Kerro ryhmästä ja toiveista, niin suunnitellaan sopiva kokonaisuus.",
-      label: "Kysy ryhmätoiminnasta",
+      label: "Kysy ryhmäliikunnasta",
       href: "/yhteystiedot?aihe=ryhma",
     },
     meta: {
       title: "Liike & hyvinvointi – yksilövalmennus ja ryhmäliikunta",
       description:
-        "Liikuntaa, hyvinvointivalmennusta, yksilövalmennusta ja ryhmätoimintaa eri lähtötasoille.",
+        "Ryhmäliikuntaa, hyvinvointivalmennusta, yksilövalmennusta ja liikuntaa eri lähtötasoille.",
     },
   },
 ];

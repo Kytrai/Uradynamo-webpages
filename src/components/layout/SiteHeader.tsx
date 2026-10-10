@@ -66,7 +66,7 @@ export function SiteHeader({ instagram }: { instagram?: string | null }) {
     };
   }, [menuOpen]);
 
-  const servicesActive = serviceNav.some((l) => isActive(pathname, l.href));
+  const servicesActive = serviceNav.some((l) => isActive(pathname, l.href)) || isActive(pathname, "/palvelut");
 
   return (
     <header className="sticky top-0 z-40">
@@ -121,6 +121,15 @@ export function SiteHeader({ instagram }: { instagram?: string | null }) {
                       </Link>
                     </li>
                   ))}
+                  <li className="mt-1 border-t border-line pt-1">
+                    <Link
+                      href="/palvelut"
+                      aria-current={isActive(pathname, "/palvelut") ? "page" : undefined}
+                      className="block rounded-xl px-4 py-3 text-[0.975rem] font-semibold text-pine transition-colors hover:bg-paper-deep"
+                    >
+                      Kaikki palvelut
+                    </Link>
+                  </li>
                 </ul>
               </div>
             </li>
@@ -200,6 +209,15 @@ export function SiteHeader({ instagram }: { instagram?: string | null }) {
                 </Link>
               </li>
             ))}
+            <li className="border-b border-line">
+              <Link
+                href="/palvelut"
+                aria-current={isActive(pathname, "/palvelut") ? "page" : undefined}
+                className="flex min-h-14 items-center text-[1.125rem] font-semibold text-pine"
+              >
+                Kaikki palvelut
+              </Link>
+            </li>
           </ul>
           <ul className="mb-10 space-y-1">
             {headerNav.map((link) => (

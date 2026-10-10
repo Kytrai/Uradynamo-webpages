@@ -104,6 +104,34 @@ Vinkkejä:
 - YouTube- ja Vimeo-videoista ei ladata mitään ennen kuin kävijä painaa toistopainiketta, joten
   sivusto ei aseta niiden evästeitä etukäteen (ks. tietosuojaseloste).
 
+## Palveluiden tila: Saatavilla, Tulossa, Piilotettu
+
+Jokaisella palvelulla on palvelualueen sivulla (Sisältö → esim. *Ura & osaaminen* → Palvelut) kolme
+asetusta:
+
+- **Tila**
+  - *Saatavilla*: näkyy normaalisti ja on varattavissa (jos ajanvaraus on päällä, ks. alla).
+  - *Tulossa*: näkyy merkinnällä "Tulossa …". **Ei voi varata** – ei sivustolta eikä suoraan
+    ajanvarausjärjestelmän kautta.
+  - *Piilotettu*: ei näy sivustolla eikä hakukoneille. Ei voi varata.
+- **Arvioitu aloitus**: esim. "keväällä 2027" → merkintä *Tulossa keväällä 2027*. Tyhjä → *Tulossa pian*.
+- **Ajanvaraus**: mihin ajanvarauspalveluun palvelun *Varaa aika* -linkki vie. "Ei ajanvarausta" =
+  palvelusta kysytään yhteydenottolomakkeella.
+
+Nimen ja kuvauksen voi muokata samassa kohdassa. Muutokset näkyvät, kun painat **Julkaise**.
+
+### Tulossa olevan palvelun käyttöönotto (esim. uraohjaus keväällä 2027)
+
+1. **Sisältö → Ura & osaaminen** → palvelu *Uraohjaus*: vaihda **Tila** → *Saatavilla*,
+   tarkista nimi ja kuvaus, paina **Julkaise**.
+2. **Ajanvaraus → Palvelut** → *Uraohjaus*: rastita **Ajanvarauksessa**, tarkista kesto ja tallenna.
+
+Palvelu on varattavissa vasta, kun molemmat on tehty. Jos ajanvaraus on päällä mutta palvelu on vielä
+*Tulossa*, Palvelut-sivulla lukee "Ei vielä varattavissa". Koodia tai uutta julkaisua ei tarvita.
+
+Kaikki palvelut näkyvät myös sivulla **/palvelut** (Kaikki palvelut), jonka otsikkoa ja ingressiä
+muokataan kohdassa Sisältö → *Kaikki palvelut*.
+
 ## Ajanvaraus
 
 - **Kalenteri**: viikon varaukset, aukioloajat ja estot. Selaa viikkoja painikkeilla.
@@ -114,8 +142,9 @@ Vinkkejä:
   viestien tilan ja tapahtumahistorian.
   - **Peru varaus**: kirjoita halutessasi syy ja valitse, lähetetäänkö asiakkaalle peruutusilmoitus.
   - Jos viesti on jäänyt lähettämättä, paina **Lähetä nyt**.
-- **Palvelut**: palvelun nimi, kuvaus, kesto ja tauot ennen/jälkeen. Muutos koskee vain uusia
-  varauksia. Poista palvelu käytöstä poistamalla valinta "Varattavissa verkossa".
+- **Palvelut**: palvelun nimi, kuvaus ja kesto. Muutos koskee vain uusia varauksia. Ota palvelu
+  ajanvaraukseen tai pois rastilla **Ajanvarauksessa**. Tulossa- tai Piilotettu-tilassa olevaa palvelua
+  ei voi varata, vaikka rasti olisi päällä (ks. *Palveluiden tila* yllä).
 - **Aukioloajat**: viikoittaiset ajat. Lounastauon saat lisäämällä samalle päivälle kaksi aikaa (esim. 9–12 ja 13–17).
 - **Poikkeuspäivät**: lomat ja estetyt päivät sekä *poikkeusaukiolot* (esim. lauantain erityisaika).
   Poikkeusaukiolo korvaa kyseisen päivän normaalit aukioloajat.

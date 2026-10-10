@@ -12,7 +12,7 @@ import { videoOption } from './cms/VideosField';
 import { inputClass, PageHeader, Card } from './ui';
 
 type Booking = {id:string;service_name:string;customer_name:string;customer_email:string;customer_phone:string|null;starts_at:number;status:string;notes:string|null};
-type Service = {id:string;slug:string;name:string;description:string;duration_minutes:number;active:number};
+type Service = {id:string;slug:string;name:string;description:string;duration_minutes:number;active:number;heldBack?:boolean};
 type Rule = {id:string;weekday:number;start_time:string;end_time:string};
 type Exception = {id:string;date:string;kind:string;start_time:string|null;end_time:string|null;reason:string};
 type Job = {id:string;event_type:string;status:string;attempts:number;last_error:string|null};
@@ -100,7 +100,7 @@ export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string
     </Card><Card title="Lisää varaus"><form className="grid gap-4" onSubmit={e => {
       e.preventDefault(); const f = new FormData(e.currentTarget);
       void run(() => adminApi('/api/admin/bookings',{service:f.get('service'),date:f.get('date'),time:f.get('time'),name:f.get('name'),email:f.get('email'),phone:f.get('phone') || undefined,idempotencyKey:crypto.randomUUID()}),'Varaus vahvistettu.');
-    }}><label>Palvelu<select name="service" className={inputClass}>{allServices.filter(s => s.active).map(s => <option key={s.id} value={s.slug}>{s.name}</option>)}</select></label>
+    }}><label>Palvelu<select name="service" className={inputClass}>{allServices.filter(s => s.active && !s.heldBack).map(s => <option key={s.id} value={s.slug}>{s.name}</option>)}</select></label>
       <label>Päivä<input name="date" type="date" required className={inputClass} /></label><label>Aika (Suomen aika)<input name="time" type="time" required className={inputClass} /></label>
       <label>Nimi<input name="name" required className={inputClass} /></label><label>Sähköposti<input name="email" type="email" required className={inputClass} /></label><label>Puhelin (valinnainen)<input name="phone" className={inputClass} /></label>
       <button disabled={busy} className={btn}>Vahvista varaus</button><p>Ajan täytyy olla aukioloaikojen sisällä ja vapaa.</p></form></Card></>}
@@ -121,8 +121,12 @@ export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string
         <label>Päivä<input name="date" type="date" required className={inputClass} /></label><select aria-label="Poikkeuspäivän tyyppi" name="kind" className={inputClass}><option value="closed">Suljettu</option><option value="open">Lisää aukioloaika</option></select><label><input type="checkbox" name="wholeDay" /> Sulje koko päivä</label>
         <label>Alkamisaika<input name="start" type="time" className={inputClass} /></label><label>Päättymisaika<input name="end" type="time" className={inputClass} /></label><label>Selite<input name="reason" maxLength={200} className={inputClass} /></label><button disabled={busy} className={btn}>Lisää poikkeus</button></form>
     </Card></>}
+    {section === 'services' && <Card title="Näin palvelu otetaan käyttöön"><ol className="list-decimal space-y-2 pl-5">
+      <li>Avaa palvelun sivu kohdasta <strong>Sisältö</strong> (esim. Ura &amp; osaaminen) ja vaihda palvelun <strong>Tila</strong> arvoon <strong>Saatavilla</strong>. Valitse kohtaan <strong>Ajanvaraus</strong> oikea ajanvarauspalvelu ja paina <strong>Julkaise</strong>.</li>
+      <li>Rastita alta saman palvelun kohta <strong>Ajanvarauksessa</strong> ja tallenna.</li></ol>
+      <p className="mt-3 text-sm text-ink-soft">Tulossa- tai piilotettu-tilassa olevaa palvelua ei voi varata, vaikka ajanvaraus olisi päällä.</p></Card>}
     {section === 'services' && allServices.map(s => <Card key={s.id} title={s.name}><form className="grid gap-3" onSubmit={e => {e.preventDefault();const f = new FormData(e.currentTarget);void run(() => adminApi('/api/admin/services',{id:s.id,name:f.get('name'),description:f.get('description'),duration:Number(f.get('duration')),active:f.get('active') === 'on'}));}}>
-      <label>Nimi<input name="name" defaultValue={s.name} required className={inputClass} /></label><label>Kuvaus<textarea name="description" defaultValue={s.description} className={inputClass} /></label><label>Kesto (minuuttia)<input name="duration" type="number" min={5} max={480} defaultValue={s.duration_minutes} className={inputClass} /></label><label><input name="active" type="checkbox" defaultChecked={!!s.active} /> Ajanvarauksessa</label><button disabled={busy} className={btn}>Tallenna palvelu</button></form></Card>)}
+      <label>Nimi<input name="name" defaultValue={s.name} required className={inputClass} /></label><label>Kuvaus<textarea name="description" defaultValue={s.description} className={inputClass} /></label><label>Kesto (minuuttia)<input name="duration" type="number" min={5} max={480} defaultValue={s.duration_minutes} className={inputClass} /></label><label><input name="active" type="checkbox" defaultChecked={!!s.active} /> Ajanvarauksessa</label>{s.heldBack && <p role="note" className="rounded-xl bg-paper-deep p-3 text-sm">Ei vielä varattavissa: palvelu on sivustolla tilassa Tulossa tai Piilotettu. Vaihda tila Saatavilla-tilaan palvelun sivulla ja julkaise.</p>}<button disabled={busy} className={btn}>Tallenna palvelu</button></form></Card>)}
     {section === 'settings' && <Card title="Ajanvarauksen säännöt"><form className="grid gap-4" onSubmit={e => {e.preventDefault();void run(() => adminApi('/api/admin/settings',settings));}}>
       <label>Aikaväli<select className={inputClass} value={settings.step} onChange={e => setSettings({...settings,step:Number(e.target.value)})}>{[5,10,15,20,30,60].map(n => <option key={n} value={n}>{n} minuuttia</option>)}</select></label>
       <label>Vähimmäisennakko (minuuttia)<input type="number" min={0} max={43200} value={settings.notice} onChange={e => setSettings({...settings,notice:Number(e.target.value)})} className={inputClass} /></label>

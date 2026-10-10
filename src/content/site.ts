@@ -13,7 +13,7 @@ export const site = {
   /** Handwritten signature line used in the brand artwork. */
   signature: "Enemmän mahdollisuuksia sinulle.",
   shortDescription:
-    "UraDynamo yhdistää uraohjauksen, opetuksen, fysioterapian ja hyvinvointivalmennuksen. Autamme ihmisiä ja organisaatioita eteenpäin.",
+    "UraDynamo yhdistää ohjauksen, opetuksen, fysioterapian ja hyvinvointivalmennuksen. Autamme ihmisiä ja organisaatioita eteenpäin.",
   locale: "fi_FI",
   language: "fi",
 

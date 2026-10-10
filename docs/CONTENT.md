@@ -10,7 +10,7 @@ ylläpidosta, ja se toimii varmistuksena virhetilanteissa:
 | --- | --- |
 | `site.ts` | yritystiedot, tagline, motto, Instagram, navigaatio |
 | `home.ts` | etusivun hero, UraDynamo-ajatus, CTA:t |
-| `services.ts` | neljä palvelualuetta: otsikot, tekstit, CTA:t, metatiedot |
+| `services.ts` | neljä palvelualuetta: otsikot, tekstit, palvelut ja niiden tila (Saatavilla/Tulossa/Piilotettu), CTA:t, metatiedot |
 | `about.ts` | asiantuntijaesittely ja toimintafilosofia |
 | `booking.ts` | ajanvarauksen säännöt (ennakkoaika, aikaikkuna) ja tekstit |
 | `legal.ts` | tietosuojaselosteen ja ajanvarausehtojen asetukset |
@@ -41,8 +41,11 @@ Oletuskuvien vaihtaminen koodissa:
    `width`, `height` ja `alt`.
 3. `position` säätää rajausta (esim. `"50% 30%"`).
 
-Next.js optimoi kuvat automaattisesti (AVIF/WebP, responsiiviset koot). Jos kuvaa ei
-saada ladattua, tilalla näkyy brändätty placeholder.
+Kuvakoot: Unsplash-stock-kuvat haetaan laitteen tarvitsemassa koossa ja WebP/AVIF-muodossa
+(`src/lib/image-loader.ts`, responsiivinen `srcset`). Ylläpidosta ladatut kuvat pienennetään
+selaimessa ennen latausta (enintään 2400 px) ja tarjoillaan sellaisenaan. Rajaus säilyy
+kohdepisteen (focal point) avulla kaikissa leikkauksissa. Jos kuvaa ei saada ladattua, tilalla
+näkyy brändätty placeholder.
 
 **Nykytila:** palvelualueiden ja yleiskuvien paikalla on Unsplash-stock-kuvat
 (väliaikaisia). Asiantuntijaosioissa on Johannan omat kuvat brändimateriaalista
@@ -51,6 +54,13 @@ Ne ovat resoluutioltaan kohtuullisia, ja ne kannattaa korvata ammattikuvilla.
 Brändimateriaalin somekuvia ei käytetty, koska niissä on tekstiä ja ne ovat liian pienikokoisia.
 
 ## Vahvistettavat tiedot
+
+Palvelut (asiakaspalaute 2026-10), vahvistettava asiakkaalta ennen julkaisua:
+
+- [ ] Opinto-ohjaus näkyy varattavana – onko siihen tarvittava pätevyys vai siirretäänkö *Tulossa*-tilaan?
+- [ ] Ryhmäohjauksen sijoitus (Ura & osaaminen) ja kuvaus
+- [ ] Hieronta / urheiluhieronta: milloin ajanvaraus avataan ja millä ammattinimikkeellä
+- [ ] Asiantuntijan "Ohjaus"-rivi (UraDynamo-sivu): "Opinto- ja työelämäohjauksen kokemus"
 
 Nämä puuttuvat tai on päätelty annetusta materiaalista. Täydennä ylläpidossa (Asetukset → Perustiedot ja some,
 UraDynamo-sivu) tai `src/content/`-tiedostoihin:
