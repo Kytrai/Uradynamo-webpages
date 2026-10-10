@@ -68,35 +68,85 @@ $env:Path = "C:\Program Files\Git\cmd;$env:Path"
    the details come from `GET /api/admin/contacts/:id` behind the admin session.
    No customer name, email, phone or message text is put in any URL.
 
-## Production deploy lock (incident 2026-10-07)
+## Automatic production release (normal path)
 
-**What happened.** The Cloudflare Git integration (*Workers Builds*) is connected to the
-production Worker `uradynamo-webpages`, and every push to `ccr-e59b745f-7jl4vp` was built
-and deployed to production within about 2 minutes (GitHub check run "Workers Builds:
-uradynamo-webpages", dashboard path `…/uradynamo-webpages/production/builds/…`). The
-calendar code therefore reached production from 08:00Z, before migration 0005 (applied
-16:15Z), and the booking-times API returned 503. After the verified release (`80021a75`,
-`cdb34fd`) the next push (`839b437`) replaced it again (`4680cc8b`).
+Model: **merge or push to `main` → Workers Builds build → quality gates → automatic deploy
+→ production smoke** (automatic rollback on an application failure). No manual approval.
 
-**Repo guard (this branch).** `wrangler.jsonc` is local-only and not deployable, so a
-Git-triggered `wrangler deploy` / `opennextjs-cloudflare deploy` fails instead of replacing
-production. `npm run deploy` refuses. `npm run release:production` is the only path, with
-the checks listed in AGENTS.md. Until this guard is on the production branch, **every push
-to that branch still deploys production**.
+### Cloudflare settings (Workers & Pages → `uradynamo-webpages` → Settings → Builds)
 
-**Owner action in the Cloudflare dashboard (required, cannot be done with the CLI token):**
-Workers & Pages → `uradynamo-webpages` → Settings → Build →
-- either **Disconnect** the Git repository (recommended: releases only via
-  `npm run release:production`),
-- or keep it for previews only: set *Branch control → Production branch* to a branch
-  nobody pushes to (e.g. `production-release`), and **turn off "Enable automatic production
-  branch deployments"**. Non-production branch builds may stay on. They only upload
-  preview versions (`wrangler versions upload`) and do not change live traffic.
+| Setting | Value |
+| --- | --- |
+| Git repository | `arcticpearl-tech/Uradynamo-webpages` (stays connected) |
+| Production branch | `main` (the old working branch `ccr-e59b745f-7jl4vp` is still allowed by the guard until retired) |
+| Root directory | `/` |
+| Build command | `npm run ci:production:build` |
+| Deploy command | `npm run ci:production:deploy` |
+| Build token permissions | default Workers Builds token **plus D1 read** (the guard reads `d1_migrations` and `d1 info`) |
 
-Check afterwards: push a harmless commit to a feature branch and confirm that
-`npx wrangler deployments list --name uradynamo-webpages` shows no new deployment.
+`ci:production:build` = `npm run typecheck && npm run lint && npm test && opennextjs-cloudflare build -c wrangler.production.jsonc`.
+`ci:production:deploy` = `scripts/release-production.mjs --ci-deploy`:
+guard → `opennextjs-cloudflare deploy -c wrangler.production.jsonc` → 15 s → `scripts/production-smoke.mjs`.
+Both use `wrangler.production.jsonc`, so the production D1, R2, queue (producer +
+consumer), cron and `APP_BASE_URL` bindings are exactly the production ones. Secrets are
+not in the config; they stay as set on the Worker.
 
-## Release order
+Set or check them from this machine with the scoped token (below):
+
+```powershell
+node scripts/cloudflare-builds.mjs status      # triggers, commands, recent builds
+node scripts/cloudflare-builds.mjs configure   # sets the two commands on the production trigger
+node scripts/cloudflare-builds.mjs logs <build-uuid>
+```
+
+### Workers Builds API token (owner, once)
+
+The Wrangler OAuth login has no Builds scope, so the Builds API needs a scoped API token:
+
+1. Cloudflare dashboard → My Profile → **API Tokens** → *Create Token* → *Create Custom Token*.
+2. Name `uradynamo-workers-builds-config`. Permissions (Account, account
+   `16945ab3a63add670c69246f14f317a5` only): **Workers Builds Configuration: Edit**,
+   **Workers Scripts: Read**. No zone permissions. Optional TTL (e.g. 90 days).
+3. Store it in your user environment, never in a file, chat or the repo
+   (PowerShell, then open a new terminal):
+   `[Environment]::SetEnvironmentVariable("CLOUDFLARE_BUILDS_API_TOKEN", (Read-Host -AsSecureString "token" | ConvertFrom-SecureString -AsPlainText), "User")`
+4. Revoke it in the same dashboard page when no longer needed.
+
+### What the guard refuses in CI (fails the build, nothing deployed)
+
+- a branch other than `main` / `ccr-e59b745f-7jl4vp`, or another Cloudflare account;
+- a checked-out commit different from the built commit; tracked files changed by the build;
+- a production config that does not name the pinned Worker / account / D1, or contains test overrides;
+- **production D1 missing any migration in `migrations/`** (or unreadable), or having migrations the code does not know.
+
+### Releases that need a D1 migration (the only manual step)
+
+1. Merge the change. Its build stops at the guard with "PRODUCTION DEPLOY BLOCKED:
+   Application requires migration NNNN…"; production stays on the previous version.
+2. Back up and apply the migration (sections 2–5 of the release order below, with
+   `-c wrangler.production.jsonc`).
+3. Re-run the failed build (dashboard → Builds → *Retry*), or push the next commit. The guard now passes.
+
+### After every automatic release
+
+The deploy log ends with `RELEASE OK: <sha> live as <version>` and the smoke results.
+`SMOKE FAILED (application)` → it rolled back to the previous version (log says which).
+`SMOKE INCONCLUSIVE: only Cloudflare Error 1102` → known Free-plan CPU limit, not rolled back; check the site.
+Read-only check any time: `npm run smoke:production`.
+
+### Incident 2026-10-07 (why the guard exists)
+
+Workers Builds deployed every push of the working branch to production while the deploy
+command used the root config; calendar code reached production before migration 0005
+(booking-times API 503) and later an unverified tip replaced the verified release. The
+root `wrangler.jsonc` was then made local-only, which made those builds fail closed, and
+the release moved to the guarded commands above.
+
+## Owner emergency release (manual, exceptional)
+
+Use only if Workers Builds is unavailable. Same checks plus explicit authorisation.
+
+### Manual release order
 
 ### 1. Verify the canonical SHA
 
@@ -227,6 +277,8 @@ Watch for 5xx on `/api/booking*` and `/api/admin/*`, `server.exception` log even
 outbox `failed`, DLQ growth. Spot-check the calendar once more.
 
 ## ROLLBACK APPLICATION
+
+Roll back only to a **recorded, verified** version (deploy logs print `RELEASE OK … live as <version>`). Workers Builds history also contains failed or unverified uploads; never promote one of those.
 
 Return the Worker to the previous version. Data and bindings are untouched.
 

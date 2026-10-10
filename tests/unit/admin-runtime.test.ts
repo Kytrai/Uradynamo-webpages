@@ -199,10 +199,14 @@ describe('password sign-in', () => {
     expect(await db.prepare('SELECT failed_attempts FROM admin_users WHERE id = ?').bind(id).first('failed_attempts')).toBe(0);
   });
   it('limits sign-in attempts per IP address (10 per 15 minutes)', async () => {
+    // The limiter uses fixed 15-minute windows of the Worker's real clock. All 11
+    // attempts must land in ONE window, so never start in the last 15 s of one.
+    const windowMs = 15 * 60_000, left = windowMs - (Date.now() % windowMs);
+    if (left < 15_000) await new Promise((r) => setTimeout(r, left + 500));
     for (let i = 0;i < 10;i++) expect((await login(`x${i}@example.com`,'väärä')).status).toBe(401);
     const limited = await login('x@example.com','väärä');
     expect(limited.status).toBe(429); expect(limited.json.error).toBe('rate_limited');
-  });
+  }, 40_000);
   it('works while email (Resend) is not configured; the email link then reports it honestly', async () => {
     const otherDb = await noEmail.getD1Database('DB') as unknown as D1Database;
     await otherDb.prepare('DELETE FROM rate_limits').run();

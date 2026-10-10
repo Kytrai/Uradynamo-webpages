@@ -1,17 +1,25 @@
 // Production release guard. Pure checks with injectable git/wrangler runners so
 // every refusal path is unit-tested (tests/unit/release-guard.test.ts).
 //
-// A production deploy is allowed ONLY when ALL of these hold:
-//   A  URADYNAMO_PRODUCTION_RELEASE=YES
-//   B  URADYNAMO_RELEASE_SHA=<full 40-hex SHA>
-//   C  git HEAD === URADYNAMO_RELEASE_SHA
-//   D  git working tree clean (tracked AND untracked, ignored files excepted)
-//   E  Wrangler is signed in to the pinned production Cloudflare account
-//   F  the production config names the pinned Worker and D1 database, and the
-//      Worker and the D1 database exist on that account
+// Production is released AUTOMATICALLY by Cloudflare Workers Builds from the
+// production branch (see AGENTS.md). Two ways to be authorised; everything from
+// C on applies to both:
+//   CI     the Workers Builds build of a production branch: WORKERS_CI=1,
+//          WORKERS_CI_BRANCH in PRODUCTION.ciBranches, CLOUDFLARE_ACCOUNT_ID =
+//          the pinned account. Release SHA = the built commit
+//          (WORKERS_CI_COMMIT_SHA, else HEAD). This is the normal path.
+//   LOCAL  owner-only emergency path:
+//          A  URADYNAMO_PRODUCTION_RELEASE=YES
+//          B  URADYNAMO_RELEASE_SHA=<full 40-hex SHA>
+//          A plain local run (an accidental `release:production`) is refused.
+//   C  git HEAD === the release SHA
+//   D  git working tree clean (CI: tracked files; local: tracked and untracked)
+//   E  (local) Wrangler is signed in to the pinned production account
+//   F  the production config names the pinned Worker, account and D1 database,
+//      has no local test overrides, and the Worker and D1 exist on the account
 //   G  production D1 already has EVERY migration in migrations/ at this SHA
 //      (application code is never deployed ahead of its schema) and no
-//      migration this SHA does not know about
+//      migration this SHA does not know about. Fails closed if unreadable.
 // The identifiers are pinned here, not read from the config, so editing a
 // config file cannot redirect a release.
 
@@ -21,9 +29,22 @@ export const PRODUCTION = Object.freeze({
   d1Name: 'uradynamo-prod',
   d1Id: '00ef88e3-ae18-4769-9624-896b0d754316',
   config: 'wrangler.production.jsonc',
+  // Branches whose Workers Builds production build may deploy. `main` is the
+  // production branch; the old working branch stays allowed until it is retired.
+  ciBranches: Object.freeze(['main', 'ccr-e59b745f-7jl4vp']),
 });
 
 const SHA_RE = /^[0-9a-f]{40}$/;
+
+/** The Workers Builds context, or null outside Cloudflare CI. */
+export function ciContext(env) {
+  if (env.WORKERS_CI !== '1') return null;
+  return {
+    branch: env.WORKERS_CI_BRANCH ?? '',
+    account: env.CLOUDFLARE_ACCOUNT_ID ?? '',
+    sha: (env.WORKERS_CI_COMMIT_SHA ?? '').trim().toLowerCase(),
+  };
+}
 
 /** Parse a JSON array printed by `wrangler ... --json` (Wrangler may print a banner first). */
 export function parseWranglerJson(stdout) {
@@ -58,33 +79,50 @@ export function migrationVerdict(required, applied) {
   return { ok: true, message: `migrations: production D1 has all ${required.length} required (${level(required)})` };
 }
 
+const statusArgs = (ci) => (ci ? ['status', '--porcelain', '--untracked-files=no'] : ['status', '--porcelain']);
+
 /**
  * Run every check. deps:
  *   git(args[]) -> string (stdout, trimmed)        throws on failure
  *   wrangler(args[]) -> { status, stdout, stderr } never throws
  *   readText(path) -> string
  *   listMigrationFiles() -> string[]
- * Returns { ok, failures: string[], passed: string[], sha }.
+ * Returns { ok, failures: string[], passed: string[], sha, ci }.
  */
 export async function preflight(env, deps) {
   const failures = [], passed = [];
   const fail = (m) => { failures.push(m); return false; };
   const pass = (m) => { passed.push(m); return true; };
+  const ci = ciContext(env);
+  let sha;
 
-  // A + B: explicit authorisation and intended SHA.
-  if (env.URADYNAMO_PRODUCTION_RELEASE !== 'YES') {
-    fail('PRODUCTION DEPLOY BLOCKED: URADYNAMO_PRODUCTION_RELEASE=YES is not set. Production is released only on explicit owner instruction.');
-  } else pass('authorisation: URADYNAMO_PRODUCTION_RELEASE=YES');
-  const sha = (env.URADYNAMO_RELEASE_SHA ?? '').trim().toLowerCase();
-  if (!SHA_RE.test(sha)) fail('PRODUCTION DEPLOY BLOCKED: URADYNAMO_RELEASE_SHA must be the full 40-character SHA approved for release.');
-  else pass(`intended SHA: ${sha}`);
-  if (failures.length) return { ok: false, failures, passed, sha };
+  // Authorisation and release SHA.
+  if (ci) {
+    if (!PRODUCTION.ciBranches.includes(ci.branch)) {
+      fail(`PRODUCTION DEPLOY BLOCKED: Workers Builds branch "${ci.branch}" is not a production branch (${PRODUCTION.ciBranches.join(', ')}).`);
+    } else pass(`authorisation: Cloudflare Workers Builds, production branch ${ci.branch}`);
+    if (ci.account !== PRODUCTION.accountId) {
+      fail(`PRODUCTION DEPLOY BLOCKED: CI account ${ci.account || '(unset)'} is not the production account ${PRODUCTION.accountId}.`);
+    } else pass(`Cloudflare account ${PRODUCTION.accountId} (CI)`);
+    sha = ci.sha || deps.git(['rev-parse', 'HEAD']).toLowerCase();
+    if (!SHA_RE.test(sha)) fail('PRODUCTION DEPLOY BLOCKED: cannot determine the built commit SHA.');
+    else pass(`release SHA (built commit): ${sha}`);
+  } else {
+    if (env.URADYNAMO_PRODUCTION_RELEASE !== 'YES') {
+      fail('PRODUCTION DEPLOY BLOCKED: this is not a Cloudflare Workers Builds production build, and URADYNAMO_PRODUCTION_RELEASE=YES is not set. '
+        + 'Production is released automatically from the production branch; a local release is an owner-only emergency path.');
+    } else pass('authorisation: URADYNAMO_PRODUCTION_RELEASE=YES (local emergency path)');
+    sha = (env.URADYNAMO_RELEASE_SHA ?? '').trim().toLowerCase();
+    if (!SHA_RE.test(sha)) fail('PRODUCTION DEPLOY BLOCKED: URADYNAMO_RELEASE_SHA must be the full 40-character SHA approved for release.');
+    else pass(`intended SHA: ${sha}`);
+  }
+  if (failures.length) return { ok: false, failures, passed, sha, ci: Boolean(ci) };
 
   // C + D: exact commit, clean tree.
   const head = deps.git(['rev-parse', 'HEAD']).toLowerCase();
-  if (head !== sha) fail(`PRODUCTION DEPLOY BLOCKED: HEAD is ${head}, but the approved release is ${sha}. Check out exactly the approved SHA (never a branch tip).`);
-  else pass('HEAD matches the approved SHA');
-  const dirty = deps.git(['status', '--porcelain']);
+  if (head !== sha) fail(`PRODUCTION DEPLOY BLOCKED: HEAD is ${head}, but the release is ${sha}. Release exactly the approved/built SHA (never another branch tip).`);
+  else pass('HEAD matches the release SHA');
+  const dirty = deps.git(statusArgs(ci));
   if (dirty) fail(`PRODUCTION DEPLOY BLOCKED: working tree is not clean:\n${dirty}`);
   else pass('working tree clean');
 
@@ -101,16 +139,18 @@ export async function preflight(env, deps) {
     } else pass(`config ${PRODUCTION.config}: worker ${name}, D1 ${dbName}`);
     if (/RESEND_API_URL|TURNSTILE_VERIFY_URL/.test(config)) fail('PRODUCTION DEPLOY BLOCKED: production config contains local test overrides (RESEND_API_URL / TURNSTILE_VERIFY_URL).');
   }
-  if (failures.length) return { ok: false, failures, passed, sha };
+  if (failures.length) return { ok: false, failures, passed, sha, ci: Boolean(ci) };
 
-  // E: signed-in Cloudflare account.
-  const who = deps.wrangler(['whoami']);
-  const accounts = [...`${who.stdout}`.matchAll(/\b([0-9a-f]{32})\b/g)].map((m) => m[1]);
-  if (who.status !== 0 || !accounts.includes(PRODUCTION.accountId)) {
-    fail(`PRODUCTION DEPLOY BLOCKED: Wrangler is not signed in to the production Cloudflare account ${PRODUCTION.accountId} (found: ${accounts.join(', ') || 'none'}).`);
-    return { ok: false, failures, passed, sha };
+  // E (local only): signed-in Cloudflare account. In CI the account comes from the build.
+  if (!ci) {
+    const who = deps.wrangler(['whoami']);
+    const accounts = [...`${who.stdout}`.matchAll(/\b([0-9a-f]{32})\b/g)].map((m) => m[1]);
+    if (who.status !== 0 || !accounts.includes(PRODUCTION.accountId)) {
+      fail(`PRODUCTION DEPLOY BLOCKED: Wrangler is not signed in to the production Cloudflare account ${PRODUCTION.accountId} (found: ${accounts.join(', ') || 'none'}).`);
+      return { ok: false, failures, passed, sha, ci: false };
+    }
+    pass(`Cloudflare account ${PRODUCTION.accountId}`);
   }
-  pass(`Cloudflare account ${PRODUCTION.accountId}`);
 
   // F (remote): Worker and D1 exist on that account.
   const deployments = deps.wrangler(['deployments', 'list', '--name', PRODUCTION.worker, '--json']);
@@ -125,9 +165,9 @@ export async function preflight(env, deps) {
   const info = deps.wrangler(['d1', 'info', PRODUCTION.d1Name, '--json']);
   let d1Ok = false;
   try { d1Ok = info.status === 0 && parseWranglerJson(info.stdout).uuid === PRODUCTION.d1Id; } catch { d1Ok = false; }
-  if (!d1Ok) fail(`PRODUCTION DEPLOY BLOCKED: D1 ${PRODUCTION.d1Name} (${PRODUCTION.d1Id}) not found on the production account.`);
+  if (!d1Ok) fail(`PRODUCTION DEPLOY BLOCKED: D1 ${PRODUCTION.d1Name} (${PRODUCTION.d1Id}) not readable on the production account (CI: the build token needs D1 read).`);
   else pass(`production D1 ${PRODUCTION.d1Name} ${PRODUCTION.d1Id}`);
-  if (failures.length) return { ok: false, failures, passed, sha };
+  if (failures.length) return { ok: false, failures, passed, sha, ci: Boolean(ci) };
 
   // G: schema first, code second.
   const required = requiredMigrations(deps.listMigrationFiles());
@@ -139,7 +179,7 @@ export async function preflight(env, deps) {
     const verdict = migrationVerdict(required, applied);
     if (verdict.ok) pass(verdict.message); else fail(verdict.message);
   }
-  return { ok: failures.length === 0, failures, passed, sha };
+  return { ok: failures.length === 0, failures, passed, sha, ci: Boolean(ci) };
 }
 
 /**
@@ -157,10 +197,10 @@ export function deployWranglerArgs(sha) {
 }
 
 /** Re-check right before deploy: same SHA, still clean (nothing changed during the build). */
-export function recheckBeforeDeploy(sha, deps) {
+export function recheckBeforeDeploy(sha, deps, ci = false) {
   const head = deps.git(['rev-parse', 'HEAD']).toLowerCase();
   if (head !== sha) return `PRODUCTION DEPLOY BLOCKED: HEAD changed during the release (${sha} -> ${head}). Abort.`;
-  const dirty = deps.git(['status', '--porcelain']);
+  const dirty = deps.git(statusArgs(ci));
   if (dirty) return `PRODUCTION DEPLOY BLOCKED: working tree changed during the build:\n${dirty}`;
   return null;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deployWranglerArgs, migrationVerdict, preflight, PRODUCTION, recheckBeforeDeploy, requiredMigrations } from '../../scripts/release-guard.mjs';
+import { ciContext, deployWranglerArgs, migrationVerdict, preflight, PRODUCTION, recheckBeforeDeploy, requiredMigrations } from '../../scripts/release-guard.mjs';
 
 // Production deploy guard: every refusal path, with mocked git/wrangler.
 const SHA = 'cdb34fd2482e89608a11e5e31303e9831d04f2f4';
@@ -46,7 +46,7 @@ describe('production deploy guard', () => {
     expect((await preflight({ URADYNAMO_PRODUCTION_RELEASE: 'YES', URADYNAMO_RELEASE_SHA: 'cdb34fd' }, deps())).ok).toBe(false);
     const tip = await preflight(authorised, deps({ head: 'e2679442887d5ef0d05303e833635c85b98e44e9' }));
     expect(tip.ok).toBe(false);
-    expect(tip.failures.join()).toMatch(/HEAD is e2679442.*approved release is cdb34fd/);
+    expect(tip.failures.join()).toMatch(/HEAD is e2679442.*release is cdb34fd/);
   });
 
   it('C: refuses a dirty working tree (tracked or untracked changes)', async () => {
@@ -102,6 +102,67 @@ describe('production deploy guard', () => {
   it('derives the required level from the migrations directory', () => {
     expect(requiredMigrations(['0005_recurring_calendar.sql', 'notes.md', '0001_cloudflare.sql'])).toEqual(['0001_cloudflare.sql', '0005_recurring_calendar.sql']);
     expect(migrationVerdict(MIGRATIONS, MIGRATIONS).ok).toBe(true);
+  });
+});
+
+describe('automatic release from Cloudflare Workers Builds (CI mode)', () => {
+  const ci = { WORKERS_CI: '1', WORKERS_CI_BRANCH: 'main', CLOUDFLARE_ACCOUNT_ID: PRODUCTION.accountId, WORKERS_CI_COMMIT_SHA: SHA };
+
+  it('authorises the production-branch build of the production account without manual flags', async () => {
+    const d = deps();
+    const r = await preflight(ci, d);
+    expect(r.failures).toEqual([]);
+    expect(r.ok).toBe(true);
+    expect(r.ci).toBe(true);
+    expect(r.passed.join(' | ')).toMatch(/Cloudflare Workers Builds, production branch main/);
+    // The CI token's account comes from the build env: no interactive whoami.
+    expect(d.calls.some((c) => c[0] === 'whoami')).toBe(false);
+  });
+
+  it('also allows the old working branch until it is retired, nothing else', async () => {
+    expect((await preflight({ ...ci, WORKERS_CI_BRANCH: 'ccr-e59b745f-7jl4vp' }, deps())).ok).toBe(true);
+    for (const branch of ['feature/x', 'ci-gates-fix', 'rc/main-2026-10-08', '']) {
+      const r = await preflight({ ...ci, WORKERS_CI_BRANCH: branch }, deps());
+      expect(r.ok).toBe(false);
+      expect(r.failures.join()).toMatch(/is not a production branch/);
+    }
+  });
+
+  it('refuses a CI build for another Cloudflare account', async () => {
+    const r = await preflight({ ...ci, CLOUDFLARE_ACCOUNT_ID: 'ffffffffffffffffffffffffffffffff' }, deps());
+    expect(r.ok).toBe(false);
+    expect(r.failures.join()).toMatch(/not the production account/);
+  });
+
+  it('refuses when the checked-out commit is not the built commit', async () => {
+    const r = await preflight(ci, deps({ head: 'e2679442887d5ef0d05303e833635c85b98e44e9' }));
+    expect(r.ok).toBe(false);
+    expect(r.failures.join()).toMatch(/HEAD is e2679442.*release is cdb34fd/);
+  });
+
+  it('still refuses code ahead of the production schema, or unreadable migration state', async () => {
+    const behind = await preflight(ci, deps({ applied: MIGRATIONS.slice(0, 4) }));
+    expect(behind.ok).toBe(false);
+    expect(behind.failures.join(' | ')).toContain('Application requires migration 0005 (0005_recurring_calendar.sql), but production D1 is at 0004.');
+    expect((await preflight(ci, deps({ migrationsReadFails: true }))).ok).toBe(false);
+  });
+
+  it('CI ignores untracked build output but not tracked changes', async () => {
+    const seen: string[][] = [];
+    const d = deps({ dirty: '' });
+    const git = d.git;
+    d.git = (args: string[]) => { seen.push(args); return git(args); };
+    expect((await preflight(ci, d)).ok).toBe(true);
+    expect(seen).toContainEqual(['status', '--porcelain', '--untracked-files=no']);
+    expect((await preflight(ci, deps({ dirty: ' M src/lib/validation.ts' }))).ok).toBe(false);
+  });
+
+  it('a plain local run (no CI, no owner flags) is refused: no accidental local production deploy', async () => {
+    const r = await preflight({}, deps());
+    expect(r.ok).toBe(false);
+    expect(r.failures.join()).toMatch(/not a Cloudflare Workers Builds production build, and URADYNAMO_PRODUCTION_RELEASE=YES is not set/);
+    expect(ciContext({ WORKERS_CI: '0' })).toBeNull();
+    expect(ciContext({})).toBeNull();
   });
 });
 

@@ -1,30 +1,41 @@
-# ⛔ PRODUCTION DEPLOYMENT POLICY — READ BEFORE ANY DEPLOY, PUSH OR WRANGLER COMMAND
+# ⛔ PRODUCTION RELEASE POLICY: READ BEFORE ANY PUSH, MERGE OR WRANGLER COMMAND
 
 UraDynamo production is the Cloudflare Worker `uradynamo-webpages` with D1 `uradynamo-prod`.
-It holds real customer bookings. These rules apply to every person and coding agent:
+It holds real customer bookings.
 
-- **Do not deploy UraDynamo production as part of feature work.**
-- **Do not deploy production because tests passed.**
-- **Do not deploy production from a branch tip, automatically, or "to check something".**
-- **Do not deploy production without an explicit owner instruction naming the exact SHA.**
-- **Do not deploy application code before the D1 migrations it needs are applied.**
-- **Do not overwrite the current production release with unrelated work.**
-- **Use the preview environment** (`uradynamo-rc-preview`, `wrangler.rc-preview.jsonc`,
-  `playwright.preview.config.ts`) for feature and browser verification.
+**Releases are automatic.** Every commit that lands on the production branch (`main`; the
+old working branch `ccr-e59b745f-7jl4vp` until it is retired) is built, tested and deployed
+to production by Cloudflare Workers Builds, without a manual approval step:
 
-How this is enforced in the repo:
+1. **Build command** `npm run ci:production:build`: typecheck, lint and the full unit
+   suite, then `opennextjs-cloudflare build -c wrangler.production.jsonc`.
+   Any failure stops the release.
+2. **Deploy command** `npm run ci:production:deploy`: the release guard (Workers Builds
+   production branch, production account, exact built commit, pinned Worker and D1,
+   **production D1 already has every migration in `migrations/`**), then
+   `opennextjs-cloudflare deploy -c wrangler.production.jsonc`, then the production
+   smoke (site, booking page and booking-times API, admin login, admin API refusal).
+   If the smoke finds an application failure, it **rolls back automatically** to the
+   previous version and fails the build.
 
-- `wrangler.jsonc` is **local/CI only**. Its Worker name, D1, R2 and queues do not exist,
-  so `wrangler deploy` with it fails. The production config is `wrangler.production.jsonc`.
-- `npm run deploy` is disabled. The only release path is `npm run release:production`
-  (`scripts/release-production.mjs`), which refuses unless `URADYNAMO_PRODUCTION_RELEASE=YES`,
-  `URADYNAMO_RELEASE_SHA=<full SHA>` equals `HEAD`, the tree is clean, Wrangler is on the
-  production account, and production D1 already has **every** migration in `migrations/`.
-  It never applies migrations itself.
-- **Pushing is deploying** while the Cloudflare Git integration (Workers Builds) is connected
-  to `uradynamo-webpages`: a push to its production branch builds and deploys production.
-  Do not push to that branch unless the owner asked for a production release.
-  See docs/BOOKING_RELEASE_RUNBOOK.md ("Production deploy lock").
+Rules for every person and coding agent:
+
+- **Merging or pushing to `main` releases to production.** Only merge work that is
+  finished and tested. Do feature work on other branches and in the preview environment
+  (`uradynamo-rc-preview`, `wrangler.rc-preview.jsonc`, `playwright.preview.config.ts`).
+- **Schema first.** A change that needs a new D1 migration is blocked by the guard until
+  the migration is applied to production (explicit step, see the runbook). Never edit an
+  applied migration.
+- **Do not deploy production from your machine.** `npm run deploy` is disabled, and
+  `wrangler.jsonc` is local/CI only (its Worker, D1, R2 and queues do not exist).
+  `npm run release:production` with `URADYNAMO_PRODUCTION_RELEASE=YES` and
+  `URADYNAMO_RELEASE_SHA=<full SHA>` is an owner-only emergency path.
+- **Rollback only to a recorded, verified version**
+  (`npx wrangler rollback <version-id> --name uradynamo-webpages`). Never promote an
+  arbitrary uploaded version.
+- Do not change the Workers Builds commands, production branch or bindings without the owner.
+
+Details: docs/BOOKING_RELEASE_RUNBOOK.md ("Automatic production release").
 
 <!-- BEGIN:nextjs-agent-rules -->
 
