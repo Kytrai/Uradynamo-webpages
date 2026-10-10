@@ -119,9 +119,9 @@ describe('automatic release from Cloudflare Workers Builds (CI mode)', () => {
     expect(d.calls.some((c) => c[0] === 'whoami')).toBe(false);
   });
 
-  it('also allows the old working branch until it is retired, nothing else', async () => {
-    expect((await preflight({ ...ci, WORKERS_CI_BRANCH: 'ccr-e59b745f-7jl4vp' }, deps())).ok).toBe(true);
-    for (const branch of ['feature/x', 'ci-gates-fix', 'rc/main-2026-10-08', '']) {
+  it('only main may release: the retired working branch and every other branch are refused', async () => {
+    expect(PRODUCTION.ciBranches).toEqual(['main']);
+    for (const branch of ['ccr-e59b745f-7jl4vp', 'feature/x', 'ci-gates-fix', 'rc/main-2026-10-08', 'Main', '']) {
       const r = await preflight({ ...ci, WORKERS_CI_BRANCH: branch }, deps());
       expect(r.ok).toBe(false);
       expect(r.failures.join()).toMatch(/is not a production branch/);

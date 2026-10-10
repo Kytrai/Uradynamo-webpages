@@ -3,12 +3,15 @@
 // variable (never in files, chat or logs). See docs/BOOKING_RELEASE_RUNBOOK.md.
 //
 //   node scripts/cloudflare-builds.mjs status              triggers + recent builds
-//   node scripts/cloudflare-builds.mjs configure           set the production trigger's commands
+//   node scripts/cloudflare-builds.mjs verify              exit 1 unless the settings are exactly the expected ones
+//   node scripts/cloudflare-builds.mjs configure           set the production trigger (branch main, commands, root /)
 //   node scripts/cloudflare-builds.mjs logs <build-uuid>   one build's log
 import { PRODUCTION } from './release-guard.mjs';
 
 export const PRODUCTION_BUILD_COMMAND = 'npm run ci:production:build';
 export const PRODUCTION_DEPLOY_COMMAND = 'npm run ci:production:deploy';
+export const PRODUCTION_BRANCH = 'main';
+export const PRODUCTION_REPO = 'Uradynamo-webpages';
 
 const token = process.env.CLOUDFLARE_BUILDS_API_TOKEN;
 if (!token) {
@@ -65,15 +68,31 @@ if (cmd === 'status' || !cmd) {
   }
   const before = show(prod[0]);
   const after = await cf(`/builds/triggers/${prod[0].trigger_uuid}`, {
-    method: 'PATCH', body: JSON.stringify({ build_command: PRODUCTION_BUILD_COMMAND, deploy_command: PRODUCTION_DEPLOY_COMMAND }),
+    method: 'PATCH', body: JSON.stringify({ build_command: PRODUCTION_BUILD_COMMAND, deploy_command: PRODUCTION_DEPLOY_COMMAND,
+      branch_includes: [PRODUCTION_BRANCH], branch_excludes: [], root_directory: '/' }),
   });
   console.log('Production trigger BEFORE:', JSON.stringify(before, null, 1));
   console.log('Production trigger AFTER :', JSON.stringify(show(after), null, 1));
+} else if (cmd === 'verify') {
+  const triggers = await cf(`/builds/workers/${tag}/triggers`);
+  const problems = [];
+  if (triggers.length !== 1) problems.push(`expected exactly 1 trigger, found ${triggers.length}`);
+  for (const t of triggers) {
+    const s = show(t);
+    if (JSON.stringify(t.branch_includes) !== JSON.stringify([PRODUCTION_BRANCH])) problems.push(`${s.trigger_uuid}: branches ${JSON.stringify(t.branch_includes)} (expected ["main"])`);
+    if (t.build_command !== PRODUCTION_BUILD_COMMAND) problems.push(`${s.trigger_uuid}: build command "${t.build_command}"`);
+    if (t.deploy_command !== PRODUCTION_DEPLOY_COMMAND) problems.push(`${s.trigger_uuid}: deploy command "${t.deploy_command}"`);
+    if (t.root_directory !== '/') problems.push(`${s.trigger_uuid}: root "${t.root_directory}"`);
+    if (t.repo_connection?.repo_name !== PRODUCTION_REPO) problems.push(`${s.trigger_uuid}: repository "${t.repo_connection?.repo_name}"`);
+    console.log(JSON.stringify(s));
+  }
+  if (problems.length) { console.error(['BUILD SETTINGS NOT AS EXPECTED:', ...problems.map((p) => `- ${p}`)].join('\n')); process.exit(1); }
+  console.log('BUILD SETTINGS OK: one trigger, branch main, ci:production:build / ci:production:deploy, root /, repo Uradynamo-webpages');
 } else if (cmd === 'logs' && arg) {
   const logs = await cf(`/builds/builds/${arg}/logs`);
   const lines = logs?.lines ?? logs ?? [];
   for (const l of lines) console.log(Array.isArray(l) ? l.join(' ') : (l.message ?? JSON.stringify(l)));
 } else {
-  console.error('usage: node scripts/cloudflare-builds.mjs status | configure [trigger_uuid] | logs <build-uuid>');
+  console.error('usage: node scripts/cloudflare-builds.mjs status | verify | configure [trigger_uuid] | logs <build-uuid>');
   process.exit(2);
 }

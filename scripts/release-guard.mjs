@@ -4,8 +4,8 @@
 // Production is released AUTOMATICALLY by Cloudflare Workers Builds from the
 // production branch (see AGENTS.md). Two ways to be authorised; everything from
 // C on applies to both:
-//   CI     the Workers Builds build of a production branch: WORKERS_CI=1,
-//          WORKERS_CI_BRANCH in PRODUCTION.ciBranches, CLOUDFLARE_ACCOUNT_ID =
+//   CI     the Workers Builds build of the production branch: WORKERS_CI=1,
+//          WORKERS_CI_BRANCH = main (PRODUCTION.ciBranches), CLOUDFLARE_ACCOUNT_ID =
 //          the pinned account. Release SHA = the built commit
 //          (WORKERS_CI_COMMIT_SHA, else HEAD). This is the normal path.
 //   LOCAL  owner-only emergency path:
@@ -29,9 +29,8 @@ export const PRODUCTION = Object.freeze({
   d1Name: 'uradynamo-prod',
   d1Id: '00ef88e3-ae18-4769-9624-896b0d754316',
   config: 'wrangler.production.jsonc',
-  // Branches whose Workers Builds production build may deploy. `main` is the
-  // production branch; the old working branch stays allowed until it is retired.
-  ciBranches: Object.freeze(['main', 'ccr-e59b745f-7jl4vp']),
+  // The only branch whose Workers Builds build may deploy production.
+  ciBranches: Object.freeze(['main']),
 });
 
 const SHA_RE = /^[0-9a-f]{40}$/;
