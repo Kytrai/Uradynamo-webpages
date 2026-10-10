@@ -1,22 +1,19 @@
 "use client";
 
 /**
- * next/image loader (next.config.ts → images.loaderFile). The site runs on a
- * Cloudflare Worker without the Next.js image optimiser, so:
- *   * Unsplash stock photos are resized by Unsplash itself to exactly the
- *     width each device needs (srcset), in WebP/AVIF via auto=format.
- *   * Same-origin photos (/images/*, uploaded /media/*) are served as they
- *     are: uploads are already scaled down in the browser before upload
- *     (max 2400 px, see components/admin/cms/upload.ts).
- * Swapping a stock photo for the client's own one therefore needs no change here.
+ * next/image loader (images.loaderFile). Unsplash resizes on request, so stock
+ * photos get a real srcset and phones download a phone-sized file instead of
+ * the 2400px original. Same-origin images (/images/*, R2 /media/*) cannot be
+ * resized: Photo marks them `unoptimized`, so they never reach this loader;
+ * returning src unchanged is only a fallback.
  */
-export default function imageLoader({ src, width, quality }: { src: string; width: number; quality?: number }): string {
-  if (src.startsWith("https://images.unsplash.com/")) {
-    const url = new URL(src);
-    url.searchParams.set("w", String(width));
-    url.searchParams.set("q", String(quality ?? 75));
-    url.searchParams.set("auto", "format");
-    return url.toString();
-  }
-  return src;
+export const isResizable = (src: string) => src.startsWith("https://images.unsplash.com/");
+
+export default function imageLoader({ src, width, quality }: { src: string; width: number; quality?: number }) {
+  if (!isResizable(src)) return src;
+  const url = new URL(src);
+  url.searchParams.set("w", String(width));
+  url.searchParams.set("q", String(quality ?? 75));
+  url.searchParams.set("auto", "format");
+  return url.toString();
 }

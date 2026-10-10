@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addDaysISO, conflictReasonLabel, formatDayLong, formatDayShort, formatTimeDot,
-  helsinkiToday, isoWeekdayOf, nextDateForWeekday, suggestFromMessage, summarizeRecurrence, weekOf,
+  addDaysISO, conflictReasonLabel, contactBookingHref, formatDayLong, formatDayShort, formatTimeDot,
+  helsinkiToday, isoWeekdayOf, nextDateForWeekday, prefillFromContact, suggestFromMessage, summarizeRecurrence, weekOf,
 } from '@/components/admin/calendar/calendarFi';
 
 describe('Finnish calendar helpers', () => {
@@ -50,5 +50,32 @@ describe('Finnish calendar helpers', () => {
     expect(suggestFromMessage('torstaina tavataan')).toBeNull(); // no time, no suggestion
     expect(nextDateForWeekday('2026-10-15', 4)).toBe('2026-10-22'); // strictly after
     expect(nextDateForWeekday('2026-10-14', 4)).toBe('2026-10-15');
+  });
+});
+
+describe('contact → booking handoff carries no customer data in the URL', () => {
+  const contact = {
+    id: '7a3c0f5e-2b1d-4c6e-9f80-0a0b0c0d0e0f',
+    name: 'Maija Meikäläinen', email: 'maija.meikalainen+test@example.com', phone: '+358 40 123 4567',
+    message: 'Toivoisin torstaiaamuja klo 12, olkapää on kipeä.',
+  };
+  it('links with only the opaque contact ID', () => {
+    const href = contactBookingHref(contact.id);
+    const url = new URL(href, 'https://example.com');
+    expect(url.pathname).toBe('/admin/kalenteri');
+    expect([...url.searchParams.keys()].sort()).toEqual(['luo', 'yhteys']);
+    expect(url.searchParams.get('yhteys')).toBe(contact.id);
+    const forms = (v: string) => [v, encodeURIComponent(v), new URLSearchParams({ x: v }).toString().slice(2)];
+    const pii = [contact.name, 'Maija', 'Meikäläinen', contact.email, 'maija.meikalainen', 'example.com', contact.phone,
+      '4567', 'olkapää', 'torstai', 'klo'];
+    for (const value of pii) for (const form of forms(value)) expect(href.toLowerCase()).not.toContain(form.toLowerCase());
+  });
+  it('builds the full prefill in memory from the fetched contact', () => {
+    expect(prefillFromContact(contact, '2026-10-14')).toEqual({
+      type: 'booking', name: contact.name, email: contact.email, phone: contact.phone,
+      contactId: contact.id, contactName: contact.name, date: '2026-10-15', time: '12:00',
+    });
+    expect(prefillFromContact({ ...contact, phone: null, message: 'Kiitos' }, '2026-10-14'))
+      .toEqual({ type: 'booking', name: contact.name, email: contact.email, phone: undefined, contactId: contact.id, contactName: contact.name });
   });
 });

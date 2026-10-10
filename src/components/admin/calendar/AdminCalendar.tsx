@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { AdminApiError, adminApi, setCsrfToken } from '@/lib/cloudflare/client';
 import { PageHeader } from '@/components/admin/ui';
 import { buttonClass } from '@/components/ui/ButtonLink';
-import { addDaysISO, formatDayLong, formatDayShort, helsinkiToday, weekOf } from './calendarFi';
+import { addDaysISO, formatDayLong, formatDayShort, helsinkiToday, prefillFromContact, weekOf } from './calendarFi';
 import type { CalendarData, CalendarService, CreatePrefill, SelectedEvent } from './types';
 import { AgendaList, DayView, WeekView } from './views';
 import { EventPanel } from './EventPanel';
@@ -23,15 +23,24 @@ function rangeFor(view: View, anchor: string, today: string): [string, string] {
   return [start, addDaysISO(start, 30)];
 }
 
+/**
+ * Create-form handoff from the URL (?luo=varaus|esto[&pvm&klo][&yhteys=<id>]).
+ * Only non-identifying values are read from the URL. Customer details are
+ * never taken from it: a contact handoff passes just the opaque contact ID and
+ * the details are fetched behind the admin session (see loadContactPrefill).
+ */
 function prefillFromParams(params: URLSearchParams): CreatePrefill | null {
   if (params.get('luo') !== 'varaus' && params.get('luo') !== 'esto') return null;
   const get = (k: string) => params.get(k) ?? undefined;
+  const contactId = get('yhteys');
   return {
     type: params.get('luo') === 'esto' ? 'block' : 'booking',
-    name: get('nimi'), email: get('sp'), phone: get('puh'),
-    date: get('pvm'), time: get('klo'), contactId: get('yhteys'), contactName: get('yhteysnimi'),
+    date: get('pvm'), time: get('klo'),
+    contactId: contactId && /^[0-9a-f-]{36}$/i.test(contactId) ? contactId : undefined,
   };
 }
+
+type ContactDetails = { id: string; name: string; email: string; phone: string | null; message: string };
 
 export function AdminCalendar() {
   const router = useRouter();
@@ -47,7 +56,9 @@ export function AdminCalendar() {
   // Contact-request handoff (?luo=varaus&nimi=…): prefill state initializes
   // from the URL; the effect below only clears the params afterwards.
   const [prefill, setPrefill] = useState<CreatePrefill | undefined>(() => prefillFromParams(params) ?? undefined);
-  const [creating, setCreating] = useState(() => prefillFromParams(params) !== null);
+  // A contact handoff opens the form only once the details have been fetched.
+  const [creating, setCreating] = useState(() => { const p = prefillFromParams(params); return p !== null && !p.contactId; });
+  const [contactToLoad] = useState(() => prefillFromParams(params)?.contactId);
 
   const [from, to] = rangeFor(view, anchor, today);
 
@@ -76,8 +87,23 @@ export function AdminCalendar() {
   useEffect(() => { void refresh(); }, [refresh]);
 
   useEffect(() => {
-    if (prefillFromParams(params) !== null) router.replace('/admin/kalenteri');
+    if (prefillFromParams(params) !== null || params.size > 0) router.replace('/admin/kalenteri');
   }, [params, router]);
+
+  useEffect(() => {
+    if (!contactToLoad) return;
+    let active = true;
+    adminApi<{ contact: ContactDetails }>(`/api/admin/contacts/${encodeURIComponent(contactToLoad)}`)
+      .then(({ contact }) => {
+        if (!active) return;
+        setPrefill(prefillFromContact(contact, today));
+        setCreating(true);
+      })
+      .catch((e: unknown) => {
+        if (active) setStatus(e instanceof AdminApiError && e.status === 404 ? 'Yhteydenottoa ei löytynyt.' : 'Yhteydenoton tietojen haku epäonnistui. Yritä uudelleen.');
+      });
+    return () => { active = false; };
+  }, [contactToLoad, today]);
 
   const shift = (days: number) => setAnchor(a => addDaysISO(a, days));
   const title = view === 'day' ? formatDayLong(anchor)

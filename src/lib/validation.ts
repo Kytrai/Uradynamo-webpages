@@ -1,5 +1,8 @@
-import { z } from "zod";
-import { fi } from "zod/locales";
+// Named imports, not the `z` namespace: `z` also carries `z.locales` (all ~60
+// locales), which then ships to the browser since the forms run this module too.
+import { array, config, email, number, object, string, uuid, enum as zEnum } from "zod";
+import type { z } from "zod";
+import fi from "zod/v4/locales/fi.js";
 import { isValidDateString, isValidTimeString } from "./booking/time";
 
 /**
@@ -7,58 +10,53 @@ import { isValidDateString, isValidTimeString } from "./booking/time";
  * (authoritative). Never trust the browser copy alone.
  */
 
-z.config(fi());
+config(fi());
 
 // Rejects control characters (incl. newlines) in single-line fields.
 const singleLine = (max: number) =>
-  z
-    .string()
+  string()
     .trim()
     .max(max)
     .refine((v) => !/[\u0000-\u001f\u007f]/.test(v), "Kentässä on kiellettyjä merkkejä.");
 
 export const nameSchema = singleLine(120).pipe(
-  z.string().min(2, "Kirjoita nimesi."),
+  string().min(2, "Kirjoita nimesi."),
 );
 
-export const emailSchema = z
-  .string()
+export const emailSchema = string()
   .trim()
   .toLowerCase()
   .max(254, "Sähköpostiosoite on liian pitkä.")
-  .pipe(z.email({ error: "Tarkista sähköpostiosoite." }));
+  .pipe(email({ error: "Tarkista sähköpostiosoite." }));
 
-export const phoneSchema = z
-  .string()
+export const phoneSchema = string()
   .trim()
   .max(30)
   .optional()
   .transform((v) => (v ? v : undefined))
   .refine((v) => v === undefined || /^\+?[0-9 ()-]{5,30}$/.test(v), "Tarkista puhelinnumero.");
 
-export const contactSchema = z.object({
+export const contactSchema = object({
   name: nameSchema,
   email: emailSchema,
   phone: phoneSchema,
-  message: z
-    .string()
+  message: string()
     .trim()
     .min(10, "Kirjoita vähintään muutama sana.")
     .max(4000, "Viesti on liian pitkä (enintään 4000 merkkiä)."),
-  topic: z.enum(["koulutus", "ryhma", "yleinen"]).optional().catch(undefined),
+  topic: zEnum(["koulutus", "ryhma", "yleinen"]).optional().catch(undefined),
 });
 
 export type ContactInput = z.infer<typeof contactSchema>;
 
-export const bookingSchema = z.object({
-  service: z.string().trim().regex(/^[a-z0-9-]{1,60}$/, "Valitse palvelu."),
-  date: z.string().refine(isValidDateString, "Valitse päivä."),
-  time: z.string().refine(isValidTimeString, "Valitse aika."),
+export const bookingSchema = object({
+  service: string().trim().regex(/^[a-z0-9-]{1,60}$/, "Valitse palvelu."),
+  date: string().refine(isValidDateString, "Valitse päivä."),
+  time: string().refine(isValidTimeString, "Valitse aika."),
   name: nameSchema,
   email: emailSchema,
   phone: phoneSchema,
-  notes: z
-    .string()
+  notes: string()
     .trim()
     .max(1000, "Lisätieto on liian pitkä (enintään 1000 merkkiä).")
     .optional()
@@ -68,25 +66,25 @@ export const bookingSchema = z.object({
 export type BookingInput = z.infer<typeof bookingSchema>;
 
 /** Client-generated key that makes a booking request safe to retry. */
-export const idempotencyKeySchema = z.uuid({ error: "invalid_idempotency_key" });
+export const idempotencyKeySchema = uuid({ error: "invalid_idempotency_key" });
 
-const dateSchema = z.string().refine(isValidDateString, "Valitse päivä.");
-const timeSchema = z.string().refine(isValidTimeString, "Valitse aika.");
-const hhmmSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Kellonaika muotoa HH:MM.");
-const weekdaySchema = z.number().int().min(1).max(7);
+const dateSchema = string().refine(isValidDateString, "Valitse päivä.");
+const timeSchema = string().refine(isValidTimeString, "Valitse aika.");
+const hhmmSchema = string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Kellonaika muotoa HH:MM.");
+const weekdaySchema = number().int().min(1).max(7);
 const customerFields = { name: nameSchema, email: emailSchema, phone: phoneSchema };
 
 /** Recurring series: weekly / every N weeks on selected weekdays. */
-export const bookingSeriesSchema = z.object({
-  service: z.string().trim().regex(/^[a-z0-9-]{1,60}$/, "Valitse palvelu."),
+export const bookingSeriesSchema = object({
+  service: string().trim().regex(/^[a-z0-9-]{1,60}$/, "Valitse palvelu."),
   ...customerFields,
-  notes: z.string().trim().max(1000).optional().transform((v) => (v ? v : undefined)),
+  notes: string().trim().max(1000).optional().transform((v) => (v ? v : undefined)),
   startDate: dateSchema,
   time: timeSchema.transform((v) => v.slice(0, 5)),
-  intervalWeeks: z.number().int().min(1).max(12).default(1),
-  weekdays: z.array(weekdaySchema).min(1).max(7),
+  intervalWeeks: number().int().min(1).max(12).default(1),
+  weekdays: array(weekdaySchema).min(1).max(7),
   endDate: dateSchema.optional(),
-  occurrences: z.number().int().min(2).max(40).optional(),
+  occurrences: number().int().min(2).max(40).optional(),
 }).refine((v) => v.endDate !== undefined || v.occurrences !== undefined, {
   message: "Anna joko päättymispäivä tai kertojen määrä.",
   path: ["endDate"],
@@ -98,11 +96,11 @@ export type BookingSeriesInput = z.infer<typeof bookingSeriesSchema>;
 /** Most explicit times one booking group may hold (one atomic D1 batch). */
 export const MAX_GROUP_SLOTS = 20;
 
-export const bookingGroupSchema = z.object({
-  service: z.string().trim().regex(/^[a-z0-9-]{1,60}$/, "Valitse palvelu."),
+export const bookingGroupSchema = object({
+  service: string().trim().regex(/^[a-z0-9-]{1,60}$/, "Valitse palvelu."),
   ...customerFields,
-  notes: z.string().trim().max(1000).optional().transform((v) => (v ? v : undefined)),
-  slots: z.array(z.object({ date: dateSchema, time: timeSchema.transform((v) => v.slice(0, 5)) })).min(2).max(MAX_GROUP_SLOTS),
+  notes: string().trim().max(1000).optional().transform((v) => (v ? v : undefined)),
+  slots: array(object({ date: dateSchema, time: timeSchema.transform((v) => v.slice(0, 5)) })).min(2).max(MAX_GROUP_SLOTS),
 });
 
 export type BookingGroupInput = z.infer<typeof bookingGroupSchema>;
@@ -111,39 +109,39 @@ export type BookingGroupInput = z.infer<typeof bookingGroupSchema>;
 export const bookingGroupSlotsSchema = bookingGroupSchema.pick({ service: true, slots: true });
 
 /** One-off availability block (owner busy time inside opening hours). */
-export const availabilityBlockSchema = z.object({
+export const availabilityBlockSchema = object({
   date: dateSchema,
   start: hhmmSchema,
   end: hhmmSchema,
-  reason: z.string().trim().max(200).default(""),
+  reason: string().trim().max(200).default(""),
 }).refine((v) => v.end > v.start, { message: "Päättymisajan on oltava alkamisajan jälkeen.", path: ["end"] });
 
 /** Recurring availability block (e.g. lunch every weekday). */
-export const availabilityBlockSeriesSchema = z.object({
-  weekdays: z.array(weekdaySchema).min(1).max(7),
+export const availabilityBlockSeriesSchema = object({
+  weekdays: array(weekdaySchema).min(1).max(7),
   start: hhmmSchema,
   end: hhmmSchema,
   validFrom: dateSchema,
   validUntil: dateSchema.optional(),
-  reason: z.string().trim().max(200).default(""),
+  reason: string().trim().max(200).default(""),
 }).refine((v) => v.end > v.start, { message: "Päättymisajan on oltava alkamisajan jälkeen.", path: ["end"] })
   .refine((v) => !v.validUntil || v.validUntil >= v.validFrom, {
     message: "Päättymispäivän on oltava alkamispäivän jälkeen.",
     path: ["validUntil"],
   });
 
-export const seriesCancelSchema = z.object({
-  mode: z.enum(["single", "future", "all"]),
+export const seriesCancelSchema = object({
+  mode: zEnum(["single", "future", "all"]),
   date: dateSchema,
-  reason: z.string().trim().max(200).optional(),
+  reason: string().trim().max(200).optional(),
 });
 
 /** Spam-protection fields sent with every public form. */
-export const antiSpamSchema = z.object({
+export const antiSpamSchema = object({
   // Honeypot: hidden from people, bots tend to fill it.
-  website: z.string().optional(),
+  website: string().optional(),
   // Milliseconds the form was open before submitting.
-  elapsedMs: z.number().optional(),
+  elapsedMs: number().optional(),
 });
 
 export const MIN_FORM_FILL_MS = 2500;

@@ -13,6 +13,10 @@ export const listContacts = (db: D1Database, limit = 50) =>
   query<ContactRow>(db, 'SELECT id,name,email,phone,message,created_at FROM contact_requests ORDER BY created_at DESC LIMIT ?',
     Math.min(Math.max(limit, 1), 100));
 
+/** One contact request for the authenticated admin booking handoff. */
+export const getContact = (db: D1Database, id: string) =>
+  first<ContactRow>(db, 'SELECT id,name,email,phone,message,created_at FROM contact_requests WHERE id = ?', id);
+
 export async function createContact(env: CloudflareEnv, raw: unknown, key: string, now = Date.now()) {
   const parsed = contactSchema.safeParse(raw);
   if (!parsed.success || !idempotencyKeySchema.safeParse(key).success) throw new ApiError('validation',422);

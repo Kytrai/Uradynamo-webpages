@@ -489,8 +489,13 @@ export async function cancelSeries(
     html: `<p>Hei ${escapeHtml(first_.customer_name)}, seuraavat ajat on peruttu:</p><ul>${lines.map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ul>${reason ? `<p>Syy: ${escapeHtml(reason)}` : ''}`,
     replyTo: env.EMAIL_REPLY_TO,
   };
+  // Every cancellation is its own email event. email_outbox is unique per
+  // (event, entity), so the entity is "<series>:<cancellation>": a series can be
+  // cancelled in several steps (one date, then another, then the rest) and each
+  // step gets exactly one message with its own provider idempotency key.
+  const cancellationEntity = `${seriesId}:${crypto.randomUUID()}`;
   statements.push(
-    outboxStatement(env.DB, 'booking-series-cancellation', 'booking_series', seriesId, first_.customer_email, message, now, crypto.randomUUID()),
+    outboxStatement(env.DB, 'booking-series-cancellation', 'booking_series', cancellationEntity, first_.customer_email, message, now),
     env.DB.prepare('INSERT INTO audit_log(action,entity_id,actor,created_at) VALUES(?,?,?,?)').bind(`booking_series.cancelled:${mode}`, seriesId, actor, now),
   );
   const results = await env.DB.batch(statements);
@@ -500,7 +505,7 @@ export async function cancelSeries(
     changed += (results[i].meta as unknown as { changes: number }).changes ?? 0;
   }
   if (!changed) throw new ApiError('cannot_cancel', 409);
-  await enqueueEntity(env, seriesId);
+  await enqueueEntity(env, cancellationEntity);
   return { seriesId, mode, cancelled: targets.map(t => ({ id: t.id, date: t.booking_date, startTime: t.start_time })) };
 }
 

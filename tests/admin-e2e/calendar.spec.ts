@@ -327,14 +327,46 @@ test("keyboard flow, small viewport layout, contact handoff and accessibility", 
   await page.getByRole("button", { name: "Viikko", exact: true }).click();
   if (!isMobile) await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
-  await page.goto("/admin/kalenteri?luo=varaus&nimi=Yhteys%20Ihminen&sp=yhteys%40example.test&yhteys=212f1228-2b21-41b4-9f7d-20f3e2d3545e5&yhteysnimi=Yhteys%20Ihminen");
-  const prefilled = dialog(page);
-  await expect(prefilled.getByLabel("Asiakkaan nimi")).toHaveValue("Yhteys Ihminen");
-  await expect(prefilled.getByText("Yhteydenotosta: Yhteys Ihminen")).toBeVisible();
-  await page.keyboard.press("Escape");
+  // Contact request → booking: the handoff URL carries only the opaque contact
+  // ID; name/email/phone/message never appear in any URL the browser loads.
   await page.goto("/admin/yhteydenotot");
   await expect(page.getByRole("heading", { name: "Yhteydenotot", level: 1 })).toBeVisible();
-  await expect(page.getByText("Ei yhteydenottoja.")).toBeVisible();
+  const who = { name: `Yhteys Ihminen ${info.project.name}`, email: `yhteys-${info.project.name}@example.test`, phone: "040 765 4321" };
+  const created = await page.request.post("/api/contact", {
+    headers: { origin: new URL(page.url()).origin },
+    data: { idempotencyKey: crypto.randomUUID(), turnstileToken: "contact:ok", ...who, message: "Toivoisin aikaa torstaina klo 12, kiitos." },
+  });
+  expect(created.status()).toBe(200);
+  await page.reload();
+  const card = page.getByRole("listitem").filter({ hasText: who.email });
+  await expect(card).toBeVisible();
+  const pii = [who.name, who.email, who.phone, who.phone.replace(/ /g, ""), "Ihminen", "example.test", "torstaina"];
+  const leaks = (url: string) => {
+    const decoded = decodeURIComponent(url.replace(/\+/g, " ")).toLowerCase();
+    return pii.filter((v) => decoded.includes(v.toLowerCase()));
+  };
+  const href = await card.getByRole("link", { name: "Luo varaus" }).getAttribute("href");
+  expect(href).toMatch(/^\/admin\/kalenteri\?luo=varaus&yhteys=[0-9a-f-]{36}$/);
+  expect(leaks(href!)).toEqual([]);
+  const seen: string[] = [];
+  page.on("request", (r) => seen.push(r.url()));
+  page.on("framenavigated", (f) => seen.push(f.url()));
+  await card.getByRole("link", { name: "Luo varaus" }).click();
+  const prefilled = dialog(page);
+  await expect(prefilled.getByLabel("Asiakkaan nimi")).toHaveValue(who.name);
+  await expect(prefilled.getByLabel("Sähköposti")).toHaveValue(who.email);
+  await expect(prefilled.getByLabel(/Puhelin/)).toHaveValue(who.phone);
+  await expect(prefilled.getByText(`Yhteydenotosta: ${who.name}`)).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/kalenteri$/); // handoff params are cleared right away
+  expect(seen.length).toBeGreaterThan(0);
+  expect(seen.flatMap(leaks)).toEqual([]);
+  // A legacy PII-style link is never used to prefill and is stripped from the address bar.
+  await page.keyboard.press("Escape");
+  await page.goto("/admin/kalenteri?luo=varaus&nimi=Vanha%20Linkki&sp=vanha%40example.test");
+  await expect(page).toHaveURL(/\/admin\/kalenteri$/);
+  await expect(dialog(page).getByLabel("Asiakkaan nimi")).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await page.goto("/admin/yhteydenotot");
   if (info.project.name !== "desktop") return;
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
   expect(result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.help}`)).toEqual([]);
