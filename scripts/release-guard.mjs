@@ -142,6 +142,20 @@ export async function preflight(env, deps) {
   return { ok: failures.length === 0, failures, passed, sha };
 }
 
+/**
+ * Wrangler arguments for the production deploy. OpenNext re-joins them through a
+ * shell without quoting (runWrangler, shell: true), so every argument must be
+ * shell-safe: `--message "release <sha>"` was split into an entry point and the
+ * deploy failed (2026-10-10). Throws instead of passing anything unsafe on.
+ */
+export function deployWranglerArgs(sha) {
+  if (!SHA_RE.test(sha)) throw new Error(`deployWranglerArgs: not a full SHA: ${sha}`);
+  const args = ['--message', `release-${sha}`, '--tag', sha.slice(0, 12)];
+  const unsafe = args.filter((a) => !/^[A-Za-z0-9._:-]+$/.test(a));
+  if (unsafe.length) throw new Error(`deployWranglerArgs: shell-unsafe argument(s): ${unsafe.join(', ')}`);
+  return args;
+}
+
 /** Re-check right before deploy: same SHA, still clean (nothing changed during the build). */
 export function recheckBeforeDeploy(sha, deps) {
   const head = deps.git(['rev-parse', 'HEAD']).toLowerCase();

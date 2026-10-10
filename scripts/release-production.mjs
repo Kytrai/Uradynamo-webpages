@@ -11,7 +11,7 @@
 // here; that is a separate explicit step (docs/BOOKING_RELEASE_RUNBOOK.md).
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
-import { PRODUCTION, preflight, recheckBeforeDeploy } from './release-guard.mjs';
+import { PRODUCTION, deployWranglerArgs, preflight, recheckBeforeDeploy } from './release-guard.mjs';
 
 const checkOnly = process.argv.includes('--check');
 const run = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: 'utf8', shell: false, maxBuffer: 64 << 20, ...opts });
@@ -47,7 +47,7 @@ const changed = recheckBeforeDeploy(result.sha, deps);
 if (changed) { console.error(changed); console.error('Nothing was deployed.'); process.exit(1); }
 
 console.log(`\nDeploying ${result.sha} to ${PRODUCTION.worker}…`);
-const deploy = run(npx, ['opennextjs-cloudflare', 'deploy', '-c', PRODUCTION.config, '--', '--message', `release ${result.sha}`, '--tag', result.sha.slice(0, 12)],
+const deploy = run(npx, ['opennextjs-cloudflare', 'deploy', '-c', PRODUCTION.config, '--', ...deployWranglerArgs(result.sha)],
   { shell: process.platform === 'win32' });
 process.stdout.write(deploy.stdout ?? ''); process.stderr.write(deploy.stderr ?? '');
 if (deploy.status !== 0) { console.error('Deploy failed.'); process.exit(1); }
