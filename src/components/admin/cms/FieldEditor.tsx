@@ -245,9 +245,9 @@ export function FieldEditor({
           <legend className={labelClass}>{field.label}</legend>
           <ol className="space-y-3">
             {items.map((item, i) => (
-              <li key={i} className="rounded-xl border border-line bg-paper/60 p-4">
+              <li key={i} className="min-w-0 rounded-xl border border-line bg-paper/60 p-4 [overflow-wrap:anywhere]">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-medium">
+                  <span className="min-w-0 break-words font-medium">
                     {field.itemLabel} {i + 1}
                     {typeof item.title === "string" && item.title && <span className="font-normal text-ink-soft"> · {item.title}</span>}
                     {Object.entries(field.fields).map(([k, f]) =>
@@ -258,7 +258,7 @@ export function FieldEditor({
                       ) : null,
                     )}
                   </span>
-                  <span className="flex gap-2">
+                  <span className="flex min-w-0 flex-wrap gap-2">
                     <button type="button" className={smallBtn} disabled={i === 0} onClick={() => onChange(move(items, i, i - 1))} aria-label={`Siirrä ylös: ${field.itemLabel} ${i + 1}`}>
                       ↑
                     </button>
@@ -306,15 +306,15 @@ export function FieldEditor({
       );
       if (field.advanced) {
         return (
-          <details className="rounded-2xl border border-line bg-white/70 p-5">
-            <summary className="cursor-pointer font-semibold">{field.label}</summary>
+          <details className="min-w-0 rounded-2xl border border-line bg-white/70 p-4 [overflow-wrap:anywhere] sm:p-5">
+            <summary className="cursor-pointer break-words font-semibold">{field.label}</summary>
             <div className="mt-4">{inner}</div>
           </details>
         );
       }
       return (
-        <fieldset className="min-w-0 rounded-2xl border border-line bg-white/70 p-5">
-          <legend className="px-1 font-semibold">{field.label}</legend>
+        <fieldset className="min-w-0 rounded-2xl border border-line bg-white/70 p-4 [overflow-wrap:anywhere] sm:p-5">
+          <legend className="break-words px-1 font-semibold">{field.label}</legend>
           {inner}
         </fieldset>
       );

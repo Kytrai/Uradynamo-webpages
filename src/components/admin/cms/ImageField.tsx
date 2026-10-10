@@ -133,7 +133,7 @@ export function ImageField({
               </button>
             )}
           </div>
-          {current && <p className="truncate text-sm text-ink-soft">{current.label}</p>}
+          {current && <p className="break-words text-sm text-ink-soft [overflow-wrap:anywhere]">{current.label}</p>}
           {isOwn && current && !current.alt && (
             <p className="text-sm text-rose-text">
               Kuvaus puuttuu. Lisää lyhyt kuvaus kohdasta &quot;Rajaa ja kuvaa&quot;.

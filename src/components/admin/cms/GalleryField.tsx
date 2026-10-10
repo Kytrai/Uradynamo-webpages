@@ -97,7 +97,7 @@ export function GalleryField({
                   setDragIndex(null);
                 }}
                 onDragEnd={() => setDragIndex(null)}
-                className={`overflow-hidden rounded-xl border bg-white ${dragIndex === i ? "border-pine opacity-60" : "border-line"}`}
+                className={`min-w-0 overflow-hidden rounded-xl border bg-white [overflow-wrap:anywhere] ${dragIndex === i ? "border-pine opacity-60" : "border-line"}`}
               >
                 <div className="relative aspect-[4/3] cursor-grab bg-paper-deep active:cursor-grabbing">
                   <SafeImg src={opt?.url ?? ""} alt={opt?.alt ?? ""} className="h-full w-full object-cover" style={{ objectPosition: `${opt?.focalX ?? 50}% ${opt?.focalY ?? 50}%` }} />
@@ -116,7 +116,7 @@ export function GalleryField({
                     className={`${inputClass} min-h-11`}
                   />
                   {isOwn && opt && !opt.alt && <p className="text-xs text-rose-text">Kuvaus puuttuu – lisää kohdasta Rajaa ja kuvaa.</p>}
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                     <button type="button" className={btn} disabled={i === 0} onClick={() => move(i, i - 1)} aria-label={`Siirrä kuva ${i + 1} aiemmaksi`}>
                       ←
                     </button>

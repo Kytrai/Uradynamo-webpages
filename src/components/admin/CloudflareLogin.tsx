@@ -82,7 +82,7 @@ export function CloudflareLogin() {
       <button className={buttonClass('primary','w-full disabled:opacity-50')} disabled={busy || (!magic && !token)}>
         {busy ? 'Odota…' : magic ? 'Kirjaudu' : mode === 'password' ? 'Kirjaudu' : 'Lähetä kirjautumislinkki'}
       </button>
-      {status && <p role={status.ok ? 'status' : 'alert'} className={status.ok ? 'text-pine' : 'text-error'}>{status.text}</p>}
+      {status && <p role={status.ok ? 'status' : 'alert'} className={`break-words ${status.ok ? 'text-pine' : 'text-error'}`}>{status.text}</p>}
       {!magic && <button type="button" onClick={() => switchMode(mode === 'password' ? 'link' : 'password')} className="min-h-11 w-full text-center text-[0.95rem] text-pine underline">
         {mode === 'password' ? 'Unohditko salasanan?' : 'Takaisin salasanakirjautumiseen'}
       </button>}

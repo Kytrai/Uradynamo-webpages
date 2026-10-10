@@ -186,7 +186,7 @@ export function ImageDetailsDialog({
           ) : (
             <span />
           )}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button type="button" onClick={onClose} className={buttonClass("secondary", "min-h-11")}>
               Peruuta
             </button>

@@ -148,7 +148,7 @@ export function UploadProgressList({
   return (
     <div className="space-y-2" aria-live="polite">
       {rejected.length > 0 && (
-        <p role="alert" className="rounded-xl bg-rose-soft px-4 py-2 text-sm">
+        <p role="alert" className="break-words rounded-xl bg-rose-soft px-4 py-2 text-sm [overflow-wrap:anywhere]">
           Ohitettiin ({rejectedHint}): {rejected.join(", ")}
         </p>
       )}
@@ -168,7 +168,7 @@ export function UploadProgressList({
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{q.name}</p>
               {q.status === "error" ? (
-                <p className="text-sm text-error">{q.error}</p>
+                <p className="break-words text-sm text-error [overflow-wrap:anywhere]">{q.error}</p>
               ) : (
                 <div
                   role="progressbar"
