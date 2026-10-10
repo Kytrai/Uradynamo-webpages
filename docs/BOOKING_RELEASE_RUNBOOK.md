@@ -163,7 +163,7 @@ The pre-calendar Worker is still serving and keeps working on this schema.
 $env:URADYNAMO_PRODUCTION_RELEASE = "YES"
 $env:URADYNAMO_RELEASE_SHA = "<full approved SHA>"   # must equal HEAD of this clean worktree
 npm run release:production:check   # all guards, no build/deploy
-npm run release:production         # guards → build → same-SHA recheck → deploy (message "release <SHA>")
+npm run release:production         # guards → build → same-SHA recheck → deploy (message "release-<SHA>")
 ```
 
 Record the printed **Current Version ID** with the commit SHA (docs/CLOUDFLARE-MIGRATION.md).

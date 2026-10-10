@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { migrationVerdict, preflight, PRODUCTION, recheckBeforeDeploy, requiredMigrations } from '../../scripts/release-guard.mjs';
+import { deployWranglerArgs, migrationVerdict, preflight, PRODUCTION, recheckBeforeDeploy, requiredMigrations } from '../../scripts/release-guard.mjs';
 
 // Production deploy guard: every refusal path, with mocked git/wrangler.
 const SHA = 'cdb34fd2482e89608a11e5e31303e9831d04f2f4';
@@ -102,5 +102,15 @@ describe('production deploy guard', () => {
   it('derives the required level from the migrations directory', () => {
     expect(requiredMigrations(['0005_recurring_calendar.sql', 'notes.md', '0001_cloudflare.sql'])).toEqual(['0001_cloudflare.sql', '0005_recurring_calendar.sql']);
     expect(migrationVerdict(MIGRATIONS, MIGRATIONS).ok).toBe(true);
+  });
+});
+
+describe("deploy arguments survive OpenNext's shell (runWrangler joins them unquoted)", () => {
+  it('builds shell-safe message and tag for the exact SHA', () => {
+    expect(deployWranglerArgs(SHA)).toEqual(['--message', `release-${SHA}`, '--tag', SHA.slice(0, 12)]);
+    for (const arg of deployWranglerArgs(SHA)) expect(arg).toMatch(/^[A-Za-z0-9._:-]+$/);
+  });
+  it('refuses anything that is not a full lowercase SHA', () => {
+    for (const bad of ['', 'cdb34fd', `${SHA} x`, `${SHA};rm`, SHA.toUpperCase()]) expect(() => deployWranglerArgs(bad)).toThrow();
   });
 });
