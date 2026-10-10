@@ -117,9 +117,9 @@ export function MediaPicker({
       className="m-auto h-[min(48rem,calc(100dvh-1rem))] w-[min(64rem,calc(100vw-1rem))] max-w-none rounded-2xl bg-paper p-0 backdrop:bg-ink/50"
     >
       <div className="flex h-full flex-col">
-        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-          <h2 className="font-sans text-lg font-semibold text-ink">{title}</h2>
-          <button type="button" className="min-h-11 rounded-full px-4 hover:bg-paper-deep" onClick={onClose}>
+        <div className="flex min-w-0 items-center justify-between gap-3 border-b border-line px-4 py-3">
+          <h2 className="min-w-0 break-words font-sans text-lg font-semibold text-ink [overflow-wrap:anywhere]">{title}</h2>
+          <button type="button" className="min-h-11 shrink-0 rounded-full px-4 hover:bg-paper-deep" onClick={onClose}>
             Sulje
           </button>
         </div>
@@ -193,8 +193,8 @@ export function MediaPicker({
         </div>
 
         {multiple && (
-          <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
-            <span className="text-sm text-ink-soft">{selected.length ? `${selected.length} valittu` : "Valitse yksi tai useampi kuva"}</span>
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3">
+            <span className="min-w-0 break-words text-sm text-ink-soft">{selected.length ? `${selected.length} valittu` : "Valitse yksi tai useampi kuva"}</span>
             <button
               type="button"
               disabled={!selected.length || busy}

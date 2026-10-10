@@ -2,6 +2,18 @@ import { pageDefinitions } from "@/lib/cms/pages";
 
 export type AdminNavGroup = { title: string; links: { href: string; label: string }[] };
 
+/**
+ * Explicit back navigation for admin subpages (never browser-back only).
+ * Top-level sections return to the admin home; nested views return to their
+ * parent admin view. Pure function so it stays unit-testable.
+ */
+export function adminBackTarget(pathname: string): { href: string; label: string } | null {
+  if (pathname === "/admin" || pathname === "/admin/login") return null;
+  if (pathname.startsWith("/admin/varaukset/")) return { href: "/admin/varaukset", label: "Takaisin varauksiin" };
+  if (pathname.startsWith("/admin/")) return { href: "/admin", label: "Takaisin ylläpitoon" };
+  return null;
+}
+
 export const adminNav: AdminNavGroup[] = [
   { title: "", links: [{ href: "/admin", label: "Yleiskatsaus" }] },
   {
