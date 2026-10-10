@@ -68,7 +68,7 @@ export function RichTextEditor({ id, value, onChange, labelledBy }: Props) {
     `inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg px-2.5 text-sm ${active ? "bg-pine text-paper" : "hover:bg-paper-deep"}`;
 
   return (
-    <div className="rounded-xl border border-ink/20 bg-white focus-within:border-pine">
+    <div className="min-w-0 rounded-xl border border-ink/20 bg-white focus-within:border-pine">
       <div role="toolbar" aria-label="Tekstin muotoilu" className="flex flex-wrap gap-1 border-b border-line p-1.5">
         <button type="button" className={btn(!state?.h2 && !state?.h3)} onClick={() => chain().setParagraph().run()}>
           Teksti
@@ -120,9 +120,9 @@ export function RichTextEditor({ id, value, onChange, labelledBy }: Props) {
             value={source}
             onChange={(e) => setSource(e.target.value)}
             rows={8}
-            className="w-full rounded-lg border border-ink/20 p-2 font-mono text-sm"
+            className="w-full min-w-0 max-w-full rounded-lg border border-ink/20 p-2 font-mono text-sm"
           />
-          <div className="mt-2 flex gap-2">
+          <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
               className="min-h-10 rounded-full bg-pine px-4 text-sm text-paper"

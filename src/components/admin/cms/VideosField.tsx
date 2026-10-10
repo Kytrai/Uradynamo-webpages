@@ -168,7 +168,7 @@ export function VideosField({
                       </button>
                     )}
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                     <button type="button" className={btn} disabled={i === 0} onClick={() => move(i, i - 1)} aria-label={`Siirrä video ${i + 1} aiemmaksi`}>
                       ←
                     </button>
@@ -223,7 +223,7 @@ export function VideosField({
                 placeholder="https://www.youtube.com/watch?v=…"
                 aria-invalid={linkError ? true : undefined}
                 aria-describedby={linkError ? `${id}-link-error` : undefined}
-                className={`${inputClass} min-h-11 sm:flex-1`}
+                className={`${inputClass} min-h-11 min-w-0 sm:flex-1`}
               />
               <button type="button" onClick={addLink} disabled={!link.trim()} className={`${pill} disabled:opacity-50`}>
                 Lisää linkki
