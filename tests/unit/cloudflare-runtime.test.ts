@@ -34,12 +34,15 @@ afterAll(async () => {await runtime?.dispose();});
 it('runs real bundled public APIs and concurrent bookings inside workerd',async () => {
   const db = await runtime.getD1Database('DB');
   const from = addLocalDays(localParts(Date.now()).date,2), to = addLocalDays(from,10);
-  const availability = await runtime.dispatchFetch(`https://example.com/api/booking/availability?service=uraohjaus&from=${from}&to=${to}`);
+  const availability = await runtime.dispatchFetch(`https://example.com/api/booking/availability?service=fysioterapia&from=${from}&to=${to}`);
   expect(availability.status).toBe(200);
   const {days} = await availability.json() as {days:{date:string;slots:string[]}[]};
   expect(days.length).toBeGreaterThan(0);
+  // Migration 0006 + default content: services that are coming are refused by the real API.
+  for (const slug of ['uraohjaus','erityinen-tuki','hieronta','urheiluhieronta'])
+    expect((await runtime.dispatchFetch(`https://example.com/api/booking/availability?service=${slug}&from=${from}&to=${to}`)).status).toBe(404);
   const submit = () => runtime.dispatchFetch('https://example.com/api/booking',{method:'POST',headers:{origin:'https://example.com','Content-Type':'application/json'},
-    body:JSON.stringify({service:'uraohjaus',date:days[0].date,time:days[0].slots[0],name:'Runtime Test',email:'test@example.com',
+    body:JSON.stringify({service:'fysioterapia',date:days[0].date,time:days[0].slots[0],name:'Runtime Test',email:'test@example.com',
       idempotencyKey:crypto.randomUUID(),turnstileToken:'booking:test'})});
   const result = await Promise.all([submit(),submit()]);
   expect(result.map(r => r.status).sort()).toEqual([201,409]);

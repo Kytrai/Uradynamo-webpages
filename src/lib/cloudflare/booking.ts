@@ -2,6 +2,8 @@ import { bookingSchema, idempotencyKeySchema, type BookingInput } from '@/lib/va
 import { bookingConfirmationEmail, bookingNotificationEmail } from '@/lib/email/templates';
 import { ApiError, first, OWNER_RECIPIENT, query, sha256, type CloudflareEnv } from './types';
 import { addLocalDays, localInstant, localParts, TIMEZONE, weekday } from './time';
+import { getPageDefinition, serviceKeys } from '@/lib/cms/pages';
+import { bookingStatesOf, isBookable, unreleasedBookingSlugs } from '@/lib/services/status';
 
 export type Service = {
   id: string; slug: string; name: string; description: string; duration_minutes: number;
@@ -27,6 +29,39 @@ export function publicBooking(b: Booking) {
   return { id: b.id, service: b.service, date: b.date, startTime: b.startTime, endTime: b.endTime, status: b.status };
 }
 export const services = (db: D1Database) => query<Service>(db, 'SELECT * FROM services WHERE active = 1 ORDER BY sort_order, name');
+
+/** Booking services held back by a published "coming"/"hidden" service on the site. */
+// One light query on every booking request: only status + booking link are
+// read (no full content validation), unpublished pages use their defaults.
+export async function unreleasedServices(db: D1Database): Promise<Set<string>> {
+  const rows = await query<{ key: string; published_value: string | null }>(db,
+    `SELECT key, published_value FROM content_entries WHERE key IN (${serviceKeys.map(() => '?').join(',')})`, ...serviceKeys);
+  const published = new Map(rows.map(r => [r.key, r.published_value]));
+  return unreleasedBookingSlugs(serviceKeys.flatMap(key => {
+    const stored = published.get(key);
+    return bookingStatesOf(stored ? JSON.parse(stored) : getPageDefinition(key)!.defaults);
+  }));
+}
+
+/** Services that can be booked right now (public list, availability). */
+export async function bookableServices(db: D1Database): Promise<Service[]> {
+  const [rows, unreleased] = await Promise.all([services(db), unreleasedServices(db)]);
+  return rows.filter(s => isBookable(s, unreleased));
+}
+
+/**
+ * The server-side gate for every booking path (single, group, series; public
+ * and admin): a service that is not bookable is reported as unknown, exactly
+ * like a service that does not exist, whatever the client sends.
+ */
+export async function requireBookableService(db: D1Database, slug: string): Promise<Service> {
+  const [service, unreleased] = await Promise.all([
+    first<Service>(db, 'SELECT * FROM services WHERE slug = ? AND active = 1', slug),
+    unreleasedServices(db),
+  ]);
+  if (!service || !isBookable(service, unreleased)) throw new ApiError('unknown_service', 404);
+  return service;
+}
 
 export function blockApplies(block: RecurringBlock, date: string, skipped: Set<string>): boolean {
   if (block.status !== 'active') return false;
@@ -173,8 +208,7 @@ export async function createD1Booking(env: CloudflareEnv, raw: unknown, key: str
   };
   const existing = await replay();
   if (existing) return existing;
-  const requestedService = await first<Service>(env.DB, 'SELECT * FROM services WHERE slug = ? AND active = 1', input.service);
-  if (!requestedService) throw new ApiError('unknown_service', 404);
+  const requestedService = await requireBookableService(env.DB, input.service);
   const date = input.date, time = input.time.slice(0, 5);
   const availability = await availableTimes(env.DB, requestedService.id, date, now);
   if (!availability.times.includes(time)) throw new ApiError('slot_not_open', 409);

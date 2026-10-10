@@ -5,12 +5,15 @@ import { CtaBand } from "@/components/ui/CtaBand";
 import { GallerySection } from "@/components/ui/GallerySection";
 import { Photo } from "@/components/ui/Photo";
 import { RichText } from "@/components/ui/RichText";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { VideoSection } from "@/components/ui/VideoSection";
 import type { loadService } from "@/lib/cms/source";
 import { serviceSchema } from "@/lib/seo";
+import { isAvailable, isListed, serviceAnchor } from "@/lib/services/status";
 
 export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadService>> }) {
-  const { area: route, content: area, others, img, vid } = data;
+  const { area: route, content: area, others, bookable, img, vid } = data;
+  const items = area.items.filter(isListed);
   return (
     <>
       <section aria-labelledby="page-title">
@@ -24,7 +27,7 @@ export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadServ
               </li>
               <li aria-hidden="true">/</li>
               <li>
-                <Link href="/#palvelut" className="hover:text-ink">
+                <Link href="/palvelut" className="hover:text-ink">
                   Palvelut
                 </Link>
               </li>
@@ -65,11 +68,28 @@ export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadServ
             {area.itemsHeading}
           </h2>
           <ol className="border-t border-line lg:col-span-8">
-            {area.items.map((item, i) => (
-              <li key={item.title} className="grid gap-3 border-b border-line py-8 sm:grid-cols-12 sm:gap-x-6">
-                <span className="text-sm tabular-nums text-ink-soft sm:col-span-1 sm:pt-1.5">0{i + 1}</span>
-                <h3 className="text-title sm:col-span-11">{item.title}</h3>
+            {items.map((item, i) => (
+              <li
+                key={`${item.title}-${i}`}
+                id={serviceAnchor(item.title)}
+                className="grid scroll-mt-28 gap-3 border-b border-line py-8 sm:grid-cols-12 sm:gap-x-6"
+              >
+                <span className="text-sm tabular-nums text-ink-soft sm:col-span-1 sm:pt-1.5">{String(i + 1).padStart(2, "0")}</span>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:col-span-11">
+                  <h3 className="text-title">{item.title}</h3>
+                  <StatusBadge item={item} />
+                </div>
                 <p className="max-w-2xl text-ink-soft sm:col-span-11 sm:col-start-2">{item.text}</p>
+                {isAvailable(item) && item.booking && bookable.has(item.booking) && (
+                  <Link
+                    href={`/ajanvaraus?palvelu=${encodeURIComponent(item.booking)}`}
+                    className="group inline-flex min-h-11 items-center gap-2 justify-self-start font-semibold text-pine sm:col-span-11 sm:col-start-2"
+                  >
+                    <span className="link-underline">Varaa aika</span>
+                    <Arrow className="group-hover:translate-x-1" />
+                    <span className="sr-only">: {item.title}</span>
+                  </Link>
+                )}
               </li>
             ))}
           </ol>

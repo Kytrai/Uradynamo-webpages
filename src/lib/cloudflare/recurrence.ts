@@ -5,7 +5,7 @@ import {
 } from '@/lib/validation';
 import { bookingGroupConfirmationEmail, bookingGroupNotificationEmail, escapeHtml } from '@/lib/email/templates';
 import { ApiError, first, OWNER_RECIPIENT, query, sha256, type CloudflareEnv } from './types';
-import { availableTimes, enqueueEntity, outboxStatement, type Service, type Settings } from './booking';
+import { availableTimes, enqueueEntity, outboxStatement, requireBookableService, type Service, type Settings } from './booking';
 import { addLocalDays, localInstant, localParts, TIMEZONE, weekday } from './time';
 
 /** Hard caps: a D1 batch is one atomic transaction, so series must fit in it. */
@@ -110,11 +110,7 @@ export async function detectConflicts(
 
 const seriesHash = (v: unknown) => sha256(JSON.stringify(v));
 
-async function resolveService(db: D1Database, slug: string) {
-  const service = await first<Service>(db, 'SELECT * FROM services WHERE slug = ? AND active = 1', slug);
-  if (!service) throw new ApiError('unknown_service', 404);
-  return service;
-}
+const resolveService = (db: D1Database, slug: string) => requireBookableService(db, slug);
 
 async function settingsOf(db: D1Database) {
   const settings = await first<Settings>(db, 'SELECT * FROM booking_settings WHERE id = 1');

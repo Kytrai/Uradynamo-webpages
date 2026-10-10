@@ -28,7 +28,7 @@ if (!process.argv.includes('--confirm-production')) {
 }
 const TEST_EMAIL = 'tuotantotesti@example.invalid';
 const TEST_NAME = 'TUOTANTOTESTI poistetaan';
-const SERVICE = 'uraohjaus';
+const SERVICE = 'fysioterapia';
 // Optional public origin of the deployed Worker (e.g. the temporary workers.dev
 // URL or https://uradynamo.fi): adds checks through the real HTTPS routes.
 const BASE_URL = process.env.BASE_URL?.replace(/\/+$/,'');

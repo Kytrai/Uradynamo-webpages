@@ -6,6 +6,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const url = getSiteUrl();
   const pages: { path: string; priority: number }[] = [
     { path: "", priority: 1 },
+    { path: "/palvelut", priority: 0.9 },
     ...serviceAreas.map((a) => ({ path: a.href, priority: 0.9 })),
     { path: "/uradynamo", priority: 0.7 },
     { path: "/ajanvaraus", priority: 0.8 },

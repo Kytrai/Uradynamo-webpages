@@ -14,7 +14,7 @@ test.beforeEach(async ({ context }) => {
   });
 });
 
-for (const path of ["/", "/uradynamo", "/ura-ja-osaaminen", "/opetus-ja-koulutus", "/fysioterapia-ja-toimintakyky", "/liike-ja-hyvinvointi", "/ajanvaraus", "/yhteystiedot", "/admin/login"]) {
+for (const path of ["/", "/palvelut", "/uradynamo", "/ura-ja-osaaminen", "/opetus-ja-koulutus", "/fysioterapia-ja-toimintakyky", "/liike-ja-hyvinvointi", "/ajanvaraus", "/yhteystiedot", "/admin/login"]) {
   for (const [width, height] of viewports) {
     test(`responsive ${path} ${width}x${height}`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height });

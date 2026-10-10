@@ -191,7 +191,7 @@ export function bookingCancellationEmail(b: BookingEmailData) {
 
 const topicLabels: Record<string, string> = {
   koulutus: "Koulutus / organisaatio",
-  ryhma: "Ryhmätoiminta",
+  ryhma: "Ryhmäohjaus tai ryhmäliikunta",
   yleinen: "Yleinen",
 };
 

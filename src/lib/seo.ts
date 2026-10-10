@@ -4,6 +4,7 @@ import { site } from "@/content/site";
 import type { ImageResolver } from "./cms/public";
 import type { ServiceContent, SettingsContent } from "./cms/pages";
 import { getSiteUrl } from "./site-url";
+import { isAvailable } from "./services/status";
 
 type Seo = { title: string; description: string; ogImage: string };
 
@@ -94,7 +95,9 @@ export function serviceSchema(href: string, area: ServiceContent) {
     hasOfferCatalog: {
       "@type": "OfferCatalog",
       name: area.title,
-      itemListElement: area.items.map((i) => ({
+      // Only services that are actually offered: "coming" and hidden ones are
+      // not announced to search engines as available services.
+      itemListElement: area.items.filter(isAvailable).map((i) => ({
         "@type": "Offer",
         itemOffered: { "@type": "Service", name: i.title, description: i.text },
       })),

@@ -33,6 +33,9 @@ export function Photo({ image, sizes, priority, className = "", imgClassName = "
           fill
           sizes={sizes}
           preload={priority}
+          // Only stock photos have resized variants (src/lib/image-loader.ts);
+          // same-origin photos are served as they are.
+          unoptimized={!image.src.startsWith("https://images.unsplash.com/")}
           onError={() => setFailed(true)}
           className={`object-cover ${imgClassName}`}
           style={{ objectPosition: image.position }}

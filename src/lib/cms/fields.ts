@@ -24,6 +24,14 @@ export type ImageField = { type: "image"; label: string; help?: string };
 export type GalleryField = { type: "gallery"; label: string; help?: string; max?: number };
 /** Uploaded videos and YouTube/Vimeo links, each with a title and optional cover image. */
 export type VideosField = { type: "videos"; label: string; help?: string; max?: number };
+/** One value from a fixed list. A missing or empty stored value falls back to `default`. */
+export type SelectField = {
+  type: "select";
+  label: string;
+  help?: string;
+  options: readonly { value: string; label: string }[];
+  default: string;
+};
 export type StringListField = { type: "stringList"; label: string; itemLabel: string; help?: string; max?: number };
 export type ListField = {
   type: "list";
@@ -42,10 +50,12 @@ export type GroupField = {
   fields: Record<string, Field>;
 };
 
-export type Field = TextField | TextareaField | RichTextField | ImageField | GalleryField | VideosField | StringListField | ListField | GroupField;
+export type Field = TextField | TextareaField | RichTextField | ImageField | GalleryField | VideosField | SelectField | StringListField | ListField | GroupField;
 export type Fields = Record<string, Field>;
 
-export type ValueOf<F> = F extends { type: "text" | "textarea" | "richtext" | "image" }
+export type ValueOf<F> = F extends { type: "select"; options: readonly { value: infer V }[] }
+  ? V
+  : F extends { type: "text" | "textarea" | "richtext" | "image" }
   ? string
   : F extends { type: "stringList" }
     ? string[]
@@ -115,6 +125,11 @@ function fieldSchema(field: Field, richText: (html: string) => string): z.ZodTyp
           }),
         )
         .max(field.max ?? 6);
+    case "select": {
+      const values = field.options.map((o) => o.value) as [string, ...string[]];
+      // Content stored before the field existed has no value: use the default.
+      return z.preprocess((v) => (v === undefined || v === "" ? field.default : v), z.enum(values));
+    }
     case "stringList":
       return z.array(z.string().trim().max(200).refine(noControl)).max(field.max ?? 20);
     case "list":
@@ -142,7 +157,14 @@ export function contentSchema<S extends Fields>(fields: S, richText: (html: stri
  */
 export function withDefaults<T>(defaults: T, stored: unknown): T {
   // Always returns fresh objects: callers may mutate the result.
-  if (Array.isArray(defaults)) return structuredClone(Array.isArray(stored) ? stored : defaults) as T;
+  if (Array.isArray(defaults)) {
+    if (!Array.isArray(stored)) return structuredClone(defaults) as T;
+    // Stored list items keep their own values; fields added to the item shape
+    // later get an empty value of the right type (select fields: their default).
+    const shape = defaults[0];
+    if (!isPlainObject(shape)) return structuredClone(stored) as T;
+    return stored.map((item) => (isPlainObject(item) ? withDefaults(blank(shape), item) : item)) as T;
+  }
   if (defaults && typeof defaults === "object") {
     const src = stored && typeof stored === "object" && !Array.isArray(stored) ? (stored as Record<string, unknown>) : {};
     const out: Record<string, unknown> = {};
@@ -150,6 +172,15 @@ export function withDefaults<T>(defaults: T, stored: unknown): T {
     return out as T;
   }
   return (typeof stored === typeof defaults ? stored : defaults) as T;
+}
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** Same shape as `value` with empty strings and lists (no content of its own). */
+function blank(value: unknown): unknown {
+  if (Array.isArray(value)) return [];
+  if (isPlainObject(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, blank(v)]));
+  return typeof value === "string" ? "" : value;
 }
 
 /** Every image reference used in a content object (for "where is this image used"). */

@@ -514,8 +514,10 @@ describe('admin features over the API', () => {
     await as('/api/admin/settings',{body:{step:30,notice:720,horizon:60}});
   });
   it('bookings: create as admin, list, search, cancel once, outbox shows the emails', async () => {
-    const services = (await as('/api/admin/services')).json.services as {slug:string;active:number}[];
-    const slug = services.find(x => x.active)!.slug;
+    const services = (await as('/api/admin/services')).json.services as {slug:string;active:number;heldBack:boolean}[];
+    // Services that are "coming" on the site are reported as held back and cannot be booked, even by the admin.
+    expect(services.find(x => x.slug === 'uraohjaus')?.heldBack).toBe(true);
+    const slug = services.find(x => x.active && !x.heldBack)!.slug;
     const availability = await call(`/api/booking/availability?service=${slug}`);
     const day = (availability.json.days as {date:string;slots:string[]}[]).find(d => d.slots.length)!;
     const created = await as('/api/admin/bookings',{body:{service:slug,date:day.date,time:day.slots[0],name:'Testi Asiakas',email:'asiakas@example.com',idempotencyKey:crypto.randomUUID()}});

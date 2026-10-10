@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { idempotencyKeySchema, emailSchema } from '@/lib/validation';
 import { bookingCancellationEmail } from '@/lib/email/templates';
 import { ApiError, emailConfigured, first, query, type CloudflareEnv } from './types';
-import { availabilityRange, createD1Booking, enqueueEntity, lookupBooking, publicBooking, services, type Settings } from './booking';
+import { availabilityRange, bookableServices, createD1Booking, enqueueEntity, lookupBooking, publicBooking, unreleasedServices, type Settings } from './booking';
 import { blockSeriesDetail, calendarRange, cancelRecurringBlock, cancelSeries, createAvailabilityBlock, createBookingGroup, createBookingSeries,
   createRecurringBlock, lookupBookingGroup, previewBlockSeries, previewBookingGroup, previewBookingSeries, seriesDetail, skipRecurringBlockDate } from './recurrence';
 import { listContacts } from './contact';
@@ -25,10 +25,10 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
     await first(env.DB,'SELECT id FROM booking_settings WHERE id = 1');
     return json({ok:true});
   }
-  if (path === '/api/booking/services' && get) return json({services:(await services(env.DB)).map(s => ({...s,duration:s.duration_minutes}))});
+  if (path === '/api/booking/services' && get) return json({services:(await bookableServices(env.DB)).map(s => ({...s,duration:s.duration_minutes}))});
   if (path === '/api/booking/availability' && get) {
     await rateLimit(env,request,'availability',120,1);
-    const service = (await services(env.DB)).find(s => s.slug === url.searchParams.get('service'));
+    const service = (await bookableServices(env.DB)).find(s => s.slug === url.searchParams.get('service'));
     if (!service) throw new ApiError('unknown_service',404);
     const settings = (await first<Settings>(env.DB,'SELECT * FROM booking_settings WHERE id = 1'))!;
     const today = localParts(Date.now()).date, lastDate = addLocalDays(today,settings.max_days_ahead);
@@ -288,7 +288,12 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
     const today = localParts(Date.now()).date;
     return json(await blockSeriesDetail(env.DB, uuid(blockDetail[1]), today));
   }
-  if (path === '/api/admin/services' && get) return json({services:await query(env.DB,'SELECT * FROM services ORDER BY sort_order,name')});
+  if (path === '/api/admin/services' && get) {
+    // heldBack: switched on for booking, but a published service linking to it
+    // is still "coming"/"hidden" on the site, so it cannot be booked yet.
+    const [rows,unreleased] = await Promise.all([query<{slug:string}>(env.DB,'SELECT * FROM services ORDER BY sort_order,name'),unreleasedServices(env.DB)]);
+    return json({services:rows.map(s => ({...s,heldBack:unreleased.has(s.slug)}))});
+  }
   if (path === '/api/admin/services' && request.method === 'POST') {
     const body = await jsonBody(request);
     const parsed = z.object({id:z.uuid(),name:z.string().min(1).max(120),description:z.string().max(1000),duration:z.number().int().min(5).max(480),active:z.boolean()}).parse(body);

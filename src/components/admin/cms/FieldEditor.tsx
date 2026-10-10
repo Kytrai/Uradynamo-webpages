@@ -110,6 +110,30 @@ export function FieldEditor({
           <ErrorText message={error} />
         </div>
       );
+    case "select":
+      return (
+        <div>
+          <label htmlFor={id} className={labelClass}>
+            {field.label}
+          </label>
+          <select
+            id={id}
+            value={(value as string) || field.default}
+            onChange={(e) => onChange(e.target.value)}
+            aria-describedby={field.help ? helpId : undefined}
+            aria-invalid={error ? true : undefined}
+            className={inputClass}
+          >
+            {field.options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          <Help text={field.help} id={helpId} />
+          <ErrorText message={error} />
+        </div>
+      );
     case "richtext":
       return (
         <div>
@@ -225,6 +249,14 @@ export function FieldEditor({
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium">
                     {field.itemLabel} {i + 1}
+                    {typeof item.title === "string" && item.title && <span className="font-normal text-ink-soft"> · {item.title}</span>}
+                    {Object.entries(field.fields).map(([k, f]) =>
+                      k === "status" && f.type === "select" && item[k] && item[k] !== f.default ? (
+                        <span key={k} className="ml-2 rounded-full bg-paper-deep px-2 py-0.5 text-xs font-semibold">
+                          {f.options.find((o) => o.value === item[k])?.label}
+                        </span>
+                      ) : null,
+                    )}
                   </span>
                   <span className="flex gap-2">
                     <button type="button" className={smallBtn} disabled={i === 0} onClick={() => onChange(move(items, i, i - 1))} aria-label={`Siirrä ylös: ${field.itemLabel} ${i + 1}`}>
