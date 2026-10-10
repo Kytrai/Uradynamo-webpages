@@ -3,9 +3,9 @@
 UraDynamo production is the Cloudflare Worker `uradynamo-webpages` with D1 `uradynamo-prod`.
 It holds real customer bookings.
 
-**Releases are automatic.** Every commit that lands on the production branch (`main`; the
-old working branch `ccr-e59b745f-7jl4vp` until it is retired) is built, tested and deployed
-to production by Cloudflare Workers Builds, without a manual approval step:
+**Releases are automatic.** Every commit that lands on `main` (the only production branch)
+is built, tested and deployed to production by Cloudflare Workers Builds, without a manual
+approval step:
 
 1. **Build command** `npm run ci:production:build`: typecheck, lint and the full unit
    suite, then `opennextjs-cloudflare build -c wrangler.production.jsonc`.

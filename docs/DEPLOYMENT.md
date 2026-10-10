@@ -1,6 +1,7 @@
 # Julkaisu ja ylläpito – runbook
 
-> **Tuotantojulkaisu vain omistajan erillisestä pyynnöstä ja vain `npm run release:production` -komennolla.**
+> **Tuotantojulkaisu on automaattinen: jokainen `main`-haaraan yhdistetty muutos testataan ja julkaistaan Cloudflare Workers Buildsilla.**
+> Käsin julkaisu (`npm run release:production`) on vain omistajan hätäpolku.
 > `wrangler.jsonc` on vain paikalliseen käyttöön; tuotantoasetukset ovat tiedostossa `wrangler.production.jsonc`.
 > Katso AGENTS.md ja docs/BOOKING_RELEASE_RUNBOOK.md ("Production deploy lock").
 
@@ -38,13 +39,12 @@ Nimien tarkistus: `npx wrangler secret list --name uradynamo-webpages`.
 
 ## Julkaisu
 
-1. `git status` puhdas ja oikea commit checkoutattuna (preflight estää julkaisun likaisesta puusta).
-2. `npm ci && npm run typecheck && npm run lint && npm test`
-3. `npm run build:cloudflare && SMOKE_PORT=8799 node scripts/local-smoke.mjs && npm run test:admin`
-4. Migraatiot, jos uusia on (ks. alla).
-5. `npm run release:production` (vartija: `URADYNAMO_PRODUCTION_RELEASE=YES`, `URADYNAMO_RELEASE_SHA`, migraatiot → build → deploy). Kirjaa tulosteen
-   `Current Version ID` ja commit-SHA (docs/CLOUDFLARE-MIGRATION.md).
-6. Tuotantovarmistus (ks. alla) ja sivujen tarkistus selaimella (desktop + mobiili).
+Automaattinen: muutos PR:nä `main`-haaraan → Workers Builds ajaa `npm run ci:production:build`
+(typecheck, lint, yksikkötestit, tuotantobuild) ja `npm run ci:production:deploy` (vartija →
+deploy → tuotannon smoke → automaattinen rollback sovellusvirheessä). Ennen mergeä aja
+paikallisesti `npm run test:fast` ja tarvittaessa `npm run test:admin` / `npm run test:booking:e2e`.
+Tarkista lopuksi build-loki (`RELEASE OK … live as <versio>`). Migraatiot ovat erillinen
+hallittu vaihe ennen julkaisua. Kaikki yksityiskohdat: docs/BOOKING_RELEASE_RUNBOOK.md.
 
 Windowsissa OpenNext-build voi vaatia Git Bashin PATHiin; vaihtoehto: `bash scripts/build-cloudflare-linux.sh` (WSL/Linux).
 
@@ -111,7 +111,7 @@ apex-osoitteeseen polku ja kyselyparametrit säilyttäen. Kun `uradynamo.fi`-zon
 
 1. Lisää `wrangler.production.jsonc`:iin
    `"routes": [{ "pattern": "uradynamo.fi", "custom_domain": true }, { "pattern": "www.uradynamo.fi", "custom_domain": true }]`
-2. `npm run release:production`. Cloudflare luo custom domainien DNS-tietueet ja TLS-sertifikaatit; muihin
+2. Yhdistä muutos PR:nä `main`iin; automaattinen julkaisu ottaa sen käyttöön. Cloudflare luo custom domainien DNS-tietueet ja TLS-sertifikaatit; muihin
    tietueisiin (MX, TXT) ei kosketa. Jos nimelle on jo ristiriitainen tietue, deploy pysähtyy: älä poista
    tietueita tarkistamatta, mihin ne kuuluvat.
 3. Tarkista: `curl -I https://uradynamo.fi/`, `curl -I "https://www.uradynamo.fi/ajanvaraus?x=1"`
@@ -120,7 +120,7 @@ apex-osoitteeseen polku ja kyselyparametrit säilyttäen. Kun `uradynamo.fi`-zon
    `READINESS_BASE_URL=https://uradynamo.fi node scripts/readiness-smoke.mjs` ja
    `BASE_URL=https://uradynamo.fi node .wrangler/production-verify.mjs --confirm-production` (ks. yllä).
    Tarkista, että `https://uradynamo.fi/robots.txt` sallii indeksoinnin ja ettei vastauksissa ole `X-Robots-Tag`-otsaketta.
-5. Poista väliaikainen osoite: `"workers_dev": false` `wrangler.production.jsonc`:ssa ja `npm run release:production`.
+5. Poista väliaikainen osoite: `"workers_dev": false` `wrangler.production.jsonc`:ssa (PR `main`iin, automaattinen julkaisu).
    (`https://uradynamo-webpages.t3jato02.workers.dev` on käytössä vain tuotantovarmennukseen, on noindex
    eikä hyväksy kirjoituksia, koska POST-pyynnöt on sidottu osoitteeseen `https://uradynamo.fi`.)
 
