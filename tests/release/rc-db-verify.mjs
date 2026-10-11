@@ -207,6 +207,21 @@ const after = snapshot(upgrade);
 const NEWCOLS = ['series_id', 'occurrence_index', 'group_id'];
 const strip = (row) => Object.fromEntries(Object.entries(row).filter(([k]) => !NEWCOLS.includes(k)));
 for (const t of TABLES) {
+  if (t === 'services' && canonical.includes('0006_upcoming_services.sql')) {
+    const existing = after.services.filter(row => before.services.some(old => old.id === row.id));
+    const expected = before.services.map(row => row.slug === 'uraohjaus'
+      ? { ...row, active: 0, updated_at: existing.find(current => current.id === row.id).updated_at } : row);
+    check('0006 changes only uraohjaus active/timestamp among existing services', JSON.stringify(existing) === JSON.stringify(expected));
+    const added = after.services.filter(row => !before.services.some(old => old.id === row.id));
+    check('0006 adds exactly three inactive services', added.length === 3
+      && added.every(row => ['erityinen-tuki', 'hieronta', 'urheiluhieronta'].includes(row.slug) && row.active === 0));
+    continue;
+  }
+  if (t === 'booking_settings' && canonical.includes('0006_upcoming_services.sql')) {
+    check('0006 invalidates in-flight availability exactly once', JSON.stringify(after[t]) === JSON.stringify(
+      before[t].map(row => ({ ...row, revision: row.revision + 1 }))));
+    continue;
+  }
   const a = JSON.stringify(after[t].map(strip)), b = JSON.stringify(before[t]);
   check(`${t}: every legacy row unchanged (${before[t].length} rows)`, a === b);
 }
@@ -236,6 +251,20 @@ evidence.localFailure = { leftovers, partialCols };
 check('local: no half-applied schema left behind (transactional)', leftovers.length === 0 && partialCols.length === 0, evidence.localFailure);
 writeFileSync(join(failEnv.dir, 'migrations', '0005_recurring_calendar.sql'), readFileSync(join(ROOT, 'migrations', '0005_recurring_calendar.sql')));
 check('after the fix, re-running apply succeeds (restore-forward)', migrate(failEnv, { allowFail: true }).status === 0);
+
+// 0006 is data-only: a failure must also roll back its service updates/inserts.
+if (canonical.includes('0006_upcoming_services.sql')) {
+  const beforeFailure6 = snapshot(failEnv);
+  const migration6 = readFileSync(join(ROOT, 'migrations', '0006_upcoming_services.sql'), 'utf8');
+  writeFileSync(join(failEnv.dir, 'migrations', '0006_upcoming_services.sql'),
+    `${migration6}\nINSERT INTO rc_table_that_does_not_exist(x) VALUES(1);\n`);
+  check('0006 failure reports non-zero exit', migrate(failEnv, { allowFail: true }).status !== 0);
+  check('0006 failure leaves all previous rows unchanged', JSON.stringify(snapshot(failEnv)) === JSON.stringify(beforeFailure6));
+  check('0006 failure is not marked applied', sql(failEnv,
+    "SELECT count(*) AS n FROM d1_migrations WHERE name = '0006_upcoming_services.sql'")[0].n === 0);
+  writeFileSync(join(failEnv.dir, 'migrations', '0006_upcoming_services.sql'), migration6);
+  check('0006 fixed retry applies successfully', migrate(failEnv, { allowFail: true }).status === 0);
+}
 
 // ────────────────────────────── 4. API ──────────────────────────────
 section('4. BUILT WORKER ON THE UPGRADED DB: new features + invariants A–I');
@@ -393,6 +422,8 @@ race.groupGroup = await trial('gg', 15);
 evidence.raceLocal = race;
 console.log(JSON.stringify(race, null, 1));
 check('single + single on disjoint slots never conflict (singles do not bump the revision)', race.singleSingle.oneFailed === 0);
+check('single + group on disjoint slots never conflict', race.singleGroup.oneFailed === 0);
+check('group + group on disjoint slots never conflict after bounded retry', race.groupGroup.oneFailed === 0);
 
 dev.kill('SIGTERM');
 turnstileSrv.close(); emailSrv.close();
