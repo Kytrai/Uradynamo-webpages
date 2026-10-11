@@ -91,6 +91,12 @@ export function SiteFooter({ settings }: { settings: SettingsContent }) {
             ))}
           </ul>
         </div>
+        <p className="container-site pb-6 text-xs text-ink-soft">
+          Sivuston toteutus: {" "}
+          <a href="https://kytrai.fi" className="underline underline-offset-4 hover:text-ink">
+            Kytrai Oy
+          </a>
+        </p>
       </div>
     </footer>
   );
