@@ -39,7 +39,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build:cloudflare
+      # Build the exact production configuration without deploying it.
+      - run: npm run build:cloudflare -- -c wrangler.production.jsonc
+      - name: Fresh, upgrade, migration failure and booking race verification
+        run: node tests/release/rc-db-verify.mjs
       - run: npx wrangler d1 migrations apply DB --local
       - run: npx playwright install --with-deps chromium firefox webkit
       - name: Start isolated Worker
