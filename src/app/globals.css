@@ -77,6 +77,24 @@
     text-wrap: pretty;
   }
 
+  /* Admin mobile guards: no replaced element or form control may ever push
+     the page wider than the viewport. Components still own their layout with
+     responsive flex/grid; these are last-resort caps, not the fix itself. */
+  img,
+  video,
+  canvas {
+    max-width: 100%;
+  }
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+  }
+  textarea {
+    /* Horizontal resizing is the classic admin card blowout. */
+    resize: vertical;
+  }
+
   ::selection {
     background: var(--color-pine);
     color: var(--color-paper);
@@ -141,8 +159,28 @@
   }
 
   /* Admin-edited rich text */
+  .rich-text {
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
   .rich-text > * + * {
     margin-top: 1em;
+  }
+  .rich-text img,
+  .rich-text video,
+  .rich-text table {
+    max-width: 100%;
+  }
+  .rich-text img,
+  .rich-text video {
+    height: auto;
+  }
+  .rich-text pre {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+  .rich-text a {
+    overflow-wrap: anywhere;
   }
   .rich-text h2 {
     font-size: 1.5rem;

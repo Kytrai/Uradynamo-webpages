@@ -184,7 +184,7 @@ export function AccountSettings() {
         </Card>
 
         {status && (
-          <p role={status.ok ? "status" : "alert"} className={status.ok ? "text-pine" : "text-error"}>
+          <p role={status.ok ? "status" : "alert"} className={`break-words ${status.ok ? "text-pine" : "text-error"}`}>
             {status.text}
           </p>
         )}

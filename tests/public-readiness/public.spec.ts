@@ -15,7 +15,7 @@ const test = base.extend({
 });
 
 const paths = [
-  "/", "/ura-ja-osaaminen", "/opetus-ja-koulutus", "/fysioterapia-ja-toimintakyky",
+  "/", "/palvelut", "/ura-ja-osaaminen", "/opetus-ja-koulutus", "/fysioterapia-ja-toimintakyky",
   "/liike-ja-hyvinvointi", "/uradynamo", "/ajanvaraus", "/yhteystiedot",
   "/tietosuoja", "/ajanvarausehdot",
 ] as const;

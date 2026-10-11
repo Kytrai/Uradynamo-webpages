@@ -1,4 +1,5 @@
 import { Crescent } from "@/components/brand/Crescent";
+import { Idea } from "@/components/home/Idea";
 import { CtaBand } from "@/components/ui/CtaBand";
 import { GallerySection } from "@/components/ui/GallerySection";
 import { Photo } from "@/components/ui/Photo";
@@ -56,6 +57,8 @@ export function AboutView({ data }: { data: Awaited<ReturnType<typeof loadAbout>
           </dl>
         </div>
       </section>
+
+      <Idea idea={home.idea} image={img(home.idea.image)} />
 
       <section aria-labelledby="philosophy-title" className="py-20 sm:py-28 lg:py-32">
         <div className="container-site">

@@ -92,10 +92,10 @@ try {
   check((await admin('/api/admin/availability','POST',{weekday:1,start:'08:00',end:'09:00'},{origin:'https://evil.example'})).status === 403,'cross-origin mutation rejected');
 
   // Availability and booking integrity over HTTP (shared createD1Booking path).
-  const avail = await (await fetch(`${base}/api/booking/availability?service=uraohjaus`)).json();
+  const avail = await (await fetch(`${base}/api/booking/availability?service=fysioterapia`)).json();
   const day = avail.days.find(d => d.slots.length >= 2);
   check(Boolean(day),'availability computed server-side');
-  const slot = {service:'uraohjaus',date:day.date,time:day.slots[0],name:'Smoke Test',email:'smoke@example.invalid'};
+  const slot = {service:'fysioterapia',date:day.date,time:day.slots[0],name:'Smoke Test',email:'smoke@example.invalid'};
   const [a,b] = await Promise.all([admin('/api/admin/bookings','POST',{...slot,idempotencyKey:randomUUID()}),admin('/api/admin/bookings','POST',{...slot,idempotencyKey:randomUUID()})]);
   check([a.status,b.status].sort().join() === '201,409','two simultaneous same-slot bookings: exactly one succeeds, other 409');
   const created = (await (a.status === 201 ? a : b).json()).booking;
@@ -111,11 +111,11 @@ try {
   check((await admin(`/api/admin/bookings/${created.id}/cancel`,'POST',{})).status === 200,'admin cancellation succeeds');
   const remainingRows = await confirmed();
   check(remainingRows.length === 1 && remainingRows[0].id === remaining,'only the other booking remains confirmed');
-  check((await (await fetch(`${base}/api/booking/availability?service=uraohjaus&from=${day.date}&to=${day.date}`)).json()).days[0]?.slots.includes(day.slots[0]),'cancelled slot is available again');
+  check((await (await fetch(`${base}/api/booking/availability?service=fysioterapia&from=${day.date}&to=${day.date}`)).json()).days[0]?.slots.includes(day.slots[0]),'cancelled slot is available again');
 
   // Availability administration.
   check((await admin('/api/admin/availability','POST',{date:day.date,kind:'closed',wholeDay:true,reason:'smoke'})).status === 200,'closed day exception saved');
-  check((await (await fetch(`${base}/api/booking/availability?service=uraohjaus&from=${day.date}&to=${day.date}`)).json()).days.length === 0,'closed day has no slots');
+  check((await (await fetch(`${base}/api/booking/availability?service=fysioterapia&from=${day.date}&to=${day.date}`)).json()).days.length === 0,'closed day has no slots');
 
   // CMS publish appears on the public page.
   const content = await (await admin('/api/admin/content?key=etusivu')).json();

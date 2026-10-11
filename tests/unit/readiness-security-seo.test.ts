@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import robots from '@/app/robots';
 import sitemap from '@/app/sitemap';
-import { pageMetadata } from '@/lib/seo';
+import { organizationSchema, pageMetadata } from '@/lib/seo';
+import { getPageDefinition, type SettingsContent } from '@/lib/cms/pages';
 import { getSiteUrl } from '@/lib/site-url';
 import { requireOrigin, limitedBody, jsonBody, turnstile } from '@/lib/cloudflare/security';
 import type { CloudflareEnv } from '@/lib/cloudflare/types';
@@ -10,6 +11,22 @@ const env = { APP_BASE_URL: 'https://uradynamo.fi', TURNSTILE_SECRET_KEY: 'local
 afterEach(() => vi.unstubAllEnvs());
 
 describe('public discovery metadata', () => {
+  it('uses Organization without inventing a local business address or VAT registration', () => {
+    const defaults = getPageDefinition('asetukset')!.defaults as SettingsContent;
+    const settings: SettingsContent = {
+      ...defaults, company: { ...defaults.company, businessId: '', street: '', city: '' },
+    };
+    const schema = organizationSchema(settings);
+    expect(schema['@type']).toBe('Organization');
+    expect(schema).not.toHaveProperty('address');
+    expect(schema).not.toHaveProperty('vatID');
+    expect(schema).not.toHaveProperty('taxID');
+    const withBusinessId: SettingsContent = {
+      ...settings, company: { ...settings.company, businessId: '1234567-8' },
+    };
+    expect(organizationSchema(withBusinessId)).toHaveProperty('taxID', '1234567-8');
+    expect(organizationSchema(withBusinessId)).not.toHaveProperty('vatID');
+  });
   it('normalizes canonical origins and lists only unique public pages', () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', ' https://uradynamo.fi/// ');
     expect(getSiteUrl()).toBe('https://uradynamo.fi');

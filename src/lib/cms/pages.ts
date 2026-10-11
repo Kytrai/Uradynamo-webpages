@@ -2,6 +2,7 @@ import { about, expert } from "@/content/about";
 import { home } from "@/content/home";
 import { serviceAreas, type ServiceArea } from "@/content/services";
 import { site } from "@/content/site";
+import { BOOKING_LINKS, SERVICE_STATUSES } from "@/lib/services/status";
 import type { ContentOf, Fields } from "./fields";
 
 /**
@@ -92,7 +93,7 @@ export const homeFields = {
   },
   idea: {
     type: "group",
-    label: "UraDynamo-ajatus",
+    label: "UraDynamo-ajatus (näkyy UraDynamo-sivulla)",
     fields: {
       eyebrow: { type: "text", label: "Pieni yläotsikko", max: 60 },
       heading: { type: "text", label: "Otsikko", max: 120 },
@@ -103,7 +104,7 @@ export const homeFields = {
   expertHeading: {
     type: "text",
     label: "Asiantuntijaosion pieni otsikko",
-    help: "Asiantuntijan nimi, kuvaus ja kuva muokataan UraDynamo-sivulla.",
+    help: "Asiantuntijan nimi, lyhyt esittely, koulutusrivit ja etusivun kuva muokataan UraDynamo-sivulla.",
     max: 60,
   },
   gallery: galleryFields("asiantuntijaesittelyn jälkeen"),
@@ -157,9 +158,30 @@ export const serviceFields = {
     label: "Palvelut",
     itemLabel: "Palvelu",
     max: 10,
+    help: "Palvelun tila ratkaisee, näkyykö palvelu sivustolla ja voiko sen varata. Tulossa- ja piilotettuja palveluita ei voi varata, vaikka ajanvaraus olisi päällä.",
     fields: {
       title: { type: "text", label: "Nimi", max: 80 },
       text: { type: "textarea", label: "Kuvaus", max: 500, rows: 3 },
+      status: {
+        type: "select",
+        label: "Tila",
+        help: "Saatavilla = näkyy ja on varattavissa. Tulossa = näkyy merkinnällä \"Tulossa\", ei varattavissa. Piilotettu = ei näy sivustolla.",
+        options: SERVICE_STATUSES,
+        default: "available",
+      },
+      availableFrom: {
+        type: "text",
+        label: "Arvioitu aloitus (Tulossa-tilassa)",
+        help: "Esim. \"keväällä 2027\" → merkintä \"Tulossa keväällä 2027\". Tyhjä = \"Tulossa pian\".",
+        max: 40,
+      },
+      booking: {
+        type: "select",
+        label: "Ajanvaraus",
+        help: "Saatavilla-tilassa palvelun kohdalla näkyy Varaa aika -linkki, kun valittu ajanvarauspalvelu on päällä kohdassa Ajanvaraus → Palvelut.",
+        options: BOOKING_LINKS,
+        default: "",
+      },
     },
   },
   forWhomHeading: { type: "text", label: "Kohderyhmän otsikko", max: 80 },
@@ -201,7 +223,13 @@ function serviceDefaults(a: ServiceArea): ServiceContent {
     lead: a.lead,
     image: builtinFor[a.slug][0],
     itemsHeading: a.itemsHeading,
-    items: a.items.map((i) => ({ title: i.title, text: i.text })),
+    items: a.items.map((i) => ({
+      title: i.title,
+      text: i.text,
+      status: i.status ?? "available",
+      availableFrom: i.availableFrom ?? "",
+      booking: i.booking ?? "",
+    })),
     forWhomHeading: "Kenelle",
     forWhom: a.forWhom,
     approachHeading: "Miten työskentelemme",
@@ -216,6 +244,35 @@ function serviceDefaults(a: ServiceArea): ServiceContent {
     seo: { title: a.meta.title, description: a.meta.description, ogImage: "" },
   };
 }
+
+// ---------------------------------------------------------------------------
+// Palvelut (kaikki palvelut yhdellä sivulla)
+// ---------------------------------------------------------------------------
+export const servicesIndexFields = {
+  eyebrow: { type: "text", label: "Pieni yläotsikko", max: 60 },
+  heading: {
+    type: "text",
+    label: "Otsikko",
+    help: "Palveluiden nimet, kuvaukset ja tilat muokataan kunkin palvelualueen omalla sivulla.",
+    max: 120,
+  },
+  lead: { type: "textarea", label: "Ingressi", max: 300, rows: 2 },
+  seo: seoFields,
+} as const satisfies Fields;
+
+export type ServicesIndexContent = ContentOf<typeof servicesIndexFields>;
+
+const servicesIndexDefaults: ServicesIndexContent = {
+  eyebrow: "Palvelut",
+  heading: "Kaikki palvelut yhdellä silmäyksellä.",
+  lead: "Valitse palvelu, niin pääset lukemaan lisää ja varaamaan ajan. Tulossa olevat palvelut on merkitty erikseen.",
+  seo: {
+    title: "Palvelut – ohjaus, koulutus, fysioterapia ja liikunta",
+    description:
+      "Kaikki UraDynamon palvelut: opinto-ohjaus, koulutukset, fysioterapia, ryhmäohjaus, ryhmäliikunta ja yksilövalmennus. Varaa aika verkossa.",
+    ogImage: "",
+  },
+};
 
 // ---------------------------------------------------------------------------
 // UraDynamo
@@ -427,6 +484,14 @@ export const pageDefinitions: PageDefinition[] = [
     fields: serviceFields,
     defaults: serviceDefaults(a) as unknown as Record<string, unknown>,
   })),
+  {
+    key: "palvelut",
+    label: "Kaikki palvelut",
+    path: "/palvelut",
+    group: "content",
+    fields: servicesIndexFields,
+    defaults: servicesIndexDefaults,
+  },
   { key: "uradynamo", label: "UraDynamo", path: "/uradynamo", group: "content", fields: aboutFields, defaults: aboutDefaults },
   {
     key: "yhteystiedot",

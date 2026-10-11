@@ -13,7 +13,7 @@ export const expert = {
   credentials: [
     { label: "Koulutus", value: "Terveystieteiden maisteri (TtM), fysioterapeutti" },
     { label: "Opetus", value: "Yliopisto-opettaja, terveystieteiden opettaja" },
-    { label: "Ohjaus", value: "Uraohjaaja" },
+    { label: "Ohjaus", value: "Opinto- ja työelämäohjauksen kokemus" },
     { label: "Liike", value: "Liikunnan ammattilainen ja yrittäjä yli 20 vuotta" },
   ],
   teaser:
@@ -25,7 +25,7 @@ export const about = {
   meta: {
     title: "UraDynamo – asiantuntija ja toimintatapa",
     description:
-      "Johanna Ojala, UraDynamo Oy: terveystieteiden maisteri, fysioterapeutti, yliopisto-opettaja, uraohjaaja ja liikunnan ammattilainen.",
+      "Johanna Ojala, UraDynamo Oy: terveystieteiden maisteri, fysioterapeutti, yliopisto-opettaja ja liikunnan ammattilainen.",
   },
   hero: {
     eyebrow: "Kuka olen?",

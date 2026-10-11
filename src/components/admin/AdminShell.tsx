@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { BrandMark } from "@/components/brand/BrandMark";
-import { adminNav } from "./nav";
+import { adminBackTarget, adminNav } from "./nav";
+import { BackLink } from "./ui";
 import { adminApi } from "@/lib/cloudflare/client";
 
 /** `restricted`: only the account page and sign-out (while a password change is required). */
@@ -64,18 +65,21 @@ export function AdminShell({ email, restricted = false, children }: { email: str
     </nav>
   );
 
+  // Hidden while a password change is required: /admin would only bounce back here.
+  const back = restricted ? null : adminBackTarget(pathname);
+
   return (
     <div className="min-h-dvh bg-paper lg:grid lg:grid-cols-[17rem_1fr]">
-      <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-line bg-paper px-4 lg:hidden">
-        <Link href="/admin" className="flex items-center gap-2 font-display text-lg font-semibold text-pine">
-          <BrandMark className="h-8 w-auto" /> Ylläpito
+      <header className="sticky top-0 z-30 flex h-16 min-w-0 items-center justify-between gap-2 border-b border-line bg-paper px-4 lg:hidden">
+        <Link href="/admin" className="flex min-w-0 items-center gap-2 truncate font-display text-lg font-semibold text-pine">
+          <BrandMark className="h-8 w-auto shrink-0" /> <span className="truncate">Ylläpito</span>
         </Link>
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
           aria-controls="admin-mobile-nav"
-          className="min-h-11 rounded-full px-4 font-medium"
+          className="min-h-11 shrink-0 rounded-full px-4 font-medium"
         >
           {open ? "Sulje" : "Valikko"}
         </button>
@@ -91,8 +95,15 @@ export function AdminShell({ email, restricted = false, children }: { email: str
           {nav}
         </div>
       </aside>
-      <main id="main" className="min-w-0 px-4 py-6 sm:px-8 sm:py-10">
-        {children}
+      <main id="main" className="min-w-0 overflow-x-clip px-4 py-6 sm:px-8 sm:py-10">
+        <div className="mx-auto min-w-0 w-full max-w-6xl">
+          {back && (
+            <div className="mb-2">
+              <BackLink href={back.href}>{back.label}</BackLink>
+            </div>
+          )}
+          {children}
+        </div>
       </main>
     </div>
   );

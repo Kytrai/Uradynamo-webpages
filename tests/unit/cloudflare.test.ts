@@ -8,7 +8,7 @@ import { redeemMagicLink, requestMagicLink, requireSession, logout, sessionCooki
 import { handleApi } from '@/lib/cloudflare/api';
 import { saveContent, loadContent } from '@/lib/cloudflare/content';
 import { uploadImage } from '@/lib/cloudflare/media';
-import { localInstant, localParts } from '@/lib/cloudflare/time';
+import { addLocalDays, localInstant, localParts } from '@/lib/cloudflare/time';
 import { getPageDefinition } from '@/lib/cms/pages';
 import type { Field } from '@/lib/cms/fields';
 import { startVideo,putVideo,completeVideo,deleteVideo } from '@/lib/cloudflare/videos';
@@ -23,7 +23,7 @@ const now = Date.parse('2026-10-06T06:00:00Z');
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true }); vi.setSystemTime(now); });
 afterEach(() => { vi.useRealTimers(); });
 const serviceId = '10000000-0000-4000-8000-000000000001';
-const input = {service:'uraohjaus',date:'2026-10-07',time:'09:00',name:'Test Person',email:'customer@example.com'};
+const input = {service:'fysioterapia',date:'2026-10-07',time:'09:00',name:'Test Person',email:'customer@example.com'};
 let mf: Miniflare, env: CloudflareEnv;
 const request = (path: string, method = 'GET', body?: unknown, headers = {}) => new Request(`https://example.com${path}`,
   {method,headers:{origin:'https://example.com','Content-Type':'application/json',...headers},body:body ? JSON.stringify(body) : undefined});
@@ -50,7 +50,7 @@ beforeEach(async () => {
   await env.DB.batch(['email_outbox','contact_requests','booking_slot_locks','bookings','availability_rules','availability_exceptions',
     'admin_sessions','admin_magic_links','content_entries','content_revisions','media','videos','audit_log','rate_limits','services'].map(t => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.prepare('UPDATE booking_settings SET min_notice_minutes = 0,max_days_ahead = 60,slot_step_minutes = 30 WHERE id = 1').run();
-  await env.DB.prepare('INSERT INTO services(id,slug,name,duration_minutes,created_at,updated_at) VALUES(?,?,?,?,?,?)').bind(serviceId,'uraohjaus','Uraohjaus',60,now,now).run();
+  await env.DB.prepare('INSERT INTO services(id,slug,name,duration_minutes,created_at,updated_at) VALUES(?,?,?,?,?,?)').bind(serviceId,'fysioterapia','Fysioterapia',60,now,now).run();
   for (let day = 1; day <= 7; day++) await env.DB.prepare('INSERT INTO availability_rules(id,weekday,start_time,end_time) VALUES(?,?,?,?)').bind(crypto.randomUUID(),day,'09:00','17:00').run();
 });
 
