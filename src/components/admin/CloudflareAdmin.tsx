@@ -64,7 +64,15 @@ export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string
     setBusy(true); setStatus('');
     try {await task(); setStatus(message); await refresh();} catch (error) {setStatus((error as Error).message);} finally {setBusy(false);}
   }
-  if (!ready) return <p role="status">{status || 'Ladataan…'}</p>;
+  if (!ready) return <div className="space-y-4" aria-busy={busy}>
+    <p role="status">{status || 'Ladataan…'}</p>
+    {status && <button className={btn} disabled={busy} onClick={() => {
+      setBusy(true); setStatus('');
+      void refresh().then(() => setReady(true))
+        .catch(() => setStatus('Tietojen lataus epäonnistui. Yritä uudelleen.'))
+        .finally(() => setBusy(false));
+    }}>Yritä uudelleen</button>}
+  </div>;
   return <div className="space-y-6">
     <PageHeader title={({overview:'Yleiskatsaus',bookings:'Varaukset',content:'Sisältö',media:'Kuvat',availability:'Aukioloajat ja poikkeukset',services:'Palvelut',settings:'Ajanvarauksen säännöt',videos:'Videot'} as Record<string,string>)[section] ?? 'Ylläpito'} />
     {status && <p role="status" className="rounded-xl bg-paper-deep p-4">{status}</p>}
@@ -83,8 +91,9 @@ export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string
       <button disabled={busy} className={buttonClass('primary')} onClick={() => void run(() => adminApi('/api/admin/content',{key:pageKey,content,version,publish:true}),'Julkaistu.')}>Julkaise</button></div>
     </Card><Card title="Aiemmat versiot"><ul>{revisions.map(r => <li key={r.id} className="flex items-center justify-between gap-4 py-2"><span>{fmt(r.created_at)} · {r.action}</span>
       <button className={btn} onClick={() => {setContent(JSON.parse(r.value)); setStatus('Versio palautettu editoriin. Tallenna luonnos ja esikatsele ennen julkaisua.');}}>Palauta editoriin</button></li>)}</ul></Card></>}
-    {section === 'bookings' && <><Card title="Varaukset"><div className="flex flex-wrap gap-3"><select className={inputClass} value={filter} onChange={e => setFilter(e.target.value)}><option value="upcoming">Tulevat</option><option value="past">Menneet</option><option value="all">Kaikki</option></select>
+    {section === 'bookings' && <><Card title="Varaukset"><div className="flex flex-wrap gap-3"><select aria-label="Varausten suodatus" className={inputClass} value={filter} onChange={e => setFilter(e.target.value)}><option value="upcoming">Tulevat</option><option value="past">Menneet</option><option value="all">Kaikki</option></select>
       <input aria-label="Hae nimellä tai sähköpostilla" className={inputClass} value={search} onChange={e => setSearch(e.target.value)} /><button className={btn} onClick={() => void run(refresh,'Haku päivitetty.')}>Hae</button></div>
+      {bookings.length === 0 && <p className="mt-4">Ei hakuehtoja vastaavia varauksia.</p>}
       <ul className="divide-y divide-line">{bookings.map(b => <li key={b.id} className="py-4"><p className="font-medium">{fmt(b.starts_at)} · {b.service_name} · {b.status === 'cancelled' ? 'Peruttu' : 'Vahvistettu'}</p>
         <p>{b.customer_name} · {b.customer_email} {b.customer_phone}</p>{b.notes && <p>{b.notes}</p>}
         {b.status === 'confirmed' && b.starts_at > clock && <button disabled={busy} className={btn} onClick={() => {if (window.confirm('Perutaanko varaus? Asiakkaalle lähetetään ilmoitus.')) void run(() => adminApi(`/api/admin/bookings/${b.id}/cancel`,{}),'Varaus peruttu. Ilmoitus on lähetysjonossa.');}}>Peru varaus</button>}</li>)}</ul>
@@ -106,10 +115,10 @@ export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string
       </Card>)}</div></>}
     {section === 'availability' && <><Card title="Viikoittaiset aukioloajat"><ul>{rules.map(r => <li key={r.id} className="flex justify-between py-2">{weekdays[r.weekday - 1]} {r.start_time}–{r.end_time}<button className={btn} onClick={() => void run(() => adminApi('/api/admin/availability',{id:r.id,delete:true,wholeDay:true}))}>Poista</button></li>)}</ul>
       <form className="mt-5 grid gap-3" onSubmit={e => {e.preventDefault();const f = new FormData(e.currentTarget);void run(() => adminApi('/api/admin/availability',{weekday:Number(f.get('weekday')),start:f.get('start'),end:f.get('end')}));}}>
-        <select name="weekday" className={inputClass}>{weekdays.map((d,i) => <option key={d} value={i+1}>{d}</option>)}</select><input aria-label="Alkamisaika" name="start" type="time" required className={inputClass} /><input aria-label="Päättymisaika" name="end" type="time" required className={inputClass} /><button disabled={busy} className={btn}>Lisää aukioloaika</button></form>
+        <select aria-label="Viikonpäivä" name="weekday" className={inputClass}>{weekdays.map((d,i) => <option key={d} value={i+1}>{d}</option>)}</select><input aria-label="Alkamisaika" name="start" type="time" required className={inputClass} /><input aria-label="Päättymisaika" name="end" type="time" required className={inputClass} /><button disabled={busy} className={btn}>Lisää aukioloaika</button></form>
     </Card><Card title="Lomat ja poikkeuspäivät"><ul>{exceptions.map(x => <li key={x.id} className="flex justify-between py-2">{x.date} · {x.kind === 'closed' ? 'Suljettu' : 'Auki'} {x.start_time}–{x.end_time} {x.reason}<button className={btn} onClick={() => void run(() => adminApi('/api/admin/availability',{id:x.id,date:x.date,delete:true,wholeDay:true}))}>Poista esto/poikkeus</button></li>)}</ul>
       <form className="mt-5 grid gap-3" onSubmit={e => {e.preventDefault();const f = new FormData(e.currentTarget);void run(() => adminApi('/api/admin/availability',{date:f.get('date'),kind:f.get('kind'),start:f.get('start'),end:f.get('end'),wholeDay:f.get('wholeDay') === 'on',reason:f.get('reason')}));}}>
-        <label>Päivä<input name="date" type="date" required className={inputClass} /></label><select name="kind" className={inputClass}><option value="closed">Suljettu</option><option value="open">Lisää aukioloaika</option></select><label><input type="checkbox" name="wholeDay" /> Sulje koko päivä</label>
+        <label>Päivä<input name="date" type="date" required className={inputClass} /></label><select aria-label="Poikkeuspäivän tyyppi" name="kind" className={inputClass}><option value="closed">Suljettu</option><option value="open">Lisää aukioloaika</option></select><label><input type="checkbox" name="wholeDay" /> Sulje koko päivä</label>
         <label>Alkamisaika<input name="start" type="time" className={inputClass} /></label><label>Päättymisaika<input name="end" type="time" className={inputClass} /></label><label>Selite<input name="reason" maxLength={200} className={inputClass} /></label><button disabled={busy} className={btn}>Lisää poikkeus</button></form>
     </Card></>}
     {section === 'services' && allServices.map(s => <Card key={s.id} title={s.name}><form className="grid gap-3" onSubmit={e => {e.preventDefault();const f = new FormData(e.currentTarget);void run(() => adminApi('/api/admin/services',{id:s.id,name:f.get('name'),description:f.get('description'),duration:Number(f.get('duration')),active:f.get('active') === 'on'}));}}>

@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
+import type { D1PreparedStatement, D1Result } from '@cloudflare/workers-types';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createD1Booking, availableTimes, availabilityRange } from '@/lib/cloudflare/booking';
@@ -26,6 +27,22 @@ const count = async (table: string, where = '') =>
 const bookingsForSeries = (id: string) =>
   query<{ booking_date: string; status: string }>(env.DB,
     'SELECT booking_date,status FROM bookings WHERE series_id = ? ORDER BY booking_date', id);
+const withBatch = (batch: (statements: D1PreparedStatement[]) => Promise<D1Result[]>): CloudflareEnv => {
+  const writes = new WeakSet<D1PreparedStatement>();
+  return { ...env, DB: {
+    prepare(sql: string) {
+      if (!/^INSERT INTO booking_series\b/.test(sql)) return env.DB.prepare(sql);
+      return { bind(...values: unknown[]) {
+        const statement = env.DB.prepare(sql).bind(...values);
+        writes.add(statement);
+        return statement;
+      } } as D1PreparedStatement;
+    },
+    batch(statements: D1PreparedStatement[]) {
+      return statements.some(statement => writes.has(statement)) ? batch(statements) : env.DB.batch(statements);
+    },
+  } as D1Database };
+};
 
 beforeAll(async () => {
   mf = new Miniflare(convertV4MiniflareOptions({
@@ -97,6 +114,44 @@ describe('recurrence expansion', () => {
 });
 
 describe('recurring series creation', () => {
+  it('allows simultaneous non-overlapping series through real D1 revision guards', async () => {
+    const results = await Promise.all([
+      createBookingSeries(env, seriesInput({ endDate: '2026-10-22', time: '12:00' }), crypto.randomUUID(), 'admin', now),
+      createBookingSeries(env, seriesInput({ endDate: '2026-10-22', time: '14:00' }), crypto.randomUUID(), 'admin', now),
+    ]);
+    expect(results).toHaveLength(2);
+    expect(await count('booking_series')).toBe(2);
+    expect(await count('bookings')).toBe(4);
+    expect(await count('email_outbox')).toBe(4);
+  });
+
+  it('revalidates after a revision race and commits only one series and email pair', async () => {
+    const batch = vi.fn(env.DB.batch.bind(env.DB)).mockRejectedValueOnce(new Error('CALENDAR_CHANGED'));
+    try {
+      const input = seriesInput({ endDate: '2026-10-22' });
+      const key = crypto.randomUUID();
+      const result = await createBookingSeries(withBatch(batch), input, key, 'admin', now);
+      expect(batch).toHaveBeenCalledTimes(2);
+      expect(await count('booking_series')).toBe(1);
+      expect(await count('bookings')).toBe(2);
+      expect(await count('email_outbox')).toBe(2);
+      expect((await createBookingSeries(env, input, key, 'admin', now)).seriesId).toBe(result.seriesId);
+      expect(await count('bookings')).toBe(2);
+    } finally { batch.mockReset(); }
+  });
+
+  it('stops after a second revision race without committing a partial series', async () => {
+    const batch = vi.fn(env.DB.batch.bind(env.DB)).mockRejectedValue(new Error('CALENDAR_CHANGED'));
+    try {
+      await expect(createBookingSeries(withBatch(batch), seriesInput({ endDate: '2026-10-22' }), crypto.randomUUID(), 'admin', now))
+        .rejects.toMatchObject({ status: 409 });
+      expect(batch).toHaveBeenCalledTimes(2);
+      expect(await count('booking_series')).toBe(0);
+      expect(await count('bookings')).toBe(0);
+      expect(await count('email_outbox')).toBe(0);
+    } finally { batch.mockReset(); }
+  });
+
   it('creates the physio series with one row per occurrence, locks and two emails', async () => {
     const result = await createBookingSeries(env, seriesInput(), crypto.randomUUID(), 'admin', now);
     expect(result.replayed).toBe(false);

@@ -222,6 +222,12 @@ export async function previewBookingSeries(env: CloudflareEnv, raw: unknown, now
 export async function createBookingSeries(
   env: CloudflareEnv, raw: unknown, key: string, source: 'web' | 'admin' = 'admin', now = Date.now(),
 ): Promise<SeriesResult> {
+  return createBookingSeriesAttempt(env, raw, key, source, now, true);
+}
+
+async function createBookingSeriesAttempt(
+  env: CloudflareEnv, raw: unknown, key: string, source: 'web' | 'admin', now: number, retryCalendar: boolean,
+): Promise<SeriesResult> {
   if (!idempotencyKeySchema.safeParse(key).success) throw new ApiError('validation', 422);
   const { input, weekdays, service, settings, dates, slots } = await resolveSeriesPlan(env.DB, raw);
   const hash = await seriesHash(['series', input.service, input.startDate, input.time, weekdays,
@@ -276,6 +282,11 @@ export async function createBookingSeries(
     const previous = await replaySeries(env.DB, key, hash).catch(() => null);
     if (previous) return previous;
     const message = String(error);
+    // D1 rolls back the whole batch. Re-resolve service, availability and
+    // revision once when an unrelated calendar write invalidated the plan.
+    if (retryCalendar && /CALENDAR_CHANGED/.test(message)) {
+      return createBookingSeriesAttempt(env, raw, key, source, now, false);
+    }
     if (/SLOT_UNAVAILABLE|booking_slot_locks|CALENDAR_CHANGED|BLOCKED|BLOCK_CONFLICT/.test(message)) {
       const fresh = await detectConflicts(env.DB, service, await settingsOf(env.DB), slots, now).catch(() => []);
       throw new ApiError('series_conflict', 409, { conflicts: fresh.length ? fresh : slots.map(s => ({ ...s, reason: 'slot_taken' })), occurrenceCount: slots.length });
@@ -361,6 +372,12 @@ export async function previewBookingGroup(env: CloudflareEnv, raw: unknown, now 
 export async function createBookingGroup(
   env: CloudflareEnv, raw: unknown, key: string, source: 'web' | 'admin' = 'admin', now = Date.now(),
 ): Promise<GroupResult> {
+  return createBookingGroupAttempt(env, raw, key, source, now, true);
+}
+
+async function createBookingGroupAttempt(
+  env: CloudflareEnv, raw: unknown, key: string, source: 'web' | 'admin', now: number, retryCalendar: boolean,
+): Promise<GroupResult> {
   if (!idempotencyKeySchema.safeParse(key).success) throw new ApiError('validation', 422);
   const { input, normalized, service, settings } = await resolveGroupPlan(env.DB, raw);
   const hash = await seriesHash(['group', input.service, normalized, input.name, input.email, input.phone ?? null, input.notes ?? null]);
@@ -405,6 +422,9 @@ export async function createBookingGroup(
   catch (error) {
     const previous = await replayGroup(env.DB, key, hash).catch(() => null);
     if (previous) return previous;
+    if (retryCalendar && /CALENDAR_CHANGED/.test(String(error))) {
+      return createBookingGroupAttempt(env, raw, key, source, now, false);
+    }
     if (/SLOT_UNAVAILABLE|booking_slot_locks|CALENDAR_CHANGED|BLOCKED|BLOCK_CONFLICT/.test(String(error))) {
       const fresh = await detectConflicts(env.DB, service, await settingsOf(env.DB), normalized, now).catch(() => []);
       throw new ApiError('group_conflict', 409, { conflicts: fresh.length ? fresh : normalized.map(s => ({ ...s, reason: 'slot_taken' })), occurrenceCount: normalized.length });

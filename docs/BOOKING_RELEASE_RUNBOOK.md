@@ -157,8 +157,11 @@ Settings → Builds → API token; re-run a build afterwards to confirm it works
 - **Error 1102** (Workers Free 10 ms CPU limit): intermittent on server-rendered pages;
   successful renders measured at 100–1 000 ms CPU. Workers Paid removes it. After a burst of
   CPU kills, admin pages may briefly return 500 (isolate killed mid-initialisation).
-- **Concurrent group/series bookings** may get a false 409 (calendar revision); nothing is
-  double-booked or partially created and the customer can re-check and confirm.
+- **Concurrent group/series bookings** retry a rolled-back `CALENDAR_CHANGED` transaction
+  once, with the same idempotency key and fresh service/availability validation. A second
+  revision race still returns 409; nothing is double-booked or partially created and the
+  customer can re-check and confirm. This behavior requires the readiness retry change;
+  verify its deployed SHA before treating it as production behavior.
 - Automated public smoke cannot pass real Turnstile; a real booking is a manual check.
 
 ## Incident 2026-10-07 (why the guard exists)

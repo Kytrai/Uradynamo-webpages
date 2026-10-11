@@ -46,7 +46,7 @@ export function organizationSchema(settings: SettingsContent) {
   const { company } = settings;
   return {
     "@context": "https://schema.org",
-    "@type": "ProfessionalService",
+    "@type": "Organization",
     "@id": `${url}/#organization`,
     name: site.legalName,
     alternateName: site.name,
@@ -56,7 +56,7 @@ export function organizationSchema(settings: SettingsContent) {
     logo: `${url}/brand/uradynamo-mark.svg`,
     image: `${url}/opengraph-image`,
     areaServed: { "@type": "Country", name: site.areaServed },
-    ...(company.businessId ? { vatID: `FI${company.businessId.replace("-", "")}` } : {}),
+    ...(company.businessId ? { taxID: company.businessId } : {}),
     ...(company.phone ? { telephone: company.phone } : {}),
     ...(company.street && company.city
       ? {

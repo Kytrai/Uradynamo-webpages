@@ -1,9 +1,10 @@
 import { readFileSync, readdirSync } from 'node:fs';
+import type { D1PreparedStatement, D1Result } from '@cloudflare/workers-types';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleApi } from '@/lib/cloudflare/api';
 import { createD1Booking } from '@/lib/cloudflare/booking';
-import { createAvailabilityBlock } from '@/lib/cloudflare/recurrence';
+import { createAvailabilityBlock, createBookingGroup } from '@/lib/cloudflare/recurrence';
 import { deliverOutbox } from '@/lib/cloudflare/outbox';
 import { resendApiUrl } from '@/lib/cloudflare/security';
 import { addLocalDays, localParts } from '@/lib/cloudflare/time';
@@ -70,6 +71,24 @@ const groupBody = (slots: { date: string; time: string }[], key = crypto.randomU
   idempotencyKey: key, turnstileToken: 'ok-token', service: 'fysioterapia', ...customer, slots,
 });
 const count = async (sql: string, ...values: unknown[]) => (await first<{ n: number }>(env.DB, sql, ...values))!.n;
+const withBatch = (batch: (statements: D1PreparedStatement[]) => Promise<D1Result[]>): CloudflareEnv => {
+  // Availability also batches SELECTs. Inject the race only into the write
+  // transaction, retaining real D1 reads and overlap enforcement.
+  const writes = new WeakSet<D1PreparedStatement>();
+  return { ...env, DB: {
+    prepare(sql: string) {
+      if (!/^INSERT INTO booking_groups\b/.test(sql)) return env.DB.prepare(sql);
+      return { bind(...values: unknown[]) {
+        const statement = env.DB.prepare(sql).bind(...values);
+        writes.add(statement);
+        return statement;
+      } } as D1PreparedStatement;
+    },
+    batch(statements: D1PreparedStatement[]) {
+      return statements.some(statement => writes.has(statement)) ? batch(statements) : env.DB.batch(statements);
+    },
+  } as D1Database };
+};
 
 describe('public pre-submit group check', () => {
   it('re-checks every selected slot without customer details and writes nothing', async () => {
@@ -100,6 +119,59 @@ describe('public pre-submit group check', () => {
 });
 
 describe('public group creation', () => {
+  it('allows simultaneous groups on different free times without a false conflict', async () => {
+    const results = await Promise.all([
+      call('/api/booking/group', 'POST', groupBody(slotsOf([7, '12:00'], [14, '12:00']))),
+      call('/api/booking/group', 'POST', groupBody(slotsOf([8, '12:00'], [15, '12:00']))),
+    ]);
+    expect(results.map(result => result.status)).toEqual([201, 201]);
+    expect(await count('SELECT count(*) AS n FROM booking_groups')).toBe(2);
+    expect(await count('SELECT count(*) AS n FROM bookings')).toBe(4);
+    expect(await count('SELECT count(*) AS n FROM email_outbox')).toBe(4);
+  });
+
+  it('revalidates once after a calendar revision race without duplicating rows or emails', async () => {
+    const batch = vi.fn(env.DB.batch.bind(env.DB)).mockRejectedValueOnce(new Error('CALENDAR_CHANGED'));
+    try {
+      const input = { service: 'fysioterapia', ...customer, slots: slotsOf([7, '12:00'], [14, '12:00']) };
+      const key = crypto.randomUUID();
+      const result = await createBookingGroup(withBatch(batch), input, key);
+      expect(result.replayed).toBe(false);
+      expect(batch).toHaveBeenCalledTimes(2);
+      expect(await count('SELECT count(*) AS n FROM bookings')).toBe(2);
+      expect(await count('SELECT count(*) AS n FROM email_outbox')).toBe(2);
+      expect((await createBookingGroup(env, input, key)).groupId).toBe(result.groupId);
+      expect(await count('SELECT count(*) AS n FROM bookings')).toBe(2);
+    } finally { batch.mockReset(); }
+  });
+
+  it('bounds calendar revision retries and leaves no partial booking', async () => {
+    const batch = vi.fn(env.DB.batch.bind(env.DB)).mockRejectedValue(new Error('CALENDAR_CHANGED'));
+    try {
+      await expect(createBookingGroup(withBatch(batch), {
+        service: 'fysioterapia', ...customer, slots: slotsOf([7, '12:00'], [14, '12:00']),
+      }, crypto.randomUUID())).rejects.toMatchObject({ status: 409 });
+      expect(batch).toHaveBeenCalledTimes(2);
+      expect(await count('SELECT count(*) AS n FROM bookings')).toBe(0);
+      expect(await count('SELECT count(*) AS n FROM email_outbox')).toBe(0);
+    } finally { batch.mockReset(); }
+  });
+
+  it('rejects a slot closed by the administrator before the revision retry', async () => {
+    const batch = vi.fn(env.DB.batch.bind(env.DB)).mockImplementationOnce(async () => {
+      await env.DB.prepare("UPDATE availability_rules SET end_time = '10:00'").run();
+      throw new Error('CALENDAR_CHANGED');
+    });
+    try {
+      await expect(createBookingGroup(withBatch(batch), {
+        service: 'fysioterapia', ...customer, slots: slotsOf([7, '12:00'], [14, '12:00']),
+      }, crypto.randomUUID())).rejects.toMatchObject({ status: 409 });
+      expect(batch).toHaveBeenCalledTimes(1);
+      expect(await count('SELECT count(*) AS n FROM bookings')).toBe(0);
+      expect(await count('SELECT count(*) AS n FROM email_outbox')).toBe(0);
+    } finally { batch.mockReset(); }
+  });
+
   it('books several dates as one group with one set of customer details', async () => {
     const slots = slotsOf([14, '12:00'], [7, '12:00'], [19, '15:00']);
     const res = await call('/api/booking/group', 'POST', groupBody(slots));
