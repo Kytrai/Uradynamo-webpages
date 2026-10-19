@@ -148,7 +148,7 @@ export function ContactForm({ topic, texts }: { topic?: Topic; texts: Texts }) {
         {status === "error" ? errorText : ""}
       </div>
       <div>
-        <Turnstile action="contact" onToken={setTurnstileToken} reset={challengeReset} />
+        <Turnstile action="contact" onToken={setTurnstileToken} reset={challengeReset} defer />
         <button
           type="submit"
           disabled={status === "sending" || !turnstileToken}

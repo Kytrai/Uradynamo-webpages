@@ -8,7 +8,7 @@ import { redeemMagicLink, requestMagicLink, requireSession, logout, sessionCooki
 import { handleApi } from '@/lib/cloudflare/api';
 import { saveContent, loadContent } from '@/lib/cloudflare/content';
 import { uploadImage } from '@/lib/cloudflare/media';
-import { addLocalDays, localInstant, localParts } from '@/lib/cloudflare/time';
+import { localInstant, localParts } from '@/lib/cloudflare/time';
 import { getPageDefinition } from '@/lib/cms/pages';
 import type { Field } from '@/lib/cms/fields';
 import { startVideo,putVideo,completeVideo,deleteVideo } from '@/lib/cloudflare/videos';
@@ -141,6 +141,14 @@ describe('Helsinki timezone',() => {
   it('rejects nonexistent and ambiguous local times',() => {
     expect(() => localInstant('2026-03-29','03:30')).toThrow();
     expect(() => localInstant('2026-10-25','03:30')).toThrow();
+  });
+  it('availability rejects DST-ambiguous slots and invalid window boundaries',async () => {
+    await env.DB.prepare("UPDATE availability_rules SET start_time = '02:00',end_time = '05:00'").run();
+    const autumn = await availableTimes(env.DB,serviceId,'2026-10-25',Date.parse('2026-10-01T00:00:00Z'));
+    expect(autumn.times).toEqual(['02:00','02:30','04:00']);
+    await env.DB.prepare("UPDATE availability_rules SET start_time = '03:30'").run();
+    expect((await availableTimes(env.DB,serviceId,'2026-10-25',Date.parse('2026-10-01T00:00:00Z'))).times).toEqual([]);
+    expect((await availableTimes(env.DB,serviceId,'2026-03-29',Date.parse('2026-03-01T00:00:00Z'))).times).toEqual([]);
   });
   it('availability observes advance notice and horizon',async () => {
     await env.DB.prepare('UPDATE booking_settings SET min_notice_minutes = 720,max_days_ahead = 1').run();

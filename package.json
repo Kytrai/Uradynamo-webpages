@@ -31,6 +31,8 @@
     "test:seo": "vitest run tests/unit/readiness-security-seo.test.ts",
     "test:visual": "playwright test --config playwright.readiness.config.ts --grep visual",
     "test:performance": "lhci autorun --config=lighthouserc.cjs",
+    "test:performance:lab": "node scripts/performance-lab.mjs",
+    "test:performance:load": "node scripts/performance-load.mjs",
     "test:production-smoke": "node scripts/readiness-smoke.mjs",
     "test:fast": "npm run typecheck && npm run lint && npm run test:unit",
     "test:all": "npm run test:fast && npm run build:cloudflare && npm run test:public && npm run test:performance && npm run test:production-smoke"

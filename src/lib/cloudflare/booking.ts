@@ -124,12 +124,17 @@ export async function availableTimes(db: D1Database, serviceId: string, date: st
   const minute = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5));
   const label = (v: number) => `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
   for (const window of windows) {
+    // The window boundaries are invariant across its candidate slots. Temporal
+    // timezone conversion is expensive on Workers; resolve these only once.
+    let windowStart: number, windowEnd: number;
+    try {
+      windowStart = localInstant(date, window.start_time);
+      windowEnd = localInstant(date, window.end_time);
+    } catch { continue; }
     for (let m = minute(window.start_time); m < minute(window.end_time); m += settings.slot_step_minutes) {
-      let starts: number, windowStart: number, windowEnd: number;
+      let starts: number;
       try {
         starts = localInstant(date, label(m));
-        windowStart = localInstant(date, window.start_time);
-        windowEnd = localInstant(date, window.end_time);
       } catch { continue; }
       const occupiedStart = starts - service.buffer_before * 60_000;
       const occupiedEnd = starts + (service.duration_minutes + service.buffer_after) * 60_000;

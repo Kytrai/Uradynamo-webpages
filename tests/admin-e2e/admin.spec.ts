@@ -94,12 +94,15 @@ test("an admin edits and publishes content, changes the sign-in email and signs 
 
   // Content: edit the home page title and publish.
   const title = `E2E-otsikko ${Date.now()}`;
+  const site = await page.context().newPage();
+  await site.goto('/');
+  await expect(site.getByRole('heading', {level:1})).not.toContainText(title);
   await page.goto("/admin/sisalto/etusivu");
   await page.getByLabel("Pääotsikko").fill(title);
   await page.getByRole("button", { name: "Julkaise" }).click();
   await expect(page.getByText("Julkaistu.")).toBeVisible();
-  const site = await page.context().newPage();
-  await site.goto("/");
+  // Render memoization must never keep published content across requests.
+  await site.reload();
   await expect(site.getByRole("heading", { level: 1 })).toContainText(title);
   await site.close();
 

@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { connection } from "next/server";
 import { cloudflareEnv } from "@/lib/cloudflare/context";
 import { loadContent } from "@/lib/cloudflare/content";
@@ -27,12 +28,15 @@ type ContentByKey = {
   asetukset: SettingsContent;
 };
 
-export async function getPublished<K extends keyof ContentByKey>(key: K): Promise<ContentByKey[K]> {
+// Metadata, layout and page may request the same content during one render.
+// React's request-scoped cache shares that D1 read and schema validation only
+// within that render; the next request still sees newly published content.
+export const getPublished = cache(async <K extends keyof ContentByKey>(key: K): Promise<ContentByKey[K]> => {
   await connection();
   const cf = cloudflareEnv();
   if (cf) return (await loadContent(cf.DB, key)).content as ContentByKey[K];
   return structuredClone(getPageDefinition(key)!.defaults) as ContentByKey[K];
-}
+});
 
 export type ImageResolver = (ref: string) => SiteImage;
 
@@ -40,7 +44,7 @@ const missing: SiteImage = { src: "", alt: "", width: 1600, height: 1200 };
 const builtin = (ref: string) => (images as Record<string, SiteImage>)[ref.slice(8)] ?? missing;
 
 /** Resolves image references ("builtin:<name>" or "media:<uuid>") to displayable images. */
-export async function imageResolver(): Promise<ImageResolver> {
+export const imageResolver = cache(async (): Promise<ImageResolver> => {
   const cf = cloudflareEnv();
   if (!cf) return (ref) => (ref.startsWith("builtin:") ? builtin(ref) : missing);
   const uploaded = new Map((await query<MediaRow>(cf.DB, "SELECT * FROM media")).map((row) => [row.id, mediaItem(row)]));
@@ -49,13 +53,13 @@ export async function imageResolver(): Promise<ImageResolver> {
     const item = uploaded.get(ref.slice(6));
     return item ? { src: item.url, alt: item.alt, width: item.width, height: item.height, position: `${item.focalX}% ${item.focalY}%` } : missing;
   };
-}
+});
 
 export type ResolvedVideo = { src: string; type: "video/mp4" | "video/webm"; width: number | null; height: number | null };
 export type VideoResolver = (ref: string) => ResolvedVideo | null;
 
 /** Resolves uploaded videos ("video:<uuid>") to playable R2 files served by the Worker. */
-export async function videoResolver(): Promise<VideoResolver> {
+export const videoResolver = cache(async (): Promise<VideoResolver> => {
   const cf = cloudflareEnv();
   if (!cf) return () => null;
   const items = new Map((await listVideos(cf.DB)).map((row) => [`video:${row.id}`, {
@@ -66,4 +70,4 @@ export async function videoResolver(): Promise<VideoResolver> {
     height: row.height,
   } as ResolvedVideo]));
   return (ref) => items.get(ref) ?? null;
-}
+});

@@ -529,8 +529,14 @@ describe('admin features over the API', () => {
     const booking = created.json.booking as {id:string};
     const listed = await as('/api/admin/bookings?filter=all&search=Testi');
     expect((listed.json.bookings as {id:string}[]).map(b => b.id)).toEqual([booking.id]);
+    expect(((await as('/api/admin/bookings?filter=upcoming&search=Testi')).json.bookings as {id:string}[]).map(b => b.id)).toEqual([booking.id]);
+    expect((await as('/api/admin/bookings?filter=past&search=Testi')).json.bookings).toEqual([]);
     expect(((await as('/api/admin/bookings?filter=all&search=ei-loydy')).json.bookings as unknown[]).length).toBe(0);
     expect((await as(`/api/admin/bookings/${booking.id}/cancel`,{body:{}})).status).toBe(200);
+    // These filters describe time, not status: future cancellations remain
+    // visible in the upcoming list and keep their explicit cancelled status.
+    expect((await as('/api/admin/bookings?filter=upcoming&search=Testi')).json.bookings).toMatchObject([{id:booking.id,status:'cancelled'}]);
+    expect((await as('/api/admin/bookings?filter=past&search=Testi')).json.bookings).toEqual([]);
     expect((await as(`/api/admin/bookings/${booking.id}/cancel`,{body:{}})).status).toBe(409);
     expect((await as(`/api/admin/bookings/${crypto.randomUUID()}/cancel`,{body:{}})).status).toBe(404);
     const jobs = (await as('/api/admin/outbox')).json.jobs as {event_type:string}[];

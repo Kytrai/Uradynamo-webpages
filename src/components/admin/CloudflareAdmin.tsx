@@ -38,16 +38,22 @@ export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string
     const session = await adminApi<{csrf:string}>('/api/admin/session'); setCsrfToken(session.csrf);
     setClock(Date.now());
     if (section === 'overview' || section === 'bookings') {
-      setBookings((await adminApi<{bookings:Booking[]}>(`/api/admin/bookings?filter=${filter}&search=${encodeURIComponent(search)}`)).bookings);
-      setServices((await adminApi<{services:Service[]}>('/api/admin/services')).services);
-      setJobs((await adminApi<{jobs:Job[]}>('/api/admin/outbox')).jobs);
+      const [bookingData,serviceData,jobData] = await Promise.all([
+        adminApi<{bookings:Booking[]}>(`/api/admin/bookings?filter=${filter}&search=${encodeURIComponent(search)}`),
+        adminApi<{services:Service[]}>('/api/admin/services'),
+        adminApi<{jobs:Job[]}>('/api/admin/outbox'),
+      ]);
+      setBookings(bookingData.bookings); setServices(serviceData.services); setJobs(jobData.jobs);
     }
     if (section === 'media' || section === 'content') setMedia((await adminApi<{media:UploadedMedia[]}>('/api/admin/media')).media);
     if (section === 'videos' || section === 'content') setVideos((await adminApi<{videos:UploadedVideo[]}>('/api/admin/videos')).videos);
     if (section === 'content' && pageKey) {
-      const value = await adminApi<{content:Record<string,unknown>;version:number}>(`/api/admin/content?key=${encodeURIComponent(pageKey)}`);
+      const [value,history] = await Promise.all([
+        adminApi<{content:Record<string,unknown>;version:number}>(`/api/admin/content?key=${encodeURIComponent(pageKey)}`),
+        adminApi<{revisions:Revision[]}>(`/api/admin/content/revisions?key=${encodeURIComponent(pageKey)}`),
+      ]);
       setContent(value.content); setVersion(value.version);
-      setRevisions((await adminApi<{revisions:Revision[]}>(`/api/admin/content/revisions?key=${encodeURIComponent(pageKey)}`)).revisions);
+      setRevisions(history.revisions);
     }
     if (section === 'availability') { const value = await adminApi<{rules:Rule[];exceptions:Exception[]}>('/api/admin/availability'); setRules(value.rules); setExceptions(value.exceptions); }
     if (section === 'services') setServices((await adminApi<{services:Service[]}>('/api/admin/services')).services);
