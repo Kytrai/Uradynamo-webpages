@@ -6,6 +6,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { pbkdf2Sync, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { rm } from 'node:fs/promises';
+import { resolve,sep } from 'node:path';
 import { ADMIN_E2E } from './accounts.mjs';
 
 const state = '.wrangler/admin-e2e-state';
@@ -16,7 +17,9 @@ const hash = (password) => {
   return `pbkdf2-sha256$100000$${salt.toString('base64')}$${pbkdf2Sync(password.normalize('NFKC'),salt,100000,32,'sha256').toString('base64')}`;
 };
 
-await rm(state,{recursive:true,force:true});
+const statePath=resolve(state),workspacePath=resolve(process.cwd());
+if(!statePath.startsWith(workspacePath+sep)||statePath!==resolve(workspacePath,'.wrangler','admin-e2e-state'))throw Error('Unsafe test state path');
+await rm(statePath,{recursive:true,force:true});
 const migrate = wrangler('d1','migrations','apply','DB','--local','--persist-to',state);
 if (migrate.status !== 0) throw new Error(`migrations failed: ${migrate.stderr.slice(-400)}`);
 const now = Date.now();

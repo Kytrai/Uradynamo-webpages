@@ -9,12 +9,15 @@ import { spawn, spawnSync } from 'node:child_process';
 import { pbkdf2Sync, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { rm } from 'node:fs/promises';
+import { resolve,sep } from 'node:path';
 import { BOOKING_E2E } from './env.mjs';
 
 const state = '.wrangler/booking-e2e-state';
 const wrangler = (...args) => spawnSync(process.execPath,['node_modules/wrangler/bin/wrangler.js',...args],{encoding:'utf8'});
 
-await rm(state,{recursive:true,force:true});
+const statePath=resolve(state),workspacePath=resolve(process.cwd());
+if(!statePath.startsWith(workspacePath+sep)||statePath!==resolve(workspacePath,'.wrangler','booking-e2e-state'))throw Error('Unsafe test state path');
+await rm(statePath,{recursive:true,force:true});
 const migrate = wrangler('d1','migrations','apply','DB','--local','--persist-to',state);
 if (migrate.status !== 0) throw new Error(`migrations failed: ${migrate.stderr.slice(-400)}`);
 // Same format as src/lib/cloudflare/password.ts.

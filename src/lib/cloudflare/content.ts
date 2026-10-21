@@ -2,19 +2,35 @@ import { contentSchema, withDefaults } from '@/lib/cms/fields';
 import { getPageDefinition } from '@/lib/cms/pages';
 import { sanitizeRichText } from '@/lib/cms/sanitize';
 import { ApiError, first, type CloudflareEnv } from './types';
+import { publicationConfigured, publicationStatement } from './publication';
 
 export type ContentRow = { key: string; draft: string; published_value: string | null; version: number; updated_at: number };
+// Definitions are immutable. Reusing their validators preserves all transforms
+// and sanitization while avoiding rebuilding a large Zod tree on every read.
+const schemas = new Map<string, ReturnType<typeof contentSchema>>();
+// Keep only the latest validated public value per known page, not drafts or an
+// unbounded history. D1 is still read on every request: publication is immediate.
+const published = new Map<string, { raw: string | null; content: Record<string, unknown> }>();
 export async function loadContent(db: D1Database, key: string, draft = false) {
   const def = getPageDefinition(key);
   if (!def) throw new ApiError('not_found',404);
   const row = await first<ContentRow>(db,'SELECT * FROM content_entries WHERE key = ?',key);
-  const value = draft ? row?.draft : row?.published_value;
-  return { content: validateContent(key,value ? JSON.parse(value) : def.defaults),version:row?.version ?? 0,row };
+  const value = (draft ? row?.draft : row?.published_value) || null;
+  let content: Record<string, unknown>;
+  const previous = draft ? undefined : published.get(key);
+  if (previous && previous.raw === value) content = structuredClone(previous.content);
+  else {
+    content = validateContent(key,value ? JSON.parse(value) : def.defaults);
+    if (!draft) published.set(key, { raw: value, content: structuredClone(content) });
+  }
+  return { content,version:row?.version ?? 0,row };
 }
 export function validateContent(key: string, value: unknown) {
   const def = getPageDefinition(key);
   if (!def || !value || typeof value !== 'object' || Array.isArray(value)) throw new ApiError('content_invalid',422);
-  const parsed = contentSchema(def.fields,sanitizeRichText).safeParse(withDefaults(def.defaults,value));
+  let schema = schemas.get(key);
+  if (!schema) { schema = contentSchema(def.fields,sanitizeRichText); schemas.set(key,schema); }
+  const parsed = schema.safeParse(withDefaults(def.defaults,value));
   if (!parsed.success) throw new ApiError('content_invalid',422);
   return parsed.data as Record<string,unknown>;
 }
@@ -36,7 +52,8 @@ export async function saveContent(env: CloudflareEnv, key: string, value: unknow
       .bind(action,now,key),
     env.DB.prepare(`INSERT INTO audit_log(action,entity_id,actor,created_at)
       SELECT ?,?,'owner',? WHERE changes() = 1`).bind(`content.${action}`,key,now),
+    ...(publish && publicationConfigured(env) ? [publicationStatement(env,now)] : []),
   ]);
   if (results[0].meta.changes !== 1) throw new ApiError('content_conflict',409);
-  return { version: version + 1,content:JSON.parse(content) as Record<string,unknown> };
+  return { version: version + 1,content:JSON.parse(content) as Record<string,unknown>,publicationPending:publish && publicationConfigured(env) };
 }

@@ -1,5 +1,6 @@
 import { collectImageRefs } from '@/lib/cms/fields';
 import { ApiError, first, query, type CloudflareEnv } from './types';
+import { publicationConfigured } from './publication';
 
 const MAX_BYTES = 4 * 1024 * 1024;
 export type MediaRow = { id:string; object_key:string; filename:string; content_type:string; size:number; alt_text:string;
@@ -68,6 +69,8 @@ export async function uploadImage(env: CloudflareEnv, bytes: Uint8Array, filenam
   return mediaItem((await first<MediaRow>(env.DB,'SELECT * FROM media WHERE id = ?',id))!);
 }
 export async function deleteImage(env: CloudflareEnv, id: string) {
+  if (publicationConfigured(env) && await first(env.DB,"SELECT 1 FROM content_publications p,json_tree(p.snapshot_json,'$.entries') j WHERE j.type='text' AND j.value=? LIMIT 1",`media:${id}`))
+    throw new ApiError('in_use',409);
   const content = await query<{draft:string;published_value:string|null}>(env.DB,'SELECT draft,published_value FROM content_entries');
   if (content.some(row => [...collectImageRefs(JSON.parse(row.draft)),...collectImageRefs(row.published_value ? JSON.parse(row.published_value) : null)].includes(`media:${id}`)))
     throw new ApiError('in_use',409);

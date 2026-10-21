@@ -10,6 +10,7 @@ import { mediaOption } from './cms/MediaPicker';
 import { uploadImage, replaceImage, saveMediaDetails, uploadVideo, type UploadedMedia, type UploadedVideo } from './cms/upload';
 import { videoOption } from './cms/VideosField';
 import { inputClass, PageHeader, Card } from './ui';
+import { PublicationStatus } from './PublicationStatus';
 
 type Booking = {id:string;service_name:string;customer_name:string;customer_email:string;customer_phone:string|null;starts_at:number;status:string;notes:string|null};
 type Service = {id:string;slug:string;name:string;description:string;duration_minutes:number;active:number;heldBack?:boolean};
@@ -68,7 +69,7 @@ export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string
   },[section,pageKey,filter]);
   async function run(task:() => Promise<unknown>,message = 'Tallennettu.') {
     setBusy(true); setStatus('');
-    try {await task(); setStatus(message); await refresh();} catch (error) {setStatus((error as Error).message);} finally {setBusy(false);}
+    try {const result=await task(); setStatus(typeof result==='string'?result:message); await refresh();} catch (error) {setStatus((error as Error).message);} finally {setBusy(false);}
   }
   if (!ready) return <div className="space-y-4" aria-busy={busy}>
     <p role="status">{status || 'Ladataan…'}</p>
@@ -80,6 +81,7 @@ export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string
     }}>Yritä uudelleen</button>}
   </div>;
   return <div className="space-y-6">
+    {(section==='content'||section==='overview')&&<PublicationStatus />}
     <PageHeader title={({overview:'Yleiskatsaus',bookings:'Varaukset',content:'Sisältö',media:'Kuvat',availability:'Aukioloajat ja poikkeukset',services:'Palvelut',settings:'Ajanvarauksen säännöt',videos:'Videot'} as Record<string,string>)[section] ?? 'Ylläpito'} />
     {status && <p role="status" className="break-words rounded-xl bg-paper-deep p-4">{status}</p>}
     {section === 'overview' && <><Card title="Tulevat varaukset"><p>{bookings.filter(b => b.status === 'confirmed').length} tulevaa varausta.</p><Link href="/admin/varaukset" className="underline">Avaa varaukset</Link></Card>
@@ -94,7 +96,10 @@ export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string
         const result = await adminApi<{version:number}>('/api/admin/content',{key:pageKey,content,version}); setVersion(result.version);
       },'Luonnos tallennettu.')}>Tallenna luonnos</button>
       <Link href={`/admin/esikatselu/${pageKey}`} target="_blank" className={btn}>Esikatsele tallennettua luonnosta</Link>
-      <button disabled={busy} className={buttonClass('primary')} onClick={() => void run(() => adminApi('/api/admin/content',{key:pageKey,content,version,publish:true}),'Julkaistu.')}>Julkaise</button></div>
+      <button disabled={busy} className={buttonClass('primary')} onClick={() => void run(async () => {
+        const result=await adminApi<{publicationPending?:boolean}>('/api/admin/content',{key:pageKey,content,version,publish:true});
+        return result.publicationPending?'Sisältö tallennettu. Julkaisu odottaa valmistumista.':'Julkaistu.';
+      })}>Julkaise</button></div>
     </Card><Card title="Aiemmat versiot"><ul>{revisions.map(r => <li key={r.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-2"><span className="min-w-0 flex-1 basis-40 break-words">{fmt(r.created_at)} · {r.action}</span>
       <button className={`${btn} shrink-0`} onClick={() => {setContent(JSON.parse(r.value)); setStatus('Versio palautettu editoriin. Tallenna luonnos ja esikatsele ennen julkaisua.');}}>Palauta editoriin</button></li>)}</ul></Card></>}
     {section === 'bookings' && <><Card title="Varaukset"><div className="flex flex-wrap gap-3"><select aria-label="Varausten suodatus" className={inputClass} value={filter} onChange={e => setFilter(e.target.value)}><option value="upcoming">Tulevat</option><option value="past">Menneet</option><option value="all">Kaikki</option></select>

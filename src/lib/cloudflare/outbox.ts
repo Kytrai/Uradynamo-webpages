@@ -59,10 +59,10 @@ export async function deliverOutbox(env: CloudflareEnv, id: string, now = Date.n
     .bind(permanent || job.attempts >= 10 ? 'failed' : 'pending',error,now + delay,id,lease).run();
 }
 
-export async function recoverOutbox(env: CloudflareEnv, now = Date.now()) {
+export async function recoverOutbox(env: CloudflareEnv, now = Date.now(), limit = 100) {
   const jobs = !emailConfigured(env) ? [] : await query<{ id: string }>(env.DB, `SELECT id FROM email_outbox
     WHERE (status = 'pending' AND next_attempt_at <= ?) OR (status = 'sending' AND lease_until <= ?)
-    ORDER BY next_attempt_at LIMIT 100`,now,now);
+    ORDER BY next_attempt_at LIMIT ?`,now,now,Math.min(100,Math.max(1,Math.floor(limit))));
   for (const job of jobs) {
     try { await env.EMAIL_QUEUE.send({ outboxId: job.id }); }
     catch { /* next scheduled run retries the durable job */ }

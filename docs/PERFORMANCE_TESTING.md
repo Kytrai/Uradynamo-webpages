@@ -40,3 +40,32 @@ Do not raise concurrency on a resource-exhausted preview. Cloudflare CPU metrics
 and Error 1102 must be assessed separately; faster local timings cannot establish
 that a hosted Worker fits its CPU budget. No billing or production change is part
 of this workflow.
+# Permanent Workers Free CPU requirement
+
+Cloudflare Workers Free is a permanent infrastructure constraint. Workers Paid
+and new paid services are excluded solutions. The invocation CPU budget is 10 ms;
+Lighthouse, TBT, wall-clock latency and HTTP 200 responses do not prove compliance.
+Do not weaken booking integrity, sessions, Turnstile or email delivery to meet it.
+
+`npm run test:performance:cpu -- <phase>` profiles the named RC preview only,
+using Cloudflare Tail's `cpuTime`, outcome, HTTP status and deployed version.
+The bounded normal profile sends five GET requests per route, including the home
+page, two service pages, booking, contact, login and public API paths. It also
+measures unauthenticated admin redirects/rejection; those are explicitly **not**
+authenticated admin or successful password-login CPU measurements. Availability
+GETs update the normal rate-limit counters. No booking or email is submitted.
+
+Use a phase ending in `-load` for a bounded public-page workload at concurrency
+one and five. It stops escalating pressure on the first failed route. Neither
+this small workload nor five samples establish a statistical capacity guarantee.
+Missing tail events, mixed versions, incomplete workloads, invocation errors,
+unexpected statuses and any measured CPU value of 10 ms or more fail the gate.
+Reports are saved under `test-results/cpu/`. Do not reinterpret a terminated
+request clipped at 10 ms as a successful request within budget.
+
+Builds populate the read-only OpenNext static-assets cache locally. Only the
+session-free login form has a direct HTML/RSC artifact route; protected admin
+pages are never exported by that route. CMS reads retain immediate publication
+visibility and validation/sanitization. Unchanged validated values and pure
+timezone conversions may be memoized with bounded memory; availability decisions,
+booking locks and sessions must never be shared through those caches.

@@ -1,0 +1,19 @@
+{
+  "$schema":"node_modules/wrangler/config-schema.json",
+  "name":"uradynamo-static-free-test",
+  "main":"worker.ts",
+  "account_id":"16945ab3a63add670c69246f14f317a5",
+  "workers_dev":true,
+  "preview_urls":false,
+  "compatibility_date":"2026-10-01",
+  "compatibility_flags":["nodejs_compat","global_fetch_strictly_public"],
+  "assets":{"directory":".open-next/assets","binding":"ASSETS","run_worker_first":["/api/*","/media/*","/_publication-assets/*"]},
+  "services":[{"binding":"WORKER_SELF_REFERENCE","service":"uradynamo-static-free-test"}],
+  "images":{"binding":"IMAGES"},
+  "d1_databases":[{"binding":"DB","database_name":"uradynamo-static-free-test","database_id":"5dd27e75-3971-42da-93ad-8347abae63c5","migrations_dir":"migrations"}],
+  "r2_buckets":[{"binding":"MEDIA","bucket_name":"uradynamo-static-free-test","jurisdiction":"eu"}],
+  "queues":{"producers":[{"binding":"EMAIL_QUEUE","queue":"uradynamo-static-free-test"}],"consumers":[{"queue":"uradynamo-static-free-test","max_batch_size":10,"max_retries":5,"dead_letter_queue":"uradynamo-static-free-test-dlq"}]},
+  "triggers":{"crons":["* * * * *"]},
+  "vars":{"APP_BASE_URL":"https://uradynamo-static-free-test.t3jato02.workers.dev","PUBLICATION_PROJECT":"uradynamo-cms-free-test","PUBLICATION_ACCOUNT_ID":"16945ab3a63add670c69246f14f317a5","PUBLICATION_ENABLED":"1","PUBLICATION_MONTHLY_BUDGET":"450"},
+  "observability":{"enabled":true}
+}

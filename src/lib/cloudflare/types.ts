@@ -1,4 +1,13 @@
 export interface CloudflareEnv {
+  PUBLICATION_CODE_SHA?: string;
+  PUBLICATION_PROJECT?: string;
+  PUBLICATION_ACCOUNT_ID?: string;
+  PUBLICATION_HOOK?: string;
+  PUBLICATION_API_TOKEN?: string;
+  PUBLICATION_BUILD_SECRET?: string;
+  PUBLICATION_ENABLED?: string;
+  PUBLICATION_MONTHLY_BUDGET?: string;
+  ASSETS?: { fetch(request: Request): Promise<Response> };
   DB: D1Database;
   MEDIA: R2Bucket;
   EMAIL_QUEUE: { send(message: { outboxId: string }): Promise<unknown> };

@@ -668,7 +668,14 @@ test("mobile: stale time is flagged, nothing booked, corrected booking succeeds"
   await timeButton(page, "14:00").click();
   await toDetails(page);
   await page.getByRole("button", { name: "Jatka tarkistukseen" }).click();
+  // A lost read-only recheck must recover without resubmitting a booking.
+  let interrupted=0;
+  await page.route('**/api/booking/group/preview',route=>{
+    if(interrupted++===0)return route.abort('connectionreset');
+    return route.continue();
+  });
   await confirm(page);
   await expect(page.getByRole("heading", { name: "Varaus vahvistettu" })).toBeVisible();
+  expect(interrupted).toBe(2);
   await expect.poll(async () => (await mailsTo(email)).length).toBe(1);
 });

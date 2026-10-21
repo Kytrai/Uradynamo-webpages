@@ -36,10 +36,13 @@ export async function verifyPassword(password: string, stored: string): Promise<
 }
 
 /** Spends the same time as a real check, so unknown accounts are not revealed by timing. */
-let dummy: Promise<string> | null = null;
+// Public timing fixture, never an account credential. Precomputed from the same
+// 100k-iteration algorithm, the literal 'timing-equaliser' and a zero-byte salt.
+// Unknown users now spend exactly one password check even on a cold isolate,
+// rather than hashing the dummy and checking it (two expensive derivations).
+const dummy = `pbkdf2-sha256$${PASSWORD_ITERATIONS}$AAAAAAAAAAAAAAAAAAAAAA==$HGbbEtkD+DEjqF4EeYIQquzdj3d/3doDBuQpOXqd2mg=`;
 export async function burnPasswordCheck(password: string) {
-  dummy ??= hashPassword('timing-equaliser', new Uint8Array(SALT_BYTES));
-  await verifyPassword(password, await dummy);
+  await verifyPassword(password, dummy);
 }
 
 const COMMON = new Set([

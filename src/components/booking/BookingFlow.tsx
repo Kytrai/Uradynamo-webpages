@@ -8,6 +8,7 @@ import { Field } from "@/components/ui/Field";
 import { bookingTexts } from "@/content/booking";
 import { addDays, addMinutesToTime, formatDateFi, formatDayShortFi, formatTimeFi, isoWeekday, toMinutes } from "@/lib/booking/time";
 import { bookingSchema, fieldErrors, MAX_GROUP_SLOTS } from "@/lib/validation";
+import { previewBookingGroup as checkGroup } from '@/lib/booking/preview';
 
 export type BookingServiceOption = {
   slug: string;
@@ -119,27 +120,6 @@ async function lookupGroupStatus(key: string): Promise<"not_found" | "unknown" |
     return "unknown";
   } catch {
     return "unknown";
-  }
-}
-
-/**
- * Authoritative re-check of every selected time (writes nothing). The
- * selection on screen is never trusted: null = check failed, [] = all free.
- */
-async function checkGroup(service: string, slots: Slot[]): Promise<Slot[] | null> {
-  try {
-    const res = await fetch("/api/booking/group/preview", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ service, slots }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { conflicts: Slot[] };
-    return data.conflicts.map((c) => ({ date: c.date, time: c.time }));
-  } catch {
-    return null;
   }
 }
 

@@ -23,6 +23,7 @@
 
 # production
 /build
+/.pages-publication/
 
 # misc
 .DS_Store

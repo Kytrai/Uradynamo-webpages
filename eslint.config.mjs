@@ -10,6 +10,7 @@ const eslintConfig = defineConfig([
     // Default ignores of eslint-config-next:
     ".next/**",
     ".open-next/**",
+    ".pages-publication/**",
     ".wrangler/**",
     ".cloudflare-linux/**",
     "playwright-report/**",

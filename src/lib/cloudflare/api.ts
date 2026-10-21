@@ -11,6 +11,7 @@ import { jsonBody, limitedBody, rateLimit, requireOrigin, turnstile } from './se
 import { accountInfo, logout, passwordLogin, redeemMagicLink, requestMagicLink, requireSession, sessionCookie, updateAccount } from './auth';
 import { createContact } from './contact';
 import { loadContent, saveContent } from './content';
+import { buildPublicationApi, publicationStatus, retryPublication } from './publication';
 import { deleteImage, mediaItem, uploadImage, type MediaRow } from './media';
 import { startVideo,putVideo,completeVideo,deleteVideo,listVideos,videoItem } from './videos';
 
@@ -19,6 +20,7 @@ const uuid = (value: unknown) => { const result = idempotencyKeySchema.safeParse
 
 async function route(request: Request, env: CloudflareEnv): Promise<Response> {
   const url = new URL(request.url), path = url.pathname, get = request.method === 'GET';
+  if (path.startsWith('/api/publication/build/')) return buildPublicationApi(request,env);
   if (path === '/api/config' && get) return json({turnstileSiteKey:env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null,
     emailConfigured:emailConfigured(env),bookingEnabled:emailConfigured(env)});
   if (path === '/api/health' && get) {
@@ -119,6 +121,12 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
   // Until a required password change is done, only these answer (others: 403 password_change_required).
   const accountRoute = path === '/api/admin/session' || path === '/api/admin/account' || path === '/api/admin/logout';
   const session = await requireSession(env,request,!get,Date.now(),accountRoute);
+  if(path==='/api/admin/publications'&&get)return json(await publicationStatus(env));
+  if(path==='/api/admin/publications/retry'&&request.method==='POST'){
+    await rateLimit(env,request,'publication-retry',5,10);
+    const body=await jsonBody(request);
+    return json(await retryPublication(env,uuid(body.id)));
+  }
   if (path === '/api/admin/session' && get) return json({email:session.email,csrf:session.csrf_token,mustChangePassword:session.must_change_password === 1});
   if (path === '/api/admin/account' && get) return json(await accountInfo(env,session));
   if (path === '/api/admin/account' && request.method === 'POST') {

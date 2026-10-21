@@ -10,9 +10,6 @@ export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata({ title: "Yhteystiedot", description: contact.seo.description, path: "/yhteystiedot", seo: contact.seo, img });
 }
 
-const topics = ["koulutus", "ryhma", "yleinen"] as const;
-
-export default async function ContactPage({ searchParams }: PageProps<"/yhteystiedot">) {
-  const { aihe } = await searchParams;
-  return <ContactView data={await loadContact()} topic={topics.find((t) => t === aihe)} />;
+export default async function ContactPage() {
+  return <ContactView data={await loadContact()} />;
 }
