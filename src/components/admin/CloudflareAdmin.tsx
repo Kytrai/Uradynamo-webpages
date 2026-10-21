@@ -66,9 +66,9 @@ export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string
     // Data reloads only on route/filter changes; search is submitted explicitly.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[section,pageKey,filter]);
-  async function run(task:() => Promise<unknown>,message = 'Tallennettu.') {
+  async function run<T>(task:() => Promise<T>,message:string|((result:T)=>string) = 'Tallennettu.') {
     setBusy(true); setStatus('');
-    try {await task(); setStatus(message); await refresh();} catch (error) {setStatus((error as Error).message);} finally {setBusy(false);}
+    try {const result=await task(); setStatus(typeof message==='function'?message(result):message); await refresh();} catch (error) {setStatus((error as Error).message);} finally {setBusy(false);}
   }
   if (!ready) return <div className="space-y-4" aria-busy={busy}>
     <p role="status">{status || 'Ladataan…'}</p>
@@ -97,7 +97,9 @@ export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string
       <button disabled={busy} className={buttonClass('primary')} onClick={() => void run(async () => {
         const result=await adminApi<{version:number;publicationPending?:boolean}>('/api/admin/content',{key:pageKey,content,version,publish:true});
         setVersion(result.version);
-      },'Sisältö tallennettu julkaistavaksi. Näet julkaisun tilan sivun yläosasta.')}>Julkaise</button></div>
+        window.dispatchEvent(new Event('uradynamo:publication'));
+        return result;
+      },result=>result.publicationPending?'Sisältö tallennettu julkaistavaksi. Näet julkaisun tilan sivun yläosasta.':'Julkaistu.')}>Julkaise</button></div>
     </Card><Card title="Aiemmat versiot"><ul>{revisions.map(r => <li key={r.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-2"><span className="min-w-0 flex-1 basis-40 break-words">{fmt(r.created_at)} · {r.action}</span>
       <button className={`${btn} shrink-0`} onClick={() => {setContent(JSON.parse(r.value)); setStatus('Versio palautettu editoriin. Tallenna luonnos ja esikatsele ennen julkaisua.');}}>Palauta editoriin</button></li>)}</ul></Card></>}
     {section === 'bookings' && <><Card title="Varaukset"><div className="flex flex-wrap gap-3"><select aria-label="Varausten suodatus" className={inputClass} value={filter} onChange={e => setFilter(e.target.value)}><option value="upcoming">Tulevat</option><option value="past">Menneet</option><option value="all">Kaikki</option></select>

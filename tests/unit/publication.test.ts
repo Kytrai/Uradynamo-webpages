@@ -19,8 +19,8 @@ beforeAll(async()=>{
   for(const s of sql.split(/;\s*(?=(?:CREATE|INSERT|PRAGMA|DROP)\b|$)/).filter(s=>s.trim()))await env.DB.prepare(s.trim()+';').run();
  }
 },60_000);
-beforeEach(async()=>{vi.restoreAllMocks();await env.DB.batch(['publication_active','content_publications','publication_budget','content_entries','content_revisions','audit_log'].map(t=>env.DB.prepare(`DELETE FROM ${t}`)));});
-afterEach(()=>vi.unstubAllGlobals());afterAll(async()=>mf?.dispose());
+beforeEach(async()=>{vi.restoreAllMocks();vi.useFakeTimers({toFake:['Date'],shouldAdvanceTime:true});vi.setSystemTime(now);await env.DB.batch(['publication_active','content_publications','publication_budget','content_entries','content_revisions','audit_log'].map(t=>env.DB.prepare(`DELETE FROM ${t}`)));});
+afterEach(()=>{vi.unstubAllGlobals();vi.useRealTimers();});afterAll(async()=>mf?.dispose());
 it('atomically stores only published revisions; drafts and conflicts never create publication jobs',async()=>{
  await publish();const p=(await latest())!;expect(p.state).toBe('pending');expect(p.due_at).toBe(now+60_000);expect(JSON.parse(p.snapshot_json).entries.etusivu).toBeTruthy();
  await saveContent(env,'etusivu',getPageDefinition('etusivu')!.defaults,1,false,now+1);

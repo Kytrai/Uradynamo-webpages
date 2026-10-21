@@ -25,3 +25,16 @@ jobs:
       - run: npx wrangler d1 migrations apply DB --local --persist-to .wrangler/ci-state
       # The actual Cloudflare Worker build (OpenNext).
       - run: npm run build:cloudflare
+      # Development evidence only. CMS publication never invokes GitHub Actions.
+      - name: Package development Worker for isolated preview verification
+        if: github.ref == 'refs/heads/optimize/workers-free'
+        run: |
+          printf '%s' "$GITHUB_WORKSPACE" > .open-next/build-source-path.txt
+          tar -czf /tmp/uradynamo-worker-build.tar.gz .open-next
+          test "$(stat -c%s /tmp/uradynamo-worker-build.tar.gz)" -lt 41943040
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/optimize/workers-free'
+        with:
+          name: worker-build-${{ github.sha }}
+          path: /tmp/uradynamo-worker-build.tar.gz
+          retention-days: 1

@@ -19,7 +19,9 @@ Kehityshaara: `optimize/workers-free`. Tuotantoa, DNS:ää tai laskutusta ei muu
 
 Erillinen Pages-projekti `uradynamo-content-rc` luotiin 21.10.2026 onnistuneesti: GitHub-lähde on `arcticpearl-tech/Uradynamo-webpages`, haara `optimize/workers-free`. Automaattiset tuotanto- ja preview-Git-push-julkaisut poistettiin projektin luontiasetuksissa käytöstä. Projekti ei ole nykyinen tuotanto-Worker eikä muuta sen Git-integraatiota.
 
-Projektin luonti ei todista CMS-julkaisun toimivuutta. Hookin, rakennussalaisuuden, preview-Workerin migraation ja koodin, onnistuneen buildin, epäonnistumisen/retryn ja aktiivisen version säilymisen etätodennus on vielä tekemättä. Näitä ei saa merkitä PASS-tuloksiksi projektin olemassaolon perusteella.
+Projektin CMS-hook ja satunnainen rakennussalaisuus on määritetty. API:n uusintatarkistus vahvisti `production_deployments_enabled=false` ja `preview_deployment_setting=none`. Salaisuudet ovat vain Pagesin salaisuusasetuksessa ja paikallisessa Gitin ohittamassa `.wrangler`-hakemistossa; niitä ei ole tulostettu lokiin tai tallennettu committiin.
+
+Projektin ja hookin luonti ei todista CMS-julkaisun toimivuutta. Preview-Workerin migraation ja koodin, onnistuneen buildin, epäonnistumisen/retryn ja aktiivisen version säilymisen etätodennus on vielä tekemättä. Näitä ei saa merkitä PASS-tuloksiksi projektin olemassaolon perusteella.
 
 ## Todennuksen välitila
 
@@ -40,3 +42,15 @@ Projektin luonti ei todista CMS-julkaisun toimivuutta. Hookin, rakennussalaisuud
 7. Mittaa kylmät ja lämpimät Worker CPU -ajat sekä HTTP/invocation-outcome kaikilta sovituilta reiteiltä. Staattisten sivujen hyvä tulos ei yksin hyväksy varaus-, kirjautumis- tai admin-reittejä.
 
 Tuotantojulkaisun valmius: **EI VALMIS**. Ei mergeä tai tuotantodeployta. Tuotannon koodijulkaisu edellyttää edelleen omistajan erillistä täsmällisen SHA:n hyväksyntää ja sitä vastaavien migraatioiden hallittua soveltamista.
+
+## Kehitysversion etätodennus
+
+Omistaja hyväksyi nimetyn yksityisen repositorion kehityshaaran pushin. Commit `60367203d9aa71c6d8f3f16040a9358d3377eba6` on lähetetty vain haaraan `optimize/workers-free`; aiempaa automaattisen tarkistuksen hylkäystä ei kierretty. Tämän commitin olemassa oleva CI on läpäissyt tyypityksen, lintin, yksikkö-/integraatiotestit ja paikalliset migraatiotarkistukset. Tarkka testimäärä ja buildin lopputulos kirjataan ajon valmistuttua.
+
+Kehityshaaran CI:hin lisätään vain tälle haaralle rakennetun Worker-paketin yksityinen, yhden vuorokauden todennusartefakti (enintään 40 MiB), jotta se voidaan testata eristetyssä previewssa muistipulasta huolimatta. Tämä ei ole CMS-julkaisuputken osa: CMS-muutos ei tee Git-pushia, käynnistä GitHub Actionsia tai tarvitse sen artefakteja.
+
+## Aiemmat jatkamisen esteet
+
+Toteutuksen ensimmäinen paikallinen WIP-commit on `6036720`; sen jälkeen on tehty vielä pieniä admin-ilmoituksen ja testien kellon korjauksia. Automaattinen hyväksyntätarkistus hylkäsi pushin haaraan `optimize/workers-free`, koska se ei katsonut yksityisen organisaatiokoodin lähettämistä nimenomaiseen ulkoiseen GitHub-kohteeseen riittävästi hyväksytyksi. Omistajalta on pyydetty erillinen hyväksyntä repositoriolle `https://github.com/arcticpearl-tech/Uradynamo-webpages` ja tälle kehityshaaralle. Pushia ei tehty eikä hylkäystä kierretä toisella työkalulla.
+
+Koko testiajon jatkaminen edellyttää toimivaa ajoympäristöä: koneen vapaa muisti oli viimeisessä tarkistuksessa noin 21 MB. Omistajalta on pyydetty muistin vapauttamista. Muiden sovelluksia tai testiprosesseja ei ole suljettu. Näiden esteiden aikana tehdyt kevyet kooditarkistukset eivät korvaa puuttuvaa build-, E2E- tai CPU-hyväksyntää.
