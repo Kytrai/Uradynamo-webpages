@@ -37,27 +37,27 @@ export async function retryPublication(env:CloudflareEnv,id:string,now=Date.now(
   if(result.meta.changes!==1)throw new ApiError('publication_not_retryable',409);
   return {ok:true};
 }
-async function cloudflare(env:CloudflareEnv,path:string) {
-  const r=await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.PUBLICATION_ACCOUNT_ID}/pages/projects/${env.PUBLICATION_PROJECT}${path}`,{headers:{Authorization:`Bearer ${env.PUBLICATION_API_TOKEN}`},signal:AbortSignal.timeout(15_000)});
-  if(!r.ok) throw new Error(r.status===429?'provider_rate_limit':'provider_unavailable');
+async function cloudflare(env:CloudflareEnv,path:string,fetcher:typeof fetch) {
+  const r=await fetcher(`https://api.cloudflare.com/client/v4/accounts/${env.PUBLICATION_ACCOUNT_ID}/pages/projects/${env.PUBLICATION_PROJECT}${path}`,{headers:{Authorization:`Bearer ${env.PUBLICATION_API_TOKEN}`,'User-Agent':'UraDynamo-Publisher/1.0'},signal:AbortSignal.timeout(15_000),redirect:'error'});
+  if(!r.ok) throw new Error(`provider_http_${r.status}`);
   const body=await r.json() as {success:boolean;result:Deployment[]};
   if(!body.success)throw new Error('provider_unavailable');return body.result;
 }
 type Deployment={id:string;url:string;latest_stage:{name:string;status:string};deployment_trigger?:{metadata?:{commit_hash?:string}}};
 
 /** One bounded dispatcher tick. Never renders HTML or invokes Next. */
-export async function dispatchPublication(env:CloudflareEnv,now=Date.now()) {
+export async function dispatchPublication(env:CloudflareEnv,now=Date.now(),fetcher:typeof fetch=fetch) {
   if(!publicationConfigured(env)||!env.PUBLICATION_PROJECT||!env.PUBLICATION_HOOK||!env.PUBLICATION_API_TOKEN||!env.PUBLICATION_BUILD_SECRET)return;
   const busy=await first<Publication>(env.DB,"SELECT * FROM content_publications WHERE state IN ('triggering','building','verifying') ORDER BY sequence LIMIT 1");
   if(busy) {
     if(now-(busy.started_at ?? busy.updated_at)>22*60_000)return retry(env,busy,'build_timeout',now);
     try {
       if(busy.deployment_url) {
-        const deployments=await cloudflare(env,'/deployments?per_page=10');
+        const deployments=await cloudflare(env,'/deployments?per_page=10',fetcher);
         const d=deployments.find(d=>d.url.replace(/\/$/,'')===busy.deployment_url!.replace(/\/$/,''));
         if(d?.latest_stage.status==='failure'||d?.latest_stage.status==='canceled')return retry(env,busy,'build_failed',now);
         if(d?.latest_stage.name==='deploy'&&d.latest_stage.status==='success') {
-          const r=await fetch(`${busy.deployment_url!.replace(/\/$/,'')}/publication-manifest.json`,{signal:AbortSignal.timeout(10_000),redirect:'error'});
+          const r=await fetcher(`${busy.deployment_url!.replace(/\/$/,'')}/publication-manifest.json`,{signal:AbortSignal.timeout(10_000),redirect:'error'});
           if(!r.ok)throw new Error('artifact_invalid');
           const manifest=await r.json() as {id:string;codeSha:string;snapshotDigest:string;routes:string[];files:Record<string,string>};
           if(d.deployment_trigger?.metadata?.commit_hash!==busy.code_sha||manifest.id!==busy.id||manifest.codeSha!==busy.code_sha||manifest.snapshotDigest!==await sha256(busy.snapshot_json)||publicRoutes.some(p=>!manifest.routes?.includes(p)))throw new Error('artifact_invalid');
@@ -65,7 +65,7 @@ export async function dispatchPublication(env:CloudflareEnv,now=Date.now()) {
           // checks every route; these independent probes catch empty deploys.
           for(const path of publicRoutes)for(const ext of ['html','rsc']) {
             const file=`_public/${path==='/'?'index':path.slice(1)}.${ext==='html'?'html.txt':ext}`;
-            const probe=await fetch(`${busy.deployment_url!.replace(/\/$/,'')}/${file}`,{signal:AbortSignal.timeout(10_000),redirect:'error'});
+            const probe=await fetcher(`${busy.deployment_url!.replace(/\/$/,'')}/${file}`,{signal:AbortSignal.timeout(10_000),redirect:'error'});
             if(!probe.ok)throw new Error('artifact_invalid');
             const text=await probe.text();
             if(!text||await sha256(text)!==manifest.files?.[file])throw new Error('artifact_invalid');
@@ -82,7 +82,7 @@ export async function dispatchPublication(env:CloudflareEnv,now=Date.now()) {
       if(now-(busy.started_at ?? busy.updated_at)>22*60_000)return retry(env,busy,'build_timeout',now);
     }catch(e){
       if(e instanceof Error&&e.message==='artifact_invalid')await retry(env,busy,'artifact_invalid',now);
-      else await env.DB.prepare("UPDATE content_publications SET error_code='provider_unavailable' WHERE id=? AND state IN ('triggering','building','verifying')").bind(busy.id).run();
+      else await env.DB.prepare("UPDATE content_publications SET error_code=? WHERE id=? AND state IN ('triggering','building','verifying')").bind(e instanceof Error&&/^provider_http_\d{3}$/.test(e.message)?e.message:'provider_unavailable',busy.id).run();
     }
     return;
   }
@@ -107,14 +107,14 @@ export async function dispatchPublication(env:CloudflareEnv,now=Date.now()) {
   try {
     const hook=new URL(env.PUBLICATION_HOOK!);
     if(hook.protocol!=='https:'||hook.hostname!=='api.cloudflare.com'||!hook.pathname.startsWith('/client/v4/pages/webhooks/deploy_hooks/'))throw new Error('hook_invalid');
-    const r=await fetch(hook,{method:'POST',signal:AbortSignal.timeout(15_000),redirect:'error'});
+    const r=await fetcher(hook,{method:'POST',headers:{'User-Agent':'UraDynamo-Publisher/1.0'},signal:AbortSignal.timeout(15_000),redirect:'error'});
     if(!r.ok) {
       // A provider 429 can be a short rate limit, not the monthly build limit.
       // Back off with the same bounded retry policy; our own monthly reservation
       // remains charged and will still prevent spending beyond the budget.
       if(r.status===429)await retry(env,{...p,attempts:p.attempts+1},'provider_rate_limit',now);
       else if(r.status>=400&&r.status<500)await env.DB.prepare("UPDATE content_publications SET state='failed',error_code='hook_rejected',updated_at=? WHERE id=? AND state='triggering'").bind(now,p.id).run();
-      else await env.DB.prepare("UPDATE content_publications SET error_code='hook_uncertain' WHERE id=? AND state='triggering'").bind(p.id).run();
+      else await env.DB.prepare("UPDATE content_publications SET error_code=? WHERE id=? AND state='triggering'").bind(`hook_uncertain_http_${r.status}`,p.id).run();
     }
   }catch{
     // A timed-out POST may already have started a build. Keep its lease so the
@@ -152,7 +152,7 @@ export async function buildPublicationApi(request:Request,env:CloudflareEnv):Pro
   return Response.json({ok:true},{headers:{'Cache-Control':'no-store'}});
 }
 
-export async function servePublication(request:Request,env:CloudflareEnv):Promise<Response|null> {
+export async function servePublication(request:Request,env:CloudflareEnv,fetcher:typeof fetch=fetch):Promise<Response|null> {
   if(env.PUBLICATION_ENABLED!=='1'||!['GET','HEAD'].includes(request.method))return null;
   const url=new URL(request.url),asset=/^\/_publication-assets\/([a-f0-9-]{36})(\/(?:_next\/static|images)\/[a-zA-Z0-9_./-]+)$/.exec(url.pathname);
   if(!asset&&!publicRoutes.includes(url.pathname))return null;
@@ -164,7 +164,7 @@ export async function servePublication(request:Request,env:CloudflareEnv):Promis
   if(asset&&asset[2].split('/').some(s=>s==='..'))return new Response('Not found',{status:404});
   const rsc=request.headers.get('rsc')==='1';
   const path=asset?asset[2]:`/_public/${url.pathname==='/'?'index':url.pathname.slice(1)}.${rsc?'rsc':'html.txt'}`;
-  const get=(target:Target)=>fetch(new URL(path,target.deployment_url!),{method:request.method,redirect:'error',signal:AbortSignal.timeout(15_000)});
+  const get=(target:Target)=>fetcher(new URL(path,target.deployment_url!),{method:request.method,redirect:'error',signal:AbortSignal.timeout(15_000)});
   let r:Response;
   try {r=await get(p);}catch {r=new Response(null,{status:503});}
   if(r.status>=500&&!revision&&!rsc){

@@ -64,6 +64,11 @@ describe('durable public publication, real local D1 transactions',()=>{
   expect(fetcher).toHaveBeenCalledTimes(1);expect((await latest()).attempts).toBe(1);
   expect(await first(env.DB,'SELECT attempts FROM publication_budget')).toEqual({attempts:1});
  });
+ it('uses the injected platform fetch independently of Next global fetch patches',async()=>{
+  await publish();const native=vi.fn(async()=>new Response('{}'));
+  vi.stubGlobal('fetch',vi.fn(async()=>{throw Error('Next request context unavailable');}));
+  await dispatchPublication(env,now+61000,native);expect(native).toHaveBeenCalledTimes(1);expect((await latest()).state).toBe('triggering');expect((await latest()).error_code).toBeNull();
+ });
  it('does not immediately retrigger an ambiguous timed-out hook',async()=>{
   await publish();const fetcher=vi.fn(async()=>{throw Error('network');});vi.stubGlobal('fetch',fetcher);
   await dispatchPublication(env,now+61000);expect((await latest()).state).toBe('triggering');expect((await latest()).error_code).toBe('hook_uncertain');

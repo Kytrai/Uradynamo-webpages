@@ -8,7 +8,7 @@ import { Field } from "@/components/ui/Field";
 import { bookingTexts } from "@/content/booking";
 import { addDays, addMinutesToTime, formatDateFi, formatDayShortFi, formatTimeFi, isoWeekday, toMinutes } from "@/lib/booking/time";
 import { bookingSchema, fieldErrors, MAX_GROUP_SLOTS } from "@/lib/validation";
-import { previewBookingGroup as checkGroup } from '@/lib/booking/preview';
+import { fetchBookingRead, previewBookingGroup as checkGroup } from '@/lib/booking/preview';
 
 export type BookingServiceOption = {
   slug: string;
@@ -232,7 +232,7 @@ export function BookingFlow({
   async function fetchDays(s: BookingServiceOption, range?: { from: string; to: string }): Promise<Day[] | null> {
     const q = new URLSearchParams({ service: s.slug, ...(range ?? {}) });
     try {
-      const res = await fetch(`/api/booking/availability?${q}`, {
+      const res = await fetchBookingRead(`/api/booking/availability?${q}`, {
         cache: "no-store",
         signal: AbortSignal.timeout(15_000),
       });

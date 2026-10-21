@@ -23,6 +23,16 @@ verifies the snapshot digest. Next prerenders the eleven public routes. Only
 public HTML, RSC, static assets and a digest manifest enter the Pages artifact;
 admin pages, API code and Worker functions are not exported into it.
 
+The Worker separately packages explicitly allow-listed admin and draft-preview
+UI shells into its own static assets. It checks live D1 session validity,
+revocation, expiry and mandatory password changes before every HTML/RSC shell
+response. Shells contain no personal data; authenticated APIs load it afterward.
+Draft preview uses the same visual components and sanitization in the browser,
+with the selected draft and other pages' published data. The Next adapter is
+initialized lazily only for legacy/local rendering and unmatched routes. Custom
+publication/cron fetches retain the platform fetch instead of Next's patched
+request-context fetch. API HTTP failure codes are recorded without secret URLs.
+
 Pages redirects `.html` URLs to extensionless URLs. The publisher stores HTML as
 `.html.txt` to permit exact, redirect-free artifact requests. The Worker supplies
 the browser's HTML content type. See [Pages serving rules](https://developers.cloudflare.com/pages/configuration/serving-pages/).

@@ -4,13 +4,14 @@ import Link from 'next/link';
 import {BookingFlow,type BookingServiceOption} from './BookingFlow';
 import {bookingTexts} from '@/content/booking';
 import {buttonClass} from '@/components/ui/ButtonLink';
+import {fetchBookingRead} from '@/lib/booking/preview';
 export function LiveBooking() {
   const [data,setData]=useState<{services:BookingServiceOption[];initialService?:string}|null>(null);
   const [failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0);
   useEffect(()=>{
     const controller=new AbortController();
     void (async()=>{
-      const [configResponse,servicesResponse]=await Promise.all(['/api/config','/api/booking/services'].map(url=>fetch(url,{cache:'no-store',signal:controller.signal})));
+      const [configResponse,servicesResponse]=await Promise.all(['/api/config','/api/booking/services'].map(url=>fetchBookingRead(url,{cache:'no-store',signal:controller.signal})));
       if(!configResponse.ok||!servicesResponse.ok)throw new Error();
       const [config,result]=await Promise.all([configResponse.json(),servicesResponse.json()]);
       if(!config.bookingEnabled||!Array.isArray(result.services)||result.services.length===0)throw new Error();

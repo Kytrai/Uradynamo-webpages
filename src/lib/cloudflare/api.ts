@@ -181,7 +181,7 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
   }
   if (path === '/api/admin/outbox' && get) return json({jobs:await query(env.DB,
     'SELECT id,event_type,entity_id,status,attempts,last_error,next_attempt_at,sent_at FROM email_outbox ORDER BY created_at DESC LIMIT 100')});
-  if (path === '/api/admin/content' && get) return json(await loadContent(env.DB,url.searchParams.get('key') ?? '',true));
+  if (path === '/api/admin/content' && get) return json(await loadContent(env.DB,url.searchParams.get('key') ?? '',url.searchParams.get('published')!=='1'));
   if (path === '/api/admin/content/revisions' && get) return json({revisions:await query(env.DB,
     'SELECT id,action,value,created_at FROM content_revisions WHERE key = ? ORDER BY id DESC LIMIT 30',url.searchParams.get('key') ?? '')});
   if (path === '/api/admin/content' && request.method === 'POST') {

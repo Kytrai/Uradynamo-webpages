@@ -10,9 +10,10 @@ import { VideoSection } from "@/components/ui/VideoSection";
 import type { loadService } from "@/lib/cms/source";
 import { serviceSchema } from "@/lib/seo";
 import { isAvailable, isListed, serviceAnchor } from "@/lib/services/status";
+import { LiveBookingLink } from '@/components/booking/LiveBookingLink';
 
 export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadService>> }) {
-  const { area: route, content: area, others, bookable, img, vid } = data;
+  const { area: route, content: area, others, img, vid } = data;
   const items = area.items.filter(isListed);
   return (
     <>
@@ -80,16 +81,7 @@ export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadServ
                   <StatusBadge item={item} />
                 </div>
                 <p className="max-w-2xl text-ink-soft sm:col-span-11 sm:col-start-2">{item.text}</p>
-                {isAvailable(item) && item.booking && bookable.has(item.booking) && (
-                  <Link
-                    href={`/ajanvaraus?palvelu=${encodeURIComponent(item.booking)}`}
-                    className="group inline-flex min-h-11 items-center gap-2 justify-self-start font-semibold text-pine sm:col-span-11 sm:col-start-2"
-                  >
-                    <span className="link-underline">Varaa aika</span>
-                    <Arrow className="group-hover:translate-x-1" />
-                    <span className="sr-only">: {item.title}</span>
-                  </Link>
-                )}
+                {isAvailable(item) && item.booking && <LiveBookingLink slug={item.booking} title={item.title}/>}
               </li>
             ))}
           </ol>
