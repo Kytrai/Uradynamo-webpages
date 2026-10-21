@@ -13,6 +13,6 @@ export async function generateMetadata(): Promise<Metadata> {
 const topics = ["koulutus", "ryhma", "yleinen"] as const;
 
 export default async function ContactPage({ searchParams }: PageProps<"/yhteystiedot">) {
-  const { aihe } = await searchParams;
+  const { aihe } = process.env.URADYNAMO_STATIC_PUBLICATION==='1'?{}:await searchParams;
   return <ContactView data={await loadContact()} topic={topics.find((t) => t === aihe)} />;
 }

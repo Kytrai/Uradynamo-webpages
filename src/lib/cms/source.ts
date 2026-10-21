@@ -53,6 +53,7 @@ export async function loadHome(mode: ContentMode = {}) {
  * the link is a convenience, the booking API enforces the rule itself.
  */
 async function bookableSlugs(): Promise<Set<string>> {
+  if(process.env.URADYNAMO_STATIC_PUBLICATION==='1')return new Set();
   const cf = cloudflareEnv();
   if (!cf) return new Set();
   try {

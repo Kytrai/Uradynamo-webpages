@@ -123,6 +123,11 @@ export async function availableTimes(db: D1Database, serviceId: string, date: st
   const times = new Set<string>();
   const minute = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5));
   const label = (v: number) => `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
+  const activeRecurringBlocks = recurringBlocks.filter(b => blockApplies(b,date,skipped));
+  const closedWindows = exceptions.filter(e => e.kind === 'closed' && e.start_time && e.end_time).map(e => {
+    try { return { start: localInstant(date,e.start_time!), end: localInstant(date,e.end_time!) }; }
+    catch { return null; } // Invalid/ambiguous exceptions still fail closed.
+  });
   for (const window of windows) {
     // The window boundaries are invariant across its candidate slots. Temporal
     // timezone conversion is expensive on Workers; resolve these only once.
@@ -143,13 +148,9 @@ export async function availableTimes(db: D1Database, serviceId: string, date: st
       // One-off and recurring availability blocks occupy the calendar exactly
       // like bookings. Slots are filtered here; nothing is ever deleted.
       if (blocks.some(b => b.starts_at < occupiedEnd && b.ends_at > occupiedStart)) continue;
-      if (recurringBlocks.some(b => blockApplies(b, date, skipped) &&
+      if (activeRecurringBlocks.some(b =>
         slotBlockedByRecurring(m, m + service.duration_minutes, service.buffer_before, service.buffer_after, b))) continue;
-      const closed = exceptions.some(e => {
-        if (e.kind !== 'closed' || !e.start_time || !e.end_time) return false;
-        try { return localInstant(date, e.start_time) < occupiedEnd && localInstant(date, e.end_time) > occupiedStart; }
-        catch { return true; } // fail closed for invalid/ambiguous exceptions
-      });
+      const closed = closedWindows.some(e => !e || (e.start < occupiedEnd && e.end > occupiedStart));
       if (!closed) times.add(label(m));
     }
   }

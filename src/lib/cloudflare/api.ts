@@ -11,6 +11,7 @@ import { jsonBody, limitedBody, rateLimit, requireOrigin, turnstile } from './se
 import { accountInfo, logout, passwordLogin, redeemMagicLink, requestMagicLink, requireSession, sessionCookie, updateAccount } from './auth';
 import { createContact } from './contact';
 import { loadContent, saveContent } from './content';
+import { buildPublicationApi, publicationStatus, publicationConfigured, publicationStatement } from './publication';
 import { deleteImage, mediaItem, uploadImage, type MediaRow } from './media';
 import { startVideo,putVideo,completeVideo,deleteVideo,listVideos,videoItem } from './videos';
 
@@ -19,6 +20,7 @@ const uuid = (value: unknown) => { const result = idempotencyKeySchema.safeParse
 
 async function route(request: Request, env: CloudflareEnv): Promise<Response> {
   const url = new URL(request.url), path = url.pathname, get = request.method === 'GET';
+  if (path.startsWith('/api/publication/build/')) return buildPublicationApi(request,env);
   if (path === '/api/config' && get) return json({turnstileSiteKey:env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null,
     emailConfigured:emailConfigured(env),bookingEnabled:emailConfigured(env)});
   if (path === '/api/health' && get) {
@@ -119,6 +121,7 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
   // Until a required password change is done, only these answer (others: 403 password_change_required).
   const accountRoute = path === '/api/admin/session' || path === '/api/admin/account' || path === '/api/admin/logout';
   const session = await requireSession(env,request,!get,Date.now(),accountRoute);
+  if (path === '/api/admin/publication' && get) return json(await publicationStatus(env));
   if (path === '/api/admin/session' && get) return json({email:session.email,csrf:session.csrf_token,mustChangePassword:session.must_change_password === 1});
   if (path === '/api/admin/account' && get) return json(await accountInfo(env,session));
   if (path === '/api/admin/account' && request.method === 'POST') {
@@ -196,8 +199,11 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
     const body = await jsonBody(request), alt = z.string().max(300).optional().parse(body.alt);
     const x = z.number().int().min(0).max(100).optional().parse(body.focalX), y = z.number().int().min(0).max(100).optional().parse(body.focalY);
     const id = uuid(imagePath[1]);
-    await env.DB.prepare('UPDATE media SET alt_text = COALESCE(?,alt_text),focal_x = COALESCE(?,focal_x),focal_y = COALESCE(?,focal_y) WHERE id = ?')
-      .bind(alt ?? null,x ?? null,y ?? null,id).run();
+    await env.DB.batch([
+      env.DB.prepare('UPDATE media SET alt_text = COALESCE(?,alt_text),focal_x = COALESCE(?,focal_x),focal_y = COALESCE(?,focal_y) WHERE id = ?')
+        .bind(alt ?? null,x ?? null,y ?? null,id),
+      ...(publicationConfigured(env)?[publicationStatement(env,Date.now())]:[]),
+    ]);
     const row = await first<MediaRow>(env.DB,'SELECT * FROM media WHERE id = ?',id);
     if (!row) throw new ApiError('not_found',404);
     return json({ok:true,item:mediaItem(row)});

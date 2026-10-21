@@ -7,6 +7,7 @@ import { BrandMark } from "@/components/brand/BrandMark";
 import { adminBackTarget, adminNav } from "./nav";
 import { BackLink } from "./ui";
 import { adminApi } from "@/lib/cloudflare/client";
+import { PublicationStatus } from './PublicationStatus';
 
 /** `restricted`: only the account page and sign-out (while a password change is required). */
 export function AdminShell({ email, restricted = false, children }: { email: string; restricted?: boolean; children: React.ReactNode }) {
@@ -102,6 +103,7 @@ export function AdminShell({ email, restricted = false, children }: { email: str
               <BackLink href={back.href}>{back.label}</BackLink>
             </div>
           )}
+          {!restricted && <PublicationStatus />}
           {children}
         </div>
       </main>

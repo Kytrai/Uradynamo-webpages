@@ -7,6 +7,7 @@ import { pageMetadata } from "@/lib/seo";
 import { cloudflareEnv } from "@/lib/cloudflare/context";
 import { services as d1Services } from "@/lib/cloudflare/booking";
 import { emailConfigured } from "@/lib/cloudflare/types";
+import { LiveBooking } from '@/components/booking/LiveBooking';
 
 export const metadata = pageMetadata({
   title: bookingTexts.meta.title,
@@ -23,6 +24,7 @@ async function loadServices(): Promise<BookingServiceOption[] | null> {
 }
 
 export default async function BookingPage({ searchParams }: PageProps<"/ajanvaraus">) {
+  if(process.env.URADYNAMO_STATIC_PUBLICATION==='1')return <div className="container-site pb-24 pt-10 sm:pt-16 lg:pb-32 lg:pt-20"><header className="max-w-3xl"><p className="eyebrow">Ajanvaraus</p><h1 className="mt-5 text-headline">{bookingTexts.heading}</h1></header><LiveBooking/></div>;
   await connection(); // Always render at request time: services and times are live data.
   const { palvelu } = await searchParams;
   const services = await loadServices();

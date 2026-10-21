@@ -80,7 +80,8 @@ export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadServ
                   <StatusBadge item={item} />
                 </div>
                 <p className="max-w-2xl text-ink-soft sm:col-span-11 sm:col-start-2">{item.text}</p>
-                {isAvailable(item) && item.booking && bookable.has(item.booking) && (
+                {isAvailable(item) && item.booking && process.env.URADYNAMO_STATIC_PUBLICATION==='1' && <LiveBookingLink slug={item.booking} title={item.title}/>}
+                {isAvailable(item) && item.booking && process.env.URADYNAMO_STATIC_PUBLICATION!=='1' && bookable.has(item.booking) && (
                   <Link
                     href={`/ajanvaraus?palvelu=${encodeURIComponent(item.booking)}`}
                     className="group inline-flex min-h-11 items-center gap-2 justify-self-start font-semibold text-pine sm:col-span-11 sm:col-start-2"
@@ -157,3 +158,4 @@ export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadServ
     </>
   );
 }
+import { LiveBookingLink } from '@/components/booking/LiveBookingLink';

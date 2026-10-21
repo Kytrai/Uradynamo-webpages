@@ -30,8 +30,27 @@ const options: sanitizeHtml.IOptions = {
   exclusiveFilter: (frame) => frame.tag === "a" && !frame.attribs.href,
 };
 
+// Exact-input memoization retains the same whitelist on every distinct input.
+// It stores only strings, not nodes or mutable content. Large inputs are never
+// retained, and both entry count and total input/output size are bounded.
+const sanitized = new Map<string, string>();
+let cachedCharacters = 0;
 export function sanitizeRichText(html: string): string {
-  return sanitizeHtml(html ?? "", options)
+  const input = html ?? "";
+  const previous = sanitized.get(input);
+  if (previous !== undefined) return previous;
+  const clean = sanitizeHtml(input, options)
     .replace(/<p>\s*<\/p>/g, "")
     .trim();
+  const size = input.length + clean.length;
+  if (size <= 32_768) {
+    while (sanitized.size >= 64 || cachedCharacters + size > 262_144) {
+      const oldest = sanitized.keys().next().value!;
+      cachedCharacters -= oldest.length + sanitized.get(oldest)!.length;
+      sanitized.delete(oldest);
+    }
+    sanitized.set(input, clean);
+    cachedCharacters += size;
+  }
+  return clean;
 }

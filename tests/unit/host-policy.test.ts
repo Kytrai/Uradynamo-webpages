@@ -76,6 +76,27 @@ describe('worker.fetch applies the policy to responses', () => {
     expect(res.status).toBe(301);
     expect(res.headers.get('Location')).toBe('https://uradynamo.fi/yhteystiedot');
   });
+  it.each(['/admin','/admin/login','/admin/kalenteri'])('keeps %s private even on the indexable production host without a Next proxy', async path => {
+    const response = await call(`https://uradynamo.fi${path}`,PRODUCTION);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+    expect(response.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'none'");
+  });
+  it.each([false,true])('serves only the session-free login artifact (RSC=%s) without forwarding cookies to assets', async rsc => {
+    const requests: Request[] = [];
+    const env = {APP_BASE_URL:PRODUCTION,ASSETS:{fetch:async (request:Request) => {
+      requests.push(request); return new Response('static-login-form');
+    }}} as unknown as CloudflareEnv;
+    const response = await worker.fetch(new Request(`${PRODUCTION}/admin/login`,{headers:{cookie:'private-session',...(rsc ? {RSC:'1'} : {})}}),env,ctx);
+    expect(await response.text()).toBe('static-login-form');
+    expect(new URL(requests[0].url).pathname).toBe(`/cdn-cgi/prerender/admin-login.${rsc ? 'rsc' : 'html'}`);
+    expect(requests[0].headers.get('cookie')).toBeNull();
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+    requests.length = 0;
+    await worker.fetch(new Request(`${PRODUCTION}/admin/kalenteri`),env,ctx);
+    expect(requests).toHaveLength(0);
+  });
 
   it.each([
     [`${WORKERS_DEV}/`, WORKERS_DEV], // current production configuration

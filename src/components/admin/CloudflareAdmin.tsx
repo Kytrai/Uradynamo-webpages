@@ -94,7 +94,10 @@ export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string
         const result = await adminApi<{version:number}>('/api/admin/content',{key:pageKey,content,version}); setVersion(result.version);
       },'Luonnos tallennettu.')}>Tallenna luonnos</button>
       <Link href={`/admin/esikatselu/${pageKey}`} target="_blank" className={btn}>Esikatsele tallennettua luonnosta</Link>
-      <button disabled={busy} className={buttonClass('primary')} onClick={() => void run(() => adminApi('/api/admin/content',{key:pageKey,content,version,publish:true}),'Julkaistu.')}>Julkaise</button></div>
+      <button disabled={busy} className={buttonClass('primary')} onClick={() => void run(async () => {
+        const result=await adminApi<{version:number;publicationPending?:boolean}>('/api/admin/content',{key:pageKey,content,version,publish:true});
+        setVersion(result.version);
+      },'Sisältö tallennettu julkaistavaksi. Näet julkaisun tilan sivun yläosasta.')}>Julkaise</button></div>
     </Card><Card title="Aiemmat versiot"><ul>{revisions.map(r => <li key={r.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-2"><span className="min-w-0 flex-1 basis-40 break-words">{fmt(r.created_at)} · {r.action}</span>
       <button className={`${btn} shrink-0`} onClick={() => {setContent(JSON.parse(r.value)); setStatus('Versio palautettu editoriin. Tallenna luonnos ja esikatsele ennen julkaisua.');}}>Palauta editoriin</button></li>)}</ul></Card></>}
     {section === 'bookings' && <><Card title="Varaukset"><div className="flex flex-wrap gap-3"><select aria-label="Varausten suodatus" className={inputClass} value={filter} onChange={e => setFilter(e.target.value)}><option value="upcoming">Tulevat</option><option value="past">Menneet</option><option value="all">Kaikki</option></select>

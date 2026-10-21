@@ -17,11 +17,12 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  assetPrefix: process.env.PUBLICATION_ASSET_PREFIX || undefined,
   poweredByHeader: false,
   // Canonical origin for canonical tags, sitemap, robots, Open Graph and JSON-LD.
   // Inlined at build time; never derived from the request host, so a temporary
   // hostname (workers.dev) can never become canonical.
-  env: { NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://uradynamo.fi" },
+  env: { NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://uradynamo.fi", URADYNAMO_STATIC_PUBLICATION:process.env.URADYNAMO_STATIC_PUBLICATION ?? '0' },
   images: {
     // No Next image optimizer on Workers. Unsplash stock photos are resized by
     // Unsplash via this loader; same-origin images (/images/*, R2 /media/*) are
@@ -35,8 +36,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      { source: "/admin/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
-      { source: "/api/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+      { source: "/admin/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }, { key: "Cache-Control", value: "no-store" }] },
+      { source: "/api/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }, { key: "Cache-Control", value: "no-store" }] },
     ];
   },
   async redirects() {

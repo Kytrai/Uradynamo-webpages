@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {useSearchParams} from 'next/navigation';
 import { buttonClass } from "@/components/ui/ButtonLink";
 import { Field } from "@/components/ui/Field";
 import { Turnstile } from "@/components/ui/Turnstile";
@@ -17,7 +18,9 @@ const prompts: Record<Topic, string> = {
 
 type Texts = { formNote: string; successTitle: string; successText: string };
 
-export function ContactForm({ topic, texts }: { topic?: Topic; texts: Texts }) {
+export function ContactForm({ topic: initialTopic, texts }: { topic?: Topic; texts: Texts }) {
+  const query=useSearchParams().get('aihe');
+  const topic=initialTopic ?? (['koulutus','ryhma','yleinen'].includes(query ?? '')?query as Topic:undefined);
   const [values, setValues] = useState({ name: "", email: "", phone: "", message: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<Status>("idle");

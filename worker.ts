@@ -9,6 +9,7 @@ import type { CloudflareEnv } from './src/lib/cloudflare/types';
 import { SECURITY_CSP } from './src/lib/cloudflare/headers';
 import { serveMedia } from './src/lib/cloudflare/media-route';
 import { hostPolicy } from './src/lib/cloudflare/host-policy';
+import { dispatchPublication, servePublication } from './src/lib/cloudflare/publication';
 
 const worker = {
   async fetch(request: Request,env: CloudflareEnv,ctx: ExecutionContext) {
@@ -26,14 +27,30 @@ const worker = {
     let response: Response;
     if (path.startsWith('/api/')) response = await handleApi(request,env);
     else if (path.startsWith('/media/')) response = await serveMedia(request,env);
-    else response = await nextWorker.fetch(request,env,ctx);
+    else if (path === '/admin/login' && ['GET','HEAD'].includes(request.method) && env.ASSETS && !request.headers.has('next-router-segment-prefetch')) {
+      // Public form only: no session data and no server-side auth decision.
+      // Directly stream the build artifact, avoiding Next initialization, route
+      // matching and HTML/RSC serialization even on the first request.
+      const rsc = request.headers.get('rsc') === '1';
+      const asset = new URL(`/cdn-cgi/prerender/admin-login.${rsc ? 'rsc' : 'html'}`,request.url);
+      response = await env.ASSETS.fetch(new Request(asset,{method:request.method}));
+      if (response.ok) {
+        response = new Response(response.body,response);
+        response.headers.set('Content-Type',rsc ? 'text/x-component' : 'text/html; charset=utf-8');
+        response.headers.set('Vary','RSC, Next-Router-State-Tree, Next-Router-Prefetch, Next-Router-Segment-Prefetch');
+      }
+      // A packaging defect must fail visibly; never silently start SSR here.
+    }
+    else response = await servePublication(request,env) ?? await nextWorker.fetch(request,env,ctx);
     const result = new Response(response.body,response);
     result.headers.set('X-Content-Type-Options','nosniff');
     result.headers.set('Referrer-Policy','strict-origin-when-cross-origin');
     result.headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');
     result.headers.set('X-Frame-Options','DENY');
     result.headers.set('Content-Security-Policy',SECURITY_CSP);
-    if (!indexable) result.headers.set('X-Robots-Tag','noindex, nofollow');
+    const privatePath = path === '/admin' || path.startsWith('/admin/') || path.startsWith('/api/');
+    if (!indexable || privatePath) result.headers.set('X-Robots-Tag','noindex, nofollow');
+    if (privatePath) result.headers.set('Cache-Control','no-store');
     return result;
   },
   async queue(batch: MessageBatch<{outboxId:string}>,env: CloudflareEnv) {
@@ -44,6 +61,7 @@ const worker = {
   },
   async scheduled(_controller: ScheduledController,env: CloudflareEnv,ctx: ExecutionContext) {
     ctx.waitUntil(recoverOutbox(env));
+    ctx.waitUntil(dispatchPublication(env));
   },
 };
 export default worker;

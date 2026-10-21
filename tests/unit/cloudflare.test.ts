@@ -234,6 +234,23 @@ describe('CMS and media',() => {
     expect((await loadContent(env.DB,'etusivu')).content).toEqual(content);
     await expect(saveContent(env,'etusivu',content,0)).rejects.toMatchObject({code:'content_conflict'});
   });
+  it('cached public validation sees publication immediately and cannot leak drafts or caller mutations',async () => {
+    const original = (await loadContent(env.DB,'etusivu')).content;
+    await saveContent(env,'etusivu',original,0,true,now);
+    const changed = structuredClone(original);
+    (changed.hero as {title:string}).title = 'Only a draft';
+    await saveContent(env,'etusivu',changed,1,false,now);
+    expect((await loadContent(env.DB,'etusivu')).content).toEqual(original);
+    expect((await loadContent(env.DB,'etusivu',true)).content).toEqual(changed);
+    const returned = (await loadContent(env.DB,'etusivu')).content;
+    (returned.hero as {title:string}).title = 'Caller mutation';
+    expect((await loadContent(env.DB,'etusivu')).content).toEqual(original);
+    await saveContent(env,'etusivu',changed,2,true,now);
+    expect((await loadContent(env.DB,'etusivu')).content).toEqual(changed);
+    // Even a direct database corruption invalidates the cache and fails closed.
+    await env.DB.prepare("UPDATE content_entries SET published_value = ? WHERE key = 'etusivu'").bind(JSON.stringify({hero:{title:'invalid\nmultiline'}})).run();
+    await expect(loadContent(env.DB,'etusivu')).rejects.toMatchObject({code:'content_invalid'});
+  });
   it('rejects malformed content and unauthenticated edits',async () => {
     await expect(saveContent(env,'etusivu','<script>alert(1)</script>',0)).rejects.toMatchObject({code:'content_invalid'});
     expect((await handleApi(request('/api/admin/content','POST',{key:'etusivu'}),env)).status).toBe(401);
