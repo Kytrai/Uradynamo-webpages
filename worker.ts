@@ -10,6 +10,7 @@ import { SECURITY_CSP } from './src/lib/cloudflare/headers';
 import { serveMedia } from './src/lib/cloudflare/media-route';
 import { hostPolicy } from './src/lib/cloudflare/host-policy';
 import { dispatchPublication, servePublication } from './src/lib/cloudflare/publication';
+import { serveAdminPage } from './src/lib/cloudflare/admin-pages';
 
 const worker = {
   async fetch(request: Request,env: CloudflareEnv,ctx: ExecutionContext) {
@@ -41,12 +42,13 @@ const worker = {
       }
       // A packaging defect must fail visibly; never silently start SSR here.
     }
-    else response = await servePublication(request,env) ?? await nextWorker.fetch(request,env,ctx);
+    else response = await serveAdminPage(request,env) ?? await servePublication(request,env) ?? await nextWorker.fetch(request,env,ctx);
     const result = new Response(response.body,response);
     result.headers.set('X-Content-Type-Options','nosniff');
     result.headers.set('Referrer-Policy','strict-origin-when-cross-origin');
     result.headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');
     result.headers.set('X-Frame-Options','DENY');
+    result.headers.set('Strict-Transport-Security','max-age=63072000; includeSubDomains; preload');
     result.headers.set('Content-Security-Policy',SECURITY_CSP);
     const privatePath = path === '/admin' || path.startsWith('/admin/') || path.startsWith('/api/');
     if (!indexable || privatePath) result.headers.set('X-Robots-Tag','noindex, nofollow');

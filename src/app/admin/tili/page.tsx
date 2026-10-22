@@ -1,16 +1,14 @@
 import { AccountSettings } from "@/components/admin/AccountSettings";
-import { AdminShell } from "@/components/admin/AdminShell";
-import { requireAdmin } from "@/lib/admin/auth";
+import { AdminSessionShell } from "@/components/admin/AdminSessionShell";
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
 export const metadata = { title: "Oma tili" };
 
 /** Outside the (panel) group: it must stay reachable while a password change is required. */
-export default async function AccountPage() {
-  const admin = await requireAdmin({ allowPasswordChange: true });
+export default function AccountPage() {
   return (
-    <AdminShell email={admin.email} restricted={admin.mustChangePassword}>
+    <AdminSessionShell allowPasswordChange>
       <AccountSettings />
-    </AdminShell>
+    </AdminSessionShell>
   );
 }

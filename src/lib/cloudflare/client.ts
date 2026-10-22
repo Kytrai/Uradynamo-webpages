@@ -10,7 +10,7 @@ const finnishMessage = (code?: string) => code === 'content_conflict' ? 'Sisält
   : code === 'in_use' ? 'Kuvaa käytetään sivulla. Vaihda kuva ensin sivulta.'
   : 'Tallennus epäonnistui. Tarkista tiedot ja yritä uudelleen.';
 export async function adminApi<T>(path: string,body?: unknown,method = body === undefined ? 'GET' : 'POST'): Promise<T> {
-  const response = await fetch(path,{method,headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},
+  const response = await fetch(path,{method,cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},
     body:body === undefined ? undefined : JSON.stringify(body)});
   const value = await response.json() as T & {error?:string;details?:unknown};
   if (response.status === 401) { window.location.assign(new URL('/admin/login',window.location.origin).href); throw new AdminApiError('Kirjaudu uudelleen.','unauthorized',401); }

@@ -44,14 +44,14 @@ export async function dispatchPublication(env:CloudflareEnv,now=Date.now()) {
         // artifacts actually served at the immutable Pages deployment can do so.
         // No long-lived Cloudflare account API token is stored in the Worker.
         if(busy.state==='verifying') {
-          const r=await fetch(`${busy.deployment_url!.replace(/\/$/,'')}/publication-manifest.json`,{signal:AbortSignal.timeout(10_000),redirect:'error'});
+          const r=await fetch(`${busy.deployment_url!.replace(/\/$/,'')}/publication-manifest.json`,{signal:AbortSignal.timeout(10_000),redirect:'manual'});
           if(!r.ok){await r.body?.cancel();if(now-(busy.started_at ?? busy.updated_at)>22*60_000)await retry(env,busy,'build_timeout',now);return;}
           const manifest=await r.json() as {id:string;codeSha:string;routes:string[]};
           if(manifest.id!==busy.id||manifest.codeSha!==busy.code_sha||publicRoutes.some(p=>!manifest.routes?.includes(p)))throw new Error('artifact_invalid');
           // Probe HTML and RSC before the atomic pointer switch. The builder also
           // checks every route; these independent probes catch empty deploys.
           for(const ext of ['html','rsc']) {
-            const probe=await fetch(`${busy.deployment_url!.replace(/\/$/,'')}/_public/index.${ext}.bin`,{signal:AbortSignal.timeout(10_000),redirect:'error'});
+            const probe=await fetch(`${busy.deployment_url!.replace(/\/$/,'')}/_public/index.${ext}.bin`,{signal:AbortSignal.timeout(10_000),redirect:'manual'});
             if(!probe.ok)throw new Error('artifact_invalid');await probe.body?.cancel();
           }
           await env.DB.batch([
@@ -91,7 +91,7 @@ export async function dispatchPublication(env:CloudflareEnv,now=Date.now()) {
   try {
     const hook=new URL(env.PUBLICATION_HOOK!);
     if(hook.protocol!=='https:'||hook.hostname!=='api.cloudflare.com'||!hook.pathname.startsWith('/client/v4/pages/webhooks/deploy_hooks/'))throw new Error('hook_invalid');
-    const r=await fetch(hook,{method:'POST',signal:AbortSignal.timeout(15_000),redirect:'error'});
+    const r=await fetch(hook,{method:'POST',signal:AbortSignal.timeout(15_000),redirect:'manual'});
     const raw=await r.text();
     let result:{success?:boolean;errors?:Array<{code?:number;message?:string}>}|undefined;
     try{result=JSON.parse(raw);}catch{/* Non-JSON error responses are also retryable. */}
@@ -145,7 +145,8 @@ export async function servePublication(request:Request,env:CloudflareEnv):Promis
   if(asset&&asset[2].split('/').some(s=>s==='..'))return new Response('Not found',{status:404});
   const rsc=request.headers.get('rsc')==='1';
   const path=asset?asset[2]:`/_public/${url.pathname==='/'?'index':url.pathname.slice(1)}.${rsc?'rsc':'html'}.bin`;
-  const r=await fetch(new URL(path,p.deployment_url),{method:request.method,redirect:'error',signal:AbortSignal.timeout(15_000)});
+  const r=await fetch(new URL(path,p.deployment_url),{method:request.method,redirect:'manual',signal:AbortSignal.timeout(15_000)});
+  if(r.status>=300&&r.status<400){await r.body?.cancel();return new Response('Publication unavailable',{status:503,headers:{'Cache-Control':'no-store'}});}
   // Never forward visitor cookies or cache authenticated API responses.
   const headers=new Headers({'Content-Type':asset?(r.headers.get('content-type')??'application/octet-stream'):(rsc?'text/x-component':'text/html; charset=utf-8'),
     'Cache-Control':asset?'public, max-age=31536000, immutable':'public, max-age=0, must-revalidate',

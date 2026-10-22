@@ -1,0 +1,10 @@
+[
+  "/admin", "/admin/ajanvarausasetukset", "/admin/aukioloajat",
+  "/admin/kalenteri", "/admin/kuvat", "/admin/palvelut",
+  "/admin/poikkeuspaivat", "/admin/varaukset", "/admin/videot",
+  "/admin/yhteydenotot", "/admin/tili",
+  "/admin/sisalto/etusivu", "/admin/sisalto/palvelut",
+  "/admin/sisalto/ura-ja-osaaminen", "/admin/sisalto/opetus-ja-koulutus",
+  "/admin/sisalto/fysioterapia-ja-toimintakyky", "/admin/sisalto/liike-ja-hyvinvointi",
+  "/admin/sisalto/uradynamo", "/admin/sisalto/yhteystiedot", "/admin/sisalto/asetukset"
+]

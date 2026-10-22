@@ -1,9 +1,7 @@
-import { AdminShell } from "@/components/admin/AdminShell";
-import { requireAdmin } from "@/lib/admin/auth";
+import { AdminSessionShell } from "@/components/admin/AdminSessionShell";
 
-export const dynamic = "force-dynamic";
+export const dynamic = "force-static";
 
-export default async function AdminPanelLayout({ children }: { children: React.ReactNode }) {
-  const admin = await requireAdmin();
-  return <AdminShell email={admin.email}>{children}</AdminShell>;
+export default function AdminPanelLayout({ children }: { children: React.ReactNode }) {
+  return <AdminSessionShell>{children}</AdminSessionShell>;
 }

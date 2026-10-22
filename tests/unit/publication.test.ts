@@ -96,3 +96,14 @@ it('retries a transient HTTP rate limit without waiting for a new month',async()
  await publish();vi.stubGlobal('fetch',vi.fn(async()=>new Response('Too many requests',{status:429})));await dispatchPublication(env,now+61_000);
  const p=(await latest())!;expect(p.state).toBe('retry');expect(p.error_code).toBe('provider_rate_limit');expect(p.due_at).toBeLessThan(now+600_000);
 });
+it('uses workerd-supported manual redirects and never follows a redirected publication artifact',async()=>{
+ const supported=(init?:RequestInit)=>expect(init?.redirect).toBe('manual');
+ await publish();vi.stubGlobal('fetch',vi.fn(async(_input:RequestInfo|URL,init?:RequestInit)=>{supported(init);return Response.json({success:true});}));
+ await dispatchPublication(env,now+61_000);expect((await latest())!.state).toBe('triggering');
+ const job=await (await call('claim',{})).json();await call('prepared',{id:job.id});
+ vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{supported(init);return String(input).endsWith('publication-manifest.json')?Response.json({id:job.id,codeSha:sha,routes:publicRoutes}):new Response('artifact');}));
+ await dispatchPublication(env,Date.now());expect((await publicationStatus(env)).active!.id).toBe(job.id);
+ vi.stubGlobal('fetch',vi.fn(async(_input:RequestInfo|URL,init?:RequestInit)=>{supported(init);return new Response(null,{status:302,headers:{Location:'https://foreign.example/'}});}));
+ const response=await servePublication(new Request('https://preview.example/'),env);
+ expect(response!.status).toBe(503);expect(response!.headers.has('location')).toBe(false);
+});
