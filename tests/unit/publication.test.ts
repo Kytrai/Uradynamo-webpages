@@ -86,9 +86,13 @@ it('does not activate an incomplete deployment or a manifest for a different rev
  expect((await publicationStatus(env)).active).toBeNull();expect((await latest())!.error_code).toBe('artifact_invalid');
 });
 it('shows provider quota exhaustion and automatically resumes in the next budget month',async()=>{
- await publish();vi.stubGlobal('fetch',vi.fn(async()=>new Response('quota exhausted',{status:429})));await dispatchPublication(env,now+61_000);
+ await publish();vi.stubGlobal('fetch',vi.fn(async()=>Response.json({success:false,errors:[{message:'Monthly build quota exhausted'}]},{status:429})));await dispatchPublication(env,now+61_000);
  const p=(await latest())!;expect(p.state).toBe('quota');expect(p.error_code).toBe('provider_quota');
  expect(p.due_at).toBeGreaterThan(Date.UTC(2026,10,1));
  vi.stubGlobal('fetch',vi.fn(async()=>Response.json({success:true})));await dispatchPublication(env,p.due_at+1);
  expect((await latest())!.state).toBe('triggering');
+});
+it('retries a transient HTTP rate limit without waiting for a new month',async()=>{
+ await publish();vi.stubGlobal('fetch',vi.fn(async()=>new Response('Too many requests',{status:429})));await dispatchPublication(env,now+61_000);
+ const p=(await latest())!;expect(p.state).toBe('retry');expect(p.error_code).toBe('provider_rate_limit');expect(p.due_at).toBeLessThan(now+600_000);
 });

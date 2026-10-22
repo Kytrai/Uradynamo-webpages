@@ -92,7 +92,14 @@ export async function dispatchPublication(env:CloudflareEnv,now=Date.now()) {
     const hook=new URL(env.PUBLICATION_HOOK!);
     if(hook.protocol!=='https:'||hook.hostname!=='api.cloudflare.com'||!hook.pathname.startsWith('/client/v4/pages/webhooks/deploy_hooks/'))throw new Error('hook_invalid');
     const r=await fetch(hook,{method:'POST',signal:AbortSignal.timeout(15_000),redirect:'error'});
-    if(!r.ok)await retry(env,p,r.status===429?'provider_quota':'hook_failed',now,r.status===429);
+    const raw=await r.text();
+    let result:{success?:boolean;errors?:Array<{message?:string}>}|undefined;
+    try{result=JSON.parse(raw);}catch{/* Non-JSON error responses are also retryable. */}
+    if(!r.ok||result?.success===false){
+      const messages=result?.errors?.map(e=>e.message ?? '').join(' ') ?? raw;
+      const quota=/(?:monthly|month|build).*(?:limit|quota)|(?:quota|limit).*build/i.test(messages);
+      await retry(env,p,quota?'provider_quota':r.status===429?'provider_rate_limit':'hook_failed',now,quota);
+    }
   }catch{await retry(env,p,'hook_failed',now);}
 }
 

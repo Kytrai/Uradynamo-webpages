@@ -47,7 +47,9 @@ Tuotantojulkaisun valmius: **EI VALMIS**. Ei mergeä tai tuotantodeployta. Tuota
 
 Omistaja hyväksyi nimetyn yksityisen repositorion kehityshaaran pushin. Commit `60367203d9aa71c6d8f3f16040a9358d3377eba6` on lähetetty vain haaraan `optimize/workers-free`; aiempaa automaattisen tarkistuksen hylkäystä ei kierretty. Tämän commitin olemassa oleva CI on läpäissyt tyypityksen, lintin, yksikkö-/integraatiotestit ja paikalliset migraatiotarkistukset. Tarkka testimäärä ja buildin lopputulos kirjataan ajon valmistuttua.
 
-Kehityshaaran CI:hin lisätään vain tälle haaralle rakennetun Worker-paketin yksityinen, yhden vuorokauden todennusartefakti (enintään 40 MiB), jotta se voidaan testata eristetyssä previewssa muistipulasta huolimatta. Tämä ei ole CMS-julkaisuputken osa: CMS-muutos ei tee Git-pushia, käynnistä GitHub Actionsia tai tarvitse sen artefakteja.
+Commitin 5d6eb05 CI läpäisi 341/341 testiä, tyypityksen, lintin, migraatiot ja Cloudflare-buildin. Lisätty yksityisen build-artefaktin tallennus epäonnistui GitHubin täyteen tallennuskiintiöön; tämä lisävaihe poistettiin. Laskutusta ei muuteta eikä muiden aiempia artefakteja poisteta. Nykyisen readiness-työn artefaktitallennus tehdään valinnaiseksi näkyvällä varoituksella; varsinaiset testi-, tietoturva- ja build-vaiheet pysyvät estävinä. CMS-muutos ei tee Git-pushia, käynnistä GitHub Actionsia tai tarvitse sen artefakteja.
+
+Readiness-tietoturvaportti havaitsi uuden kehitystyökalun advisoryn GHSA-587h-7wmj-h5pm (Vite 8.3.2). Kehityshaaran lukitustiedosto päivitettiin korjattuun Vite 8.3.5 -patchiin ja sen vaatimiin patch-riippuvuuksiin. Portin uusintatulos ja lopullisen version regressiot kirjataan erikseen. Yhteistä Windows-node_modules-hakemistoa ei päivitetty, koska se on muiden työpuiden kanssa jaettu junction.
 
 ## Aiemmat jatkamisen esteet
 

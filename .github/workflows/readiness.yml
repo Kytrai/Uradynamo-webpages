@@ -56,6 +56,7 @@ jobs:
           exit 1
       - run: npm run test:production-smoke
       - run: npm run test:public
+      - run: npm run test:booking:e2e
       # Admin sign-in, forced password change, account and content editing in a
       # browser against the built Worker (own isolated local D1 on port 8797).
       - run: npm run test:admin
@@ -66,13 +67,18 @@ jobs:
           LHCI_DESKTOP: '1'
         run: npm run test:performance
       - uses: actions/upload-artifact@v4
+        id: readiness-artifacts
         if: always()
+        continue-on-error: true
         with:
           name: readiness-evidence
           path: |
             test-results/
             playwright-report/
           retention-days: 14
+      - name: Report unavailable optional artifacts
+        if: always() && steps.readiness-artifacts.outcome == 'failure'
+        run: printf '%s\n' '::warning::Readiness artifact upload failed. Test results remain in job logs; no storage upgrade was enabled.'
   post-deploy-smoke:
     if: github.event_name == 'workflow_dispatch' && inputs.production_origin != ''
     runs-on: ubuntu-latest
