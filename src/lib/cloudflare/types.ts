@@ -1,9 +1,7 @@
 export interface CloudflareEnv {
   PUBLICATION_CODE_SHA?: string;
   PUBLICATION_PROJECT?: string;
-  PUBLICATION_ACCOUNT_ID?: string;
   PUBLICATION_HOOK?: string;
-  PUBLICATION_API_TOKEN?: string;
   PUBLICATION_BUILD_SECRET?: string;
   PUBLICATION_ENABLED?: string;
   PUBLICATION_MONTHLY_BUDGET?: string;

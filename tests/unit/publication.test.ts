@@ -1,4 +1,5 @@
 import {readFileSync,readdirSync} from 'node:fs';
+import {createHmac} from 'node:crypto';
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {beforeAll,beforeEach,afterAll,afterEach,describe,it,expect,vi} from 'vitest';
 import {saveContent} from '@/lib/cloudflare/content';
@@ -11,7 +12,7 @@ const url='https://1234abcd.publisher-test.pages.dev';
 let mf:Miniflare,env:CloudflareEnv;
 beforeAll(async()=>{
  mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:'export default {fetch(){return new Response("ok")}}',compatibilityDate:'2026-10-01',d1Databases:['DB']}));
- env={DB:await mf.getD1Database('DB'),APP_BASE_URL:'https://app.example',PUBLICATION_CODE_SHA:sha,PUBLICATION_PROJECT:'publisher-test',PUBLICATION_ACCOUNT_ID:'test-account',PUBLICATION_HOOK:'https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/test-only',PUBLICATION_API_TOKEN:'test-only',PUBLICATION_BUILD_SECRET:'builder-test-only',PUBLICATION_ENABLED:'1'} as unknown as CloudflareEnv;
+ env={DB:await mf.getD1Database('DB'),APP_BASE_URL:'https://app.example',PUBLICATION_CODE_SHA:sha,PUBLICATION_PROJECT:'publisher-test',PUBLICATION_HOOK:'https://api.cloudflare.com/client/v4/pages/webhooks/deploy_hooks/test-only',PUBLICATION_BUILD_SECRET:'builder-test-only',PUBLICATION_ENABLED:'1'} as unknown as CloudflareEnv;
  for(const file of readdirSync('migrations').filter(x=>x.endsWith('.sql')).sort()){
   const sql=readFileSync(`migrations/${file}`,'utf8').replace(/^--.*$/gm,'');
   for(const statement of sql.split(/;\s*(?=(?:CREATE|INSERT|PRAGMA|DROP|UPDATE)\b|$)/).filter(s=>s.trim()))await env.DB.prepare(statement).run();
@@ -30,13 +31,16 @@ async function prepared(){
  await publish();vi.stubGlobal('fetch',vi.fn(async()=>new Response('{}')));await dispatchPublication(env,now+61000);
  const p=await latest();await api('claim',{codeSha:sha,url});await api('prepared',{id:p.id,codeSha:sha,url});return latest();
 }
-async function provider(p:Publication,options:{badSha?:boolean;badDigest?:boolean;missingRoute?:boolean;corrupt?:boolean}={}){
+async function provider(p:Publication,options:{badSha?:boolean;badDigest?:boolean;missingRoute?:boolean;corrupt?:boolean;badSignature?:boolean;missingSignature?:boolean}={}){
  const files:Record<string,string>={};
  for(const route of publicRoutes)for(const ext of ['html.txt','rsc'])files[`_public/${route==='/'?'index':route.slice(1)}.${ext}`]=await sha256('public-artifact');
  return vi.fn(async(input:RequestInfo|URL)=>{
   const u=String(input);
-  if(u.startsWith('https://api.cloudflare.com/'))return Response.json({success:true,result:[{url,latest_stage:{name:'deploy',status:'success'},deployment_trigger:{metadata:{commit_hash:options.badSha?'b'.repeat(40):sha}}}]});
-  if(u.endsWith('publication-manifest.json'))return Response.json({id:p.id,codeSha:sha,snapshotDigest:options.badDigest?'bad':await sha256(p.snapshot_json),routes:options.missingRoute?['/']:publicRoutes,files});
+  if(u.endsWith('publication-manifest.json')){
+    const manifest={id:p.id,codeSha:options.badSha?'b'.repeat(40):sha,snapshotDigest:options.badDigest?'bad':await sha256(p.snapshot_json),routes:options.missingRoute?['/']:publicRoutes,files};
+    const signature=options.missingSignature?undefined:options.badSignature?'0'.repeat(64):createHmac('sha256','builder-test-only').update(JSON.stringify(manifest)).digest('hex');
+    return Response.json({...manifest,signature});
+  }
   return new Response(options.corrupt?'corrupted':'public-artifact');
  });
 }
@@ -83,6 +87,11 @@ describe('durable public publication, real local D1 transactions',()=>{
   await publish();const p=await latest();await env.DB.prepare("UPDATE content_publications SET state='triggering',attempts=3,updated_at=? WHERE id=?").bind(now,p.id).run();
   await dispatchPublication(env,now+24*60000);expect((await latest()).state).toBe('failed');await retryPublication(env,p.id,now+25*60000);expect((await latest()).state).toBe('retry');await expect(retryPublication(env,p.id)).rejects.toMatchObject({code:'publication_not_retryable'});
  });
+ it('fails a stale code revision permanently instead of polling or spending build quota',async()=>{
+  await publish();env.PUBLICATION_CODE_SHA='b'.repeat(40);const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
+  await dispatchPublication(env,now+61000);const p=await latest();expect(p.state).toBe('failed');expect(p.error_code).toBe('code_version_mismatch');expect(fetcher).not.toHaveBeenCalled();
+  await expect(retryPublication(env,p.id)).rejects.toMatchObject({code:'publication_not_retryable'});
+ });
  it('backs off a provider 429 without treating it as a whole-month outage',async()=>{
   await publish();vi.stubGlobal('fetch',vi.fn(async()=>new Response(null,{status:429})));
   await dispatchPublication(env,now+61000);const p=await latest();expect(p.state).toBe('retry');expect(p.error_code).toBe('provider_rate_limit');
@@ -96,15 +105,20 @@ describe('durable public publication, real local D1 transactions',()=>{
   const r=await api('claim',{codeSha:sha,url});const body=await r.json() as {snapshotJson:string;snapshotDigest:string};expect(body.snapshotDigest).toBe(await sha256(body.snapshotJson));
   await expect(api('claim',{codeSha:sha,url})).rejects.toMatchObject({status:409});
  });
- it('activates only after provider success and all HTML/RSC content hashes verify',async()=>{
-  const p=await prepared();vi.stubGlobal('fetch',await provider(p));await dispatchPublication(env,now+120000);
+ it('activates only after a signed public artifact and all HTML/RSC hashes verify, without account API access',async()=>{
+  const p=await prepared(),fetcher=await provider(p);vi.stubGlobal('fetch',fetcher);await dispatchPublication(env,now+120000);
   expect((await latest()).state).toBe('published');expect(await first(env.DB,'SELECT sequence FROM publication_active')).toEqual({sequence:p.sequence});
+  expect(fetcher.mock.calls.every(call=>!String(call[0]).startsWith('https://api.cloudflare.com/'))).toBe(true);
  });
- for(const options of [{badSha:true},{badDigest:true},{missingRoute:true},{corrupt:true}])it(`rejects invalid deployment ${JSON.stringify(options)} without activating it`,async()=>{
+ for(const options of [{badSha:true},{badDigest:true},{missingRoute:true},{corrupt:true},{badSignature:true},{missingSignature:true}])it(`rejects invalid deployment ${JSON.stringify(options)} without activating it`,async()=>{
   const p=await prepared();vi.stubGlobal('fetch',await provider(p,options));await dispatchPublication(env,now+120000);expect(await first(env.DB,'SELECT sequence FROM publication_active')).toBeNull();expect((await latest()).state).toBe('retry');
  });
- it('keeps the in-flight lease during provider API outages',async()=>{
-  await prepared();vi.stubGlobal('fetch',vi.fn(async()=>{throw Error('outage');}));await dispatchPublication(env,now+120000);expect((await latest()).state).toBe('verifying');expect((await latest()).error_code).toBe('provider_unavailable');
+ it('keeps the in-flight lease during public artifact outages',async()=>{
+  await prepared();vi.stubGlobal('fetch',vi.fn(async()=>{throw Error('outage');}));await dispatchPublication(env,now+120000);expect((await latest()).state).toBe('verifying');expect((await latest()).error_code).toBe('artifact_unavailable');
+ });
+ it.each([404,503])('waits for Pages deployment propagation (%s) without spending another build',async status=>{
+  await prepared();vi.stubGlobal('fetch',vi.fn(async()=>new Response(null,{status})));await dispatchPublication(env,now+120000);
+  const p=await latest();expect(p.state).toBe('verifying');expect(p.attempts).toBe(1);expect(await first(env.DB,'SELECT sequence FROM publication_active')).toBeNull();
  });
  it('never moves the active sequence backwards after a late deployment',async()=>{
   const p=await prepared();await env.DB.prepare("INSERT INTO content_publications(id,code_sha,snapshot_json,state,created_at,due_at,updated_at) VALUES(?,?,?,'published',?,?,?)").bind(crypto.randomUUID(),sha,p.snapshot_json,now,now,now).run();const newer=await latest();await env.DB.prepare('INSERT INTO publication_active VALUES(1,?,NULL,?)').bind(newer.sequence,now).run();
@@ -113,7 +127,7 @@ describe('durable public publication, real local D1 transactions',()=>{
  it('serves static public artifacts without forwarding visitor cookies; private paths bypass it',async()=>{
   const p=await prepared();vi.stubGlobal('fetch',await provider(p));await dispatchPublication(env,now+120000);const fetcher=vi.fn(async()=>new Response('static'));vi.stubGlobal('fetch',fetcher);
   const r=await servePublication(new Request('https://app.example/ura-ja-osaaminen',{headers:{cookie:'session=private',rsc:'1'}}),env);
-  expect(await r!.text()).toBe('static');expect(r!.headers.get('content-type')).toBe('text/x-component');expect(fetcher).toHaveBeenCalledWith(new URL(url+'/_public/ura-ja-osaaminen.rsc'),expect.objectContaining({method:'GET',redirect:'error'}));
+  expect(await r!.text()).toBe('static');expect(r!.headers.get('content-type')).toBe('text/x-component');expect(fetcher).toHaveBeenCalledWith(new URL(url+'/_public/ura-ja-osaaminen.rsc'),expect.objectContaining({method:'GET',redirect:'manual'}));
   expect(await servePublication(new Request('https://app.example/api/booking/services'),env)).toBeNull();expect(await servePublication(new Request('https://app.example/admin'),env)).toBeNull();
  });
  it('fails closed rather than rendering SSR before the first activation',async()=>{

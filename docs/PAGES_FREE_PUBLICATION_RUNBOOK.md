@@ -37,7 +37,8 @@ Pages redirects `.html` URLs to extensionless URLs. The publisher stores HTML as
 `.html.txt` to permit exact, redirect-free artifact requests. The Worker supplies
 the browser's HTML content type. See [Pages serving rules](https://developers.cloudflare.com/pages/configuration/serving-pages/).
 
-The dispatcher independently checks the actual deployment's Git SHA, manifest,
+The builder signs the manifest with HMAC-SHA256 using its scoped publication
+secret. The dispatcher verifies that signature, the approved code SHA,
 snapshot digest, route list and all 22 HTML/RSC hashes before atomically advancing
 the active pointer. A late older build cannot move that pointer backwards.
 The previous successful pointer and its media remain available. An unpinned
@@ -56,7 +57,10 @@ Ambiguous hook timeouts retain their lease because a build may have started.
 There is no immediate second POST. A lease expires after 22 minutes. Automatic
 attempts stop after three failures; an authenticated, CSRF-protected, rate-limited
 admin action can request another attempt without resetting the monthly counter.
-Provider read outages retain in-flight work. Invalid artifacts never activate.
+Artifact read outages retain in-flight work. A 404 during the Pages upload
+retains the bounded lease. Invalid artifacts never activate. Worker fetches use
+manual redirects and reject redirect responses: deployed workerd does not support
+redirect:error. Runtime tests execute this protocol in workerd.
 The admin distinguishes saved content from the currently active publication.
 
 The default application budget is 450 hook attempts per UTC calendar month,
@@ -87,14 +91,14 @@ Use only `wrangler.static-preview.jsonc` for this implementation's hosted tests:
 
 Never replace these with production bindings or shared RC resources. Test-only
 credentials belong in ignored local files / Cloudflare secrets, never in logs,
-Git, artifacts or admin responses. An OAuth token used for a short isolated test
-does not establish production credential readiness; production needs an
-appropriate scoped, renewable credential for Pages deployment reads.
+Git, artifacts or admin responses. The application runtime needs no Cloudflare
+account API token. Operator-only deployment SHA verification uses local credentials;
+those credentials must not be copied into the publisher.
 
 Required Worker settings: `PUBLICATION_CODE_SHA` (full tested SHA),
-`PUBLICATION_PROJECT`, `PUBLICATION_ACCOUNT_ID`, `PUBLICATION_ENABLED`, optional
+`PUBLICATION_PROJECT`, `PUBLICATION_ENABLED`, optional
 `PUBLICATION_MONTHLY_BUDGET`; secrets `PUBLICATION_HOOK`,
-`PUBLICATION_BUILD_SECRET`, `PUBLICATION_API_TOKEN`.
+`PUBLICATION_BUILD_SECRET`.
 Pages build command: `node scripts/pages-publication-build.mjs`; output:
 `.pages-publication`. Pages build variables: `PUBLICATION_WORKER_ORIGIN`,
 `PUBLICATION_APPROVED_SHA`, and secret `PUBLICATION_BUILD_SECRET`.

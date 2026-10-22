@@ -23,6 +23,7 @@ export function PublicationStatus(){
     <div role="status" aria-live="polite">
       {error?<p>{error}</p>:<>
         <p>{latest?labels[latest.state]??'Tila tarkistetaan':'Ei odottavia julkaisuja.'}</p>
+        {latest?.error_code==='code_version_mismatch'&&<p className="mt-2">Sivuston versio on muuttunut. Julkaise sisältö uudelleen editorista.</p>}
         {pending&&<p className="mt-2">Muutokset on tallennettu. Aiempi toimiva sivustoversio pysyy näkyvissä, kunnes uusi julkaisu on tarkistettu.</p>}
         {latest&&<p className="mt-2 text-sm">Tallennettu versio {latest.sequence}. Julkinen versio {status?.active?.sequence??'ei vielä aktivoitu'}.</p>}
         {status?.active&&<p className="mt-2 text-sm">Viimeisin julkaisu: {new Intl.DateTimeFormat('fi-FI',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Helsinki'}).format(status.active.activated_at)}.</p>}
@@ -30,7 +31,7 @@ export function PublicationStatus(){
         {pending&&clock-latest.created_at>300000&&<p className="mt-2">Julkaisu viivästyy. Tallennetut muutokset ovat turvassa.</p>}
       </>}
     </div>
-    {latest?.state==='failed'&&<button className={buttonClass('secondary','mt-4')} disabled={busy} onClick={()=>{
+    {latest?.state==='failed'&&latest.error_code!=='code_version_mismatch'&&<button className={buttonClass('secondary','mt-4')} disabled={busy} onClick={()=>{
       setBusy(true);void adminApi('/api/admin/publications/retry',{id:latest.id}).then(()=>adminApi<Status>('/api/admin/publications')).then(setStatus).catch(()=>setError('Uusintayritystä ei voitu käynnistää.')).finally(()=>setBusy(false));
     }}>Yritä julkaisua uudelleen</button>}
   </Card>;

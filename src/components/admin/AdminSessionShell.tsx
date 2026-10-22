@@ -18,7 +18,9 @@ export function AdminSessionShell({children,allowPasswordChange=false}:{children
     }).catch(()=>{if(active)setError(true);});
     return()=>{active=false;};
   },[allowPasswordChange,attempt]);
-  if(!session)return <main className="mx-auto max-w-3xl p-8"><p role="status">{error?'Ylläpidon lataus epäonnistui. Yritä uudelleen.':'Ladataan ylläpitoa…'}</p>
-    {error&&<button className={buttonClass('secondary','mt-4')} onClick={()=>{setError(false);setAttempt(n=>n+1);}}>Yritä uudelleen</button>}</main>;
+  // Keep the navigation mounted while session data loads so early keyboard
+  // focus is retained. Personal data and child API views still wait for auth.
+  if(!session)return <AdminShell email="" restricted={allowPasswordChange}><p role="status">{error?'Ylläpidon lataus epäonnistui. Yritä uudelleen.':'Ladataan ylläpitoa…'}</p>
+    {error&&<button className={buttonClass('secondary','mt-4')} onClick={()=>{setError(false);setAttempt(n=>n+1);}}>Yritä uudelleen</button>}</AdminShell>;
   return <AdminShell email={session.email} restricted={session.mustChangePassword}>{children}</AdminShell>;
 }

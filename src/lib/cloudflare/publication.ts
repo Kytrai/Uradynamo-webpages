@@ -33,63 +33,67 @@ async function retry(env:CloudflareEnv, p:Publication, error:string, now:number,
     .bind(quota?'quota':p.attempts>=3?'failed':'retry',error,quota?nextMonth(now):now+delay,now,p.id).run();
 }
 export async function retryPublication(env:CloudflareEnv,id:string,now=Date.now()) {
-  const result=await env.DB.prepare("UPDATE content_publications SET state='retry',attempts=0,due_at=?,error_code=NULL,updated_at=? WHERE id=? AND state='failed'").bind(now+60_000,now,id).run();
+  const result=await env.DB.prepare("UPDATE content_publications SET state='retry',attempts=0,due_at=?,error_code=NULL,updated_at=? WHERE id=? AND state='failed' AND COALESCE(error_code,'')!='code_version_mismatch'").bind(now+60_000,now,id).run();
   if(result.meta.changes!==1)throw new ApiError('publication_not_retryable',409);
   return {ok:true};
 }
-async function cloudflare(env:CloudflareEnv,path:string,fetcher:typeof fetch) {
-  const r=await fetcher(`https://api.cloudflare.com/client/v4/accounts/${env.PUBLICATION_ACCOUNT_ID}/pages/projects/${env.PUBLICATION_PROJECT}${path}`,{headers:{Authorization:`Bearer ${env.PUBLICATION_API_TOKEN}`,'User-Agent':'UraDynamo-Publisher/1.0'},signal:AbortSignal.timeout(15_000),redirect:'error'});
-  if(!r.ok) throw new Error(`provider_http_${r.status}`);
-  const body=await r.json() as {success:boolean;result:Deployment[]};
-  if(!body.success)throw new Error('provider_unavailable');return body.result;
+type Manifest={id:string;codeSha:string;snapshotDigest:string;routes:string[];files:Record<string,string>;signature:string};
+async function signedManifest(env:CloudflareEnv,manifest:Manifest){
+  if(!manifest||typeof manifest!=='object'||!/^[a-f0-9]{64}$/.test(manifest.signature??''))return false;
+  const payload=JSON.stringify({id:manifest.id,codeSha:manifest.codeSha,snapshotDigest:manifest.snapshotDigest,routes:manifest.routes,files:manifest.files});
+  const enc=new TextEncoder(),key=await crypto.subtle.importKey('raw',enc.encode(env.PUBLICATION_BUILD_SECRET!),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+  const signature=Uint8Array.from(manifest.signature.match(/../g)!,byte=>parseInt(byte,16));
+  return crypto.subtle.verify('HMAC',key,signature,enc.encode(payload));
 }
-type Deployment={id:string;url:string;latest_stage:{name:string;status:string};deployment_trigger?:{metadata?:{commit_hash?:string}}};
 
 /** One bounded dispatcher tick. Never renders HTML or invokes Next. */
 export async function dispatchPublication(env:CloudflareEnv,now=Date.now(),fetcher:typeof fetch=fetch) {
-  if(!publicationConfigured(env)||!env.PUBLICATION_PROJECT||!env.PUBLICATION_HOOK||!env.PUBLICATION_API_TOKEN||!env.PUBLICATION_BUILD_SECRET)return;
+  if(!publicationConfigured(env)||!env.PUBLICATION_PROJECT||!env.PUBLICATION_HOOK||!env.PUBLICATION_BUILD_SECRET)return;
   const busy=await first<Publication>(env.DB,"SELECT * FROM content_publications WHERE state IN ('triggering','building','verifying') ORDER BY sequence LIMIT 1");
   if(busy) {
     if(now-(busy.started_at ?? busy.updated_at)>22*60_000)return retry(env,busy,'build_timeout',now);
     try {
-      if(busy.deployment_url) {
-        const deployments=await cloudflare(env,'/deployments?per_page=10',fetcher);
-        const d=deployments.find(d=>d.url.replace(/\/$/,'')===busy.deployment_url!.replace(/\/$/,''));
-        if(d?.latest_stage.status==='failure'||d?.latest_stage.status==='canceled')return retry(env,busy,'build_failed',now);
-        if(d?.latest_stage.name==='deploy'&&d.latest_stage.status==='success') {
-          const r=await fetcher(`${busy.deployment_url!.replace(/\/$/,'')}/publication-manifest.json`,{signal:AbortSignal.timeout(10_000),redirect:'error'});
-          if(!r.ok)throw new Error('artifact_invalid');
-          const manifest=await r.json() as {id:string;codeSha:string;snapshotDigest:string;routes:string[];files:Record<string,string>};
-          if(d.deployment_trigger?.metadata?.commit_hash!==busy.code_sha||manifest.id!==busy.id||manifest.codeSha!==busy.code_sha||manifest.snapshotDigest!==await sha256(busy.snapshot_json)||publicRoutes.some(p=>!manifest.routes?.includes(p)))throw new Error('artifact_invalid');
-          // Probe HTML and RSC before the atomic pointer switch. The builder also
-          // checks every route; these independent probes catch empty deploys.
-          for(const path of publicRoutes)for(const ext of ['html','rsc']) {
-            const file=`_public/${path==='/'?'index':path.slice(1)}.${ext==='html'?'html.txt':ext}`;
-            const probe=await fetcher(`${busy.deployment_url!.replace(/\/$/,'')}/${file}`,{signal:AbortSignal.timeout(10_000),redirect:'error'});
-            if(!probe.ok)throw new Error('artifact_invalid');
-            const text=await probe.text();
-            if(!text||await sha256(text)!==manifest.files?.[file])throw new Error('artifact_invalid');
-          }
-          await env.DB.batch([
-            env.DB.prepare(`INSERT INTO publication_active(singleton,sequence,activated_at) VALUES(1,?,?)
-              ON CONFLICT(singleton) DO UPDATE SET previous_sequence=publication_active.sequence,sequence=excluded.sequence,activated_at=excluded.activated_at WHERE publication_active.sequence<excluded.sequence`).bind(busy.sequence,now),
-            env.DB.prepare("UPDATE content_publications SET state='published',error_code=NULL,updated_at=? WHERE id=?").bind(now,busy.id),
-          ]);return;
+      if(busy.state==='verifying'&&busy.deployment_url) {
+        if(!validDeployment(env,busy.deployment_url))throw new Error('artifact_invalid');
+        const r=await fetcher(`${busy.deployment_url!.replace(/\/$/,'')}/publication-manifest.json`,{signal:AbortSignal.timeout(10_000),redirect:'manual'});
+        // Preparing precedes the Pages upload. Keep the bounded lease while
+        // the immutable artifact is not yet publicly available.
+        if(r.status===404||r.status>=500){await r.body?.cancel();return;}
+        if(!r.ok)throw new Error('artifact_invalid');
+        const manifest=await r.json() as Manifest;
+        // The authenticated builder signs only after git HEAD, approved SHA,
+        // CF_PAGES_COMMIT_SHA and the snapshot digest have all been checked.
+        if(!await signedManifest(env,manifest)||manifest.id!==busy.id||manifest.codeSha!==busy.code_sha||manifest.snapshotDigest!==await sha256(busy.snapshot_json)||publicRoutes.some(p=>!manifest.routes?.includes(p)))throw new Error('artifact_invalid');
+        // Probe HTML and RSC before the atomic pointer switch. The builder also
+        // checks every route; these independent probes catch empty deploys.
+        for(const path of publicRoutes)for(const ext of ['html','rsc']) {
+          const file=`_public/${path==='/'?'index':path.slice(1)}.${ext==='html'?'html.txt':ext}`;
+          const probe=await fetcher(`${busy.deployment_url!.replace(/\/$/,'')}/${file}`,{signal:AbortSignal.timeout(10_000),redirect:'manual'});
+          if(!probe.ok)throw new Error('artifact_invalid');
+          const text=await probe.text();
+          if(!text||await sha256(text)!==manifest.files?.[file])throw new Error('artifact_invalid');
         }
+        await env.DB.batch([
+          env.DB.prepare(`INSERT INTO publication_active(singleton,sequence,activated_at) VALUES(1,?,?)
+            ON CONFLICT(singleton) DO UPDATE SET previous_sequence=publication_active.sequence,sequence=excluded.sequence,activated_at=excluded.activated_at WHERE publication_active.sequence<excluded.sequence`).bind(busy.sequence,now),
+          env.DB.prepare("UPDATE content_publications SET state='published',error_code=NULL,updated_at=? WHERE id=?").bind(now,busy.id),
+        ]);return;
       }
       // The 20-minute build limit starts when the builder claims its job. Allow
       // two minutes for deployment after build; queued hook startup has a lease.
       if(now-(busy.started_at ?? busy.updated_at)>22*60_000)return retry(env,busy,'build_timeout',now);
     }catch(e){
       if(e instanceof Error&&e.message==='artifact_invalid')await retry(env,busy,'artifact_invalid',now);
-      else await env.DB.prepare("UPDATE content_publications SET error_code=? WHERE id=? AND state IN ('triggering','building','verifying')").bind(e instanceof Error&&/^provider_http_\d{3}$/.test(e.message)?e.message:'provider_unavailable',busy.id).run();
+      else await env.DB.prepare("UPDATE content_publications SET error_code='artifact_unavailable' WHERE id=? AND state IN ('triggering','building','verifying')").bind(busy.id).run();
     }
     return;
   }
   const p=await first<Publication>(env.DB,"SELECT * FROM content_publications WHERE state IN ('pending','retry','quota') ORDER BY sequence DESC LIMIT 1");
   // Trailing-edge debounce: a newer not-yet-due revision postpones older work.
   if(!p||p.due_at>now)return;
-  if(p.code_sha!==env.PUBLICATION_CODE_SHA)return retry(env,p,'code_version_mismatch',now);
+  if(p.code_sha!==env.PUBLICATION_CODE_SHA){
+    await env.DB.prepare("UPDATE content_publications SET state='failed',error_code='code_version_mismatch',updated_at=? WHERE id=? AND state IN ('pending','retry','quota')").bind(now,p.id).run();return;
+  }
   // A conditional UPDATE is the distributed dispatcher lock. Reserving quota
   // and the lease happens in one D1 transaction, before the external side effect.
   const results=await env.DB.batch([
@@ -107,12 +111,13 @@ export async function dispatchPublication(env:CloudflareEnv,now=Date.now(),fetch
   try {
     const hook=new URL(env.PUBLICATION_HOOK!);
     if(hook.protocol!=='https:'||hook.hostname!=='api.cloudflare.com'||!hook.pathname.startsWith('/client/v4/pages/webhooks/deploy_hooks/'))throw new Error('hook_invalid');
-    const r=await fetcher(hook,{method:'POST',headers:{'User-Agent':'UraDynamo-Publisher/1.0'},signal:AbortSignal.timeout(15_000),redirect:'error'});
+    const r=await fetcher(hook,{method:'POST',headers:{'User-Agent':'UraDynamo-Publisher/1.0'},signal:AbortSignal.timeout(15_000),redirect:'manual'});
     if(!r.ok) {
       // A provider 429 can be a short rate limit, not the monthly build limit.
       // Back off with the same bounded retry policy; our own monthly reservation
       // remains charged and will still prevent spending beyond the budget.
-      if(r.status===429)await retry(env,{...p,attempts:p.attempts+1},'provider_rate_limit',now);
+      if(r.status>=300&&r.status<400)await env.DB.prepare("UPDATE content_publications SET state='failed',error_code='hook_redirect_blocked',updated_at=? WHERE id=? AND state='triggering'").bind(now,p.id).run();
+      else if(r.status===429)await retry(env,{...p,attempts:p.attempts+1},'provider_rate_limit',now);
       else if(r.status>=400&&r.status<500)await env.DB.prepare("UPDATE content_publications SET state='failed',error_code='hook_rejected',updated_at=? WHERE id=? AND state='triggering'").bind(now,p.id).run();
       else await env.DB.prepare("UPDATE content_publications SET error_code=? WHERE id=? AND state='triggering'").bind(`hook_uncertain_http_${r.status}`,p.id).run();
     }
@@ -164,7 +169,13 @@ export async function servePublication(request:Request,env:CloudflareEnv,fetcher
   if(asset&&asset[2].split('/').some(s=>s==='..'))return new Response('Not found',{status:404});
   const rsc=request.headers.get('rsc')==='1';
   const path=asset?asset[2]:`/_public/${url.pathname==='/'?'index':url.pathname.slice(1)}.${rsc?'rsc':'html.txt'}`;
-  const get=(target:Target)=>fetcher(new URL(path,target.deployment_url!),{method:request.method,redirect:'error',signal:AbortSignal.timeout(15_000)});
+  const get=async(target:Target)=>{
+    // workerd rejects redirect:'error'. Manual mode plus an explicit rejection
+    // keeps immutable-origin requests from following or exposing redirects.
+    const response=await fetcher(new URL(path,target.deployment_url!),{method:request.method,redirect:'manual',signal:AbortSignal.timeout(15_000)});
+    if(response.status>=300&&response.status<400){await response.body?.cancel();return new Response(null,{status:502});}
+    return response;
+  };
   let r:Response;
   try {r=await get(p);}catch {r=new Response(null,{status:503});}
   if(r.status>=500&&!revision&&!rsc){

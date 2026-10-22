@@ -14,6 +14,6 @@
   "r2_buckets":[{"binding":"MEDIA","bucket_name":"uradynamo-static-free-test","jurisdiction":"eu"}],
   "queues":{"producers":[{"binding":"EMAIL_QUEUE","queue":"uradynamo-static-free-test"}],"consumers":[{"queue":"uradynamo-static-free-test","max_batch_size":10,"max_retries":5,"dead_letter_queue":"uradynamo-static-free-test-dlq"}]},
   "triggers":{"crons":["* * * * *"]},
-  "vars":{"APP_BASE_URL":"https://uradynamo-static-free-test.t3jato02.workers.dev","PUBLICATION_PROJECT":"uradynamo-cms-free-test","PUBLICATION_ACCOUNT_ID":"16945ab3a63add670c69246f14f317a5","PUBLICATION_ENABLED":"1","PUBLICATION_MONTHLY_BUDGET":"450"},
+  "vars":{"APP_BASE_URL":"https://uradynamo-static-free-test.t3jato02.workers.dev","PUBLICATION_PROJECT":"uradynamo-cms-free-test","PUBLICATION_ENABLED":"1","PUBLICATION_MONTHLY_BUDGET":"450"},
   "observability":{"enabled":true}
 }
