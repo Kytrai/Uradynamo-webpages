@@ -59,7 +59,16 @@ export function localParts(instant: number) {
   const value = Temporal.Instant.fromEpochMilliseconds(instant).toZonedDateTimeISO(TIMEZONE);
   return {date:value.toPlainDate().toString(),time:value.toPlainTime().toString().slice(0,5)};
 }
+function modernDate(date:string){
+  if(!/^(19[7-9]\d|20\d\d|2100)-\d{2}-\d{2}$/.test(date))return;
+  const value=new Date(date+'T00:00:00Z');
+  if(Number.isFinite(value.getTime())&&value.toISOString().slice(0,10)===date)return value;
+}
 export function addLocalDays(date: string, days: number) {
+  const value=Number.isInteger(days)&&Math.abs(days)<=366?modernDate(date):undefined;
+  if(value){value.setUTCDate(value.getUTCDate()+days);return value.toISOString().slice(0,10);}
   return Temporal.PlainDate.from(date).add({ days }).toString();
 }
-export function weekday(date: string) { return Temporal.PlainDate.from(date).dayOfWeek; }
+export function weekday(date: string) {
+  const value=modernDate(date);return value?(value.getUTCDay()||7):Temporal.PlainDate.from(date).dayOfWeek;
+}

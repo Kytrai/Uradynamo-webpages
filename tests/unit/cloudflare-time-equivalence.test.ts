@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest';
 import {Temporal} from '@js-temporal/polyfill';
-import {localInstant,localParts,TIMEZONE} from '@/lib/cloudflare/time';
+import {localInstant,localParts,addLocalDays,weekday,TIMEZONE} from '@/lib/cloudflare/time';
 
 it('native Helsinki candidates retain Temporal rejection around modern and historical DST transitions', () => {
   // Finland ended summer time in September before 1996. Include those dates
@@ -25,4 +25,12 @@ it('retains strict invalid-date rejection and Temporal fallback outside the mode
   for(const [date,time] of [['1950-01-01','10:00'],['2200-07-01','10:00'],['2026-01-01','10:00:30']]) {
     expect(localInstant(date,time)).toBe(Temporal.PlainDateTime.from(`${date}T${time}`).toZonedDateTime(TIMEZONE,{disambiguation:'reject'}).epochMilliseconds);
   }
+});
+
+it('calendar day arithmetic and weekdays match Temporal across leap years and DST',()=>{
+  for(const date of ['1969-12-31','1970-01-01','2000-02-28','2000-02-29','2026-03-29','2026-10-25','2099-12-31','2100-02-28','2100-12-31','2200-01-01']){
+    const plain=Temporal.PlainDate.from(date);expect(weekday(date)).toBe(plain.dayOfWeek);
+    for(const days of [-367,-366,-31,-1,0,1,31,366,367])expect(addLocalDays(date,days)).toBe(plain.add({days}).toString());
+  }
+  for(const date of ['2026-02-30','2026-13-01'])expect(()=>weekday(date)).toThrow();
 });

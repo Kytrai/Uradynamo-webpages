@@ -20,7 +20,7 @@ beforeAll(async()=>{
 },60000);
 afterAll(async()=>{await mf?.dispose();});
 beforeEach(async()=>{
- await env.DB.batch(['publication_active','content_publications','publication_budget','content_entries','content_revisions','audit_log'].map(t=>env.DB.prepare(`DELETE FROM ${t}`)));
+ await env.DB.batch(['publication_verifications','publication_active','content_publications','publication_budget','content_entries','content_revisions','audit_log'].map(t=>env.DB.prepare(`DELETE FROM ${t}`)));
  env.PUBLICATION_CODE_SHA=sha;env.PUBLICATION_ENABLED='1';delete env.PUBLICATION_MONTHLY_BUDGET;
 });
 afterEach(()=>vi.unstubAllGlobals());
@@ -31,6 +31,7 @@ async function prepared(){
  await publish();vi.stubGlobal('fetch',vi.fn(async()=>new Response('{}')));await dispatchPublication(env,now+61000);
  const p=await latest();await api('claim',{codeSha:sha,url});await api('prepared',{id:p.id,codeSha:sha,url});return latest();
 }
+async function verifyAll(){for(let i=0;i<12;i++)await dispatchPublication(env,now+120000);}
 async function provider(p:Publication,options:{badSha?:boolean;badDigest?:boolean;missingRoute?:boolean;corrupt?:boolean;badSignature?:boolean;missingSignature?:boolean}={}){
  const files:Record<string,string>={};
  for(const route of publicRoutes)for(const ext of ['html.txt','rsc'])files[`_public/${route==='/'?'index':route.slice(1)}.${ext}`]=await sha256('public-artifact');
@@ -106,12 +107,21 @@ describe('durable public publication, real local D1 transactions',()=>{
   await expect(api('claim',{codeSha:sha,url})).rejects.toMatchObject({status:409});
  });
  it('activates only after a signed public artifact and all HTML/RSC hashes verify, without account API access',async()=>{
-  const p=await prepared(),fetcher=await provider(p);vi.stubGlobal('fetch',fetcher);await dispatchPublication(env,now+120000);
+  const p=await prepared(),fetcher=await provider(p);vi.stubGlobal('fetch',fetcher);await verifyAll();
   expect((await latest()).state).toBe('published');expect(await first(env.DB,'SELECT sequence FROM publication_active')).toEqual({sequence:p.sequence});
   expect(fetcher.mock.calls.every(call=>!String(call[0]).startsWith('https://api.cloudflare.com/'))).toBe(true);
  });
  for(const options of [{badSha:true},{badDigest:true},{missingRoute:true},{corrupt:true},{badSignature:true},{missingSignature:true}])it(`rejects invalid deployment ${JSON.stringify(options)} without activating it`,async()=>{
-  const p=await prepared();vi.stubGlobal('fetch',await provider(p,options));await dispatchPublication(env,now+120000);expect(await first(env.DB,'SELECT sequence FROM publication_active')).toBeNull();expect((await latest()).state).toBe('retry');
+  const p=await prepared();vi.stubGlobal('fetch',await provider(p,options));await dispatchPublication(env,now+120000);if(options.corrupt)await dispatchPublication(env,now+120000);expect(await first(env.DB,'SELECT sequence FROM publication_active')).toBeNull();expect((await latest()).state).toBe('retry');
+ });
+ it('persists bounded verification progress and never activates a partially checked artifact',async()=>{
+  const p=await prepared(),fetcher=await provider(p);vi.stubGlobal('fetch',fetcher);
+  await dispatchPublication(env,now+120000);expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(await first(env.DB,'SELECT next_file FROM publication_verifications')).toEqual({next_file:0});
+  await dispatchPublication(env,now+180000);expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(await first(env.DB,'SELECT next_file FROM publication_verifications')).toEqual({next_file:2});
+  expect(await first(env.DB,'SELECT sequence FROM publication_active')).toBeNull();
+  await verifyAll();expect((await latest()).state).toBe('published');expect(fetcher).toHaveBeenCalledTimes(23);
  });
  it('keeps the in-flight lease during public artifact outages',async()=>{
   await prepared();vi.stubGlobal('fetch',vi.fn(async()=>{throw Error('outage');}));await dispatchPublication(env,now+120000);expect((await latest()).state).toBe('verifying');expect((await latest()).error_code).toBe('artifact_unavailable');
@@ -122,10 +132,10 @@ describe('durable public publication, real local D1 transactions',()=>{
  });
  it('never moves the active sequence backwards after a late deployment',async()=>{
   const p=await prepared();await env.DB.prepare("INSERT INTO content_publications(id,code_sha,snapshot_json,state,created_at,due_at,updated_at) VALUES(?,?,?,'published',?,?,?)").bind(crypto.randomUUID(),sha,p.snapshot_json,now,now,now).run();const newer=await latest();await env.DB.prepare('INSERT INTO publication_active VALUES(1,?,NULL,?)').bind(newer.sequence,now).run();
-  vi.stubGlobal('fetch',await provider(p));await dispatchPublication(env,now+120000);expect(await first(env.DB,'SELECT sequence FROM publication_active')).toEqual({sequence:newer.sequence});
+  vi.stubGlobal('fetch',await provider(p));await verifyAll();expect(await first(env.DB,'SELECT sequence FROM publication_active')).toEqual({sequence:newer.sequence});
  });
  it('serves static public artifacts without forwarding visitor cookies; private paths bypass it',async()=>{
-  const p=await prepared();vi.stubGlobal('fetch',await provider(p));await dispatchPublication(env,now+120000);const fetcher=vi.fn(async()=>new Response('static'));vi.stubGlobal('fetch',fetcher);
+  const p=await prepared();vi.stubGlobal('fetch',await provider(p));await verifyAll();const fetcher=vi.fn(async()=>new Response('static'));vi.stubGlobal('fetch',fetcher);
   const r=await servePublication(new Request('https://app.example/ura-ja-osaaminen',{headers:{cookie:'session=private',rsc:'1'}}),env);
   expect(await r!.text()).toBe('static');expect(r!.headers.get('content-type')).toBe('text/x-component');expect(fetcher).toHaveBeenCalledWith(new URL(url+'/_public/ura-ja-osaaminen.rsc'),expect.objectContaining({method:'GET',redirect:'manual'}));
   expect(await servePublication(new Request('https://app.example/api/booking/services'),env)).toBeNull();expect(await servePublication(new Request('https://app.example/admin'),env)).toBeNull();
@@ -134,7 +144,7 @@ describe('durable public publication, real local D1 transactions',()=>{
   expect((await servePublication(new Request('https://app.example/'),env))!.status).toBe(503);
  });
  it('retains the previous working page when the active artifact is unavailable',async()=>{
-  const previous=await prepared();vi.stubGlobal('fetch',await provider(previous));await dispatchPublication(env,now+120000);
+  const previous=await prepared();vi.stubGlobal('fetch',await provider(previous));await verifyAll();
   const id=crypto.randomUUID(),nextUrl='https://abcd1234.publisher-test.pages.dev';
   await env.DB.prepare("INSERT INTO content_publications(id,code_sha,snapshot_json,state,created_at,due_at,updated_at,deployment_url) VALUES(?,?,?,'published',?,?,?,?)").bind(id,sha,previous.snapshot_json,now,now,now,nextUrl).run();
   const current=await latest();await env.DB.prepare('UPDATE publication_active SET previous_sequence=sequence,sequence=?').bind(current.sequence).run();

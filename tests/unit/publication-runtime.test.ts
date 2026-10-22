@@ -27,7 +27,7 @@ beforeAll(async()=>{
   ]);
 },60000);
 afterAll(async()=>{await runtime?.dispose();});
-beforeEach(async()=>{redirect=false;manifest=null;requests.length=0;const db=await runtime.getD1Database('DB');await db.batch([db.prepare("UPDATE content_publications SET state='pending',error_code=NULL,attempts=0 WHERE sequence=2"),db.prepare('DELETE FROM publication_budget')]);});
+beforeEach(async()=>{redirect=false;manifest=null;requests.length=0;const db=await runtime.getD1Database('DB');await db.batch([db.prepare('DELETE FROM publication_verifications'),db.prepare('UPDATE publication_active SET sequence=1,previous_sequence=NULL'),db.prepare("UPDATE content_publications SET state='pending',error_code=NULL,attempts=0 WHERE sequence=2"),db.prepare('DELETE FROM publication_budget')]);});
 it('streams an immutable publication using actual workerd fetch',async()=>{
   const response=await runtime.dispatchFetch('https://app.example/');expect(response.status).toBe(200);expect(await response.text()).toBe('immutable-static-page');expect(requests).toHaveLength(1);
 });
@@ -44,8 +44,9 @@ for(const valid of [true,false])it(`verifies the Node builder HMAC in actual wor
   const files=Object.fromEntries(publicRoutes.flatMap(route=>['html.txt','rsc'].map(ext=>[`_public/${route==='/'?'index':route.slice(1)}.${ext}`,createHash('sha256').update('immutable-static-page').digest('hex')])));
   const payload={id:'22222222-2222-4222-8222-222222222222',codeSha:sha,snapshotDigest:createHash('sha256').update('{}').digest('hex'),routes:publicRoutes,files};
   manifest={...payload,signature:createHmac('sha256',valid?'test-only':'wrong-key').update(JSON.stringify(payload)).digest('hex')};
-  const db=await runtime.getD1Database('DB');await db.prepare("UPDATE content_publications SET state='verifying',started_at=?,attempts=1,deployment_url='https://1234abcd.publisher-test.pages.dev' WHERE sequence=2").bind(Date.now()).run();
-  const response=await runtime.dispatchFetch('https://app.example/dispatch');
+  const db=await runtime.getD1Database('DB');await db.prepare("UPDATE content_publications SET state='verifying',started_at=?,updated_at=?,attempts=1,deployment_url='https://1234abcd.publisher-test.pages.dev' WHERE sequence=2").bind(Date.now(),Date.now()).run();
+  let response=await runtime.dispatchFetch('https://app.example/dispatch');
+  if(valid)for(let i=0;i<11;i++)response=await runtime.dispatchFetch('https://app.example/dispatch');
   expect((await response.json() as {state:string}).state).toBe(valid?'published':'retry');
   expect(requests).toHaveLength(valid?23:1);
 });

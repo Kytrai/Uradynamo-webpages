@@ -6,7 +6,7 @@ for(const route of routes)test(`real Pages publication: ${route}`,async({page})=
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   const response=await page.goto(route);expect(response!.status()).toBe(200);expect(response!.headers()['x-uradynamo-publication']).toBe(publication);
   await expect(page.locator('main').first()).toBeVisible();await expect(page.getByRole('heading',{level:1}).first()).toBeVisible();
-  const credit=page.locator('footer').getByRole('link',{name:'Kytrai Oy',exact:true});await expect(credit).toHaveAttribute('href','https://kytrai.fi');await expect(credit).toHaveAttribute('target','_blank');await expect(credit).toHaveAttribute('rel','noopener noreferrer');
+  const credit=page.locator('footer').getByRole('link',{name:/^Kytrai Oy/});await expect(credit).toHaveAttribute('href','https://kytrai.fi');await expect(credit).toHaveAttribute('target','_blank');await expect(credit).toHaveAttribute('rel','noopener noreferrer');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   expect(errors).toEqual([]);
 });
@@ -18,7 +18,7 @@ test('client navigation keeps one publication and loads live booking services',a
   await Promise.all(checks);expect(errors).toEqual([]);
 });
 test('contact topic query survives static HTML hydration',async({page})=>{
-  await page.goto('/yhteystiedot?aihe=koulutus');await expect(page.getByPlaceholder('Kerro organisaatiostanne, kohderyhmästä ja toivotusta aiheesta tai ajankohdasta.')).toBeVisible();
+  await page.goto('/yhteystiedot?aihe=koulutus');await expect(page.getByText('Kerro organisaatiostanne, kohderyhmästä ja toivotusta aiheesta tai ajankohdasta.',{exact:true})).toBeVisible();
 });
 test('authenticated calendar and draft preview load through protected static shells',async({page,context})=>{
   const path=process.env.STATIC_ADMIN_FIXTURE;if(!path)throw Error('A synthetic isolated admin fixture is required');

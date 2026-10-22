@@ -51,37 +51,45 @@ export async function dispatchPublication(env:CloudflareEnv,now=Date.now(),fetch
   if(!publicationConfigured(env)||!env.PUBLICATION_PROJECT||!env.PUBLICATION_HOOK||!env.PUBLICATION_BUILD_SECRET)return;
   const busy=await first<Publication>(env.DB,"SELECT * FROM content_publications WHERE state IN ('triggering','building','verifying') ORDER BY sequence LIMIT 1");
   if(busy) {
-    if(now-(busy.started_at ?? busy.updated_at)>22*60_000)return retry(env,busy,'build_timeout',now);
+    const leaseStart=busy.state==='verifying'?busy.updated_at:(busy.started_at ?? busy.updated_at);
+    if(now-leaseStart>22*60_000)return retry(env,busy,'build_timeout',now);
     try {
       if(busy.state==='verifying'&&busy.deployment_url) {
         if(!validDeployment(env,busy.deployment_url))throw new Error('artifact_invalid');
-        const r=await fetcher(`${busy.deployment_url!.replace(/\/$/,'')}/publication-manifest.json`,{signal:AbortSignal.timeout(10_000),redirect:'manual'});
-        // Preparing precedes the Pages upload. Keep the bounded lease while
-        // the immutable artifact is not yet publicly available.
-        if(r.status===404||r.status>=500){await r.body?.cancel();return;}
-        if(!r.ok)throw new Error('artifact_invalid');
-        const manifest=await r.json() as Manifest;
-        // The authenticated builder signs only after git HEAD, approved SHA,
-        // CF_PAGES_COMMIT_SHA and the snapshot digest have all been checked.
-        if(!await signedManifest(env,manifest)||manifest.id!==busy.id||manifest.codeSha!==busy.code_sha||manifest.snapshotDigest!==await sha256(busy.snapshot_json)||publicRoutes.some(p=>!manifest.routes?.includes(p)))throw new Error('artifact_invalid');
-        // Probe HTML and RSC before the atomic pointer switch. The builder also
-        // checks every route; these independent probes catch empty deploys.
-        for(const path of publicRoutes)for(const ext of ['html','rsc']) {
-          const file=`_public/${path==='/'?'index':path.slice(1)}.${ext==='html'?'html.txt':ext}`;
-          const probe=await fetcher(`${busy.deployment_url!.replace(/\/$/,'')}/${file}`,{signal:AbortSignal.timeout(10_000),redirect:'manual'});
-          if(!probe.ok)throw new Error('artifact_invalid');
-          const text=await probe.text();
-          if(!text||await sha256(text)!==manifest.files?.[file])throw new Error('artifact_invalid');
+        const progress=await first<{deployment_url:string;manifest_json:string;next_file:number}>(env.DB,'SELECT deployment_url,manifest_json,next_file FROM publication_verifications WHERE publication_id=?',busy.id);
+        if(!progress||progress.deployment_url!==busy.deployment_url) {
+          const r=await fetcher(`${busy.deployment_url.replace(/\/$/,'')}/publication-manifest.json`,{signal:AbortSignal.timeout(10_000),redirect:'manual'});
+          if(r.status===404||r.status>=500){await r.body?.cancel();return;}
+          if(!r.ok)throw new Error('artifact_invalid');
+          const manifest=await r.json() as Manifest;
+          if(!await signedManifest(env,manifest)||manifest.id!==busy.id||manifest.codeSha!==busy.code_sha||manifest.snapshotDigest!==await sha256(busy.snapshot_json)||publicRoutes.some(p=>!manifest.routes?.includes(p)))throw new Error('artifact_invalid');
+          const files=publicRoutes.flatMap(path=>['html.txt','rsc'].map(ext=>`_public/${path==='/'?'index':path.slice(1)}.${ext}`));
+          if(files.some(file=>!/^[a-f0-9]{64}$/.test(manifest.files?.[file]??'')))throw new Error('artifact_invalid');
+          await env.DB.prepare(`INSERT INTO publication_verifications(publication_id,deployment_url,manifest_json) VALUES(?,?,?)
+            ON CONFLICT(publication_id) DO UPDATE SET deployment_url=excluded.deployment_url,manifest_json=excluded.manifest_json,next_file=0 WHERE publication_verifications.deployment_url!=excluded.deployment_url`).bind(busy.id,busy.deployment_url,JSON.stringify(files.map(file=>[file,manifest.files[file]]))).run();
+          return;
         }
+        // Two immutable files per tick. Progress survives isolate eviction and
+        // overlapping ticks cannot skip a file. Keep the old active pointer
+        // throughout verification; never trade integrity for a CPU shortcut.
+        const files=JSON.parse(progress.manifest_json) as [string,string][];
+        const end=Math.min(files.length,progress.next_file+2);
+        for(const [file,hash] of files.slice(progress.next_file,end)){
+          const probe=await fetcher(`${busy.deployment_url.replace(/\/$/,'')}/${file}`,{signal:AbortSignal.timeout(10_000),redirect:'manual'});
+          if(!probe.ok)throw new Error('artifact_invalid');
+          const text=await probe.text();if(!text||await sha256(text)!==hash)throw new Error('artifact_invalid');
+        }
+        await env.DB.prepare('UPDATE publication_verifications SET next_file=? WHERE publication_id=? AND deployment_url=? AND next_file=?').bind(end,busy.id,busy.deployment_url,progress.next_file).run();
+        if(end<files.length)return;
         await env.DB.batch([
           env.DB.prepare(`INSERT INTO publication_active(singleton,sequence,activated_at) VALUES(1,?,?)
             ON CONFLICT(singleton) DO UPDATE SET previous_sequence=publication_active.sequence,sequence=excluded.sequence,activated_at=excluded.activated_at WHERE publication_active.sequence<excluded.sequence`).bind(busy.sequence,now),
           env.DB.prepare("UPDATE content_publications SET state='published',error_code=NULL,updated_at=? WHERE id=?").bind(now,busy.id),
         ]);return;
       }
-      // The 20-minute build limit starts when the builder claims its job. Allow
-      // two minutes for deployment after build; queued hook startup has a lease.
-      if(now-(busy.started_at ?? busy.updated_at)>22*60_000)return retry(env,busy,'build_timeout',now);
+      // Build and verification each have a bounded 22-minute lease. Cursor
+      // progress does not extend the verification lease indefinitely.
+      if(now-leaseStart>22*60_000)return retry(env,busy,'build_timeout',now);
     }catch(e){
       if(e instanceof Error&&e.message==='artifact_invalid')await retry(env,busy,'artifact_invalid',now);
       else await env.DB.prepare("UPDATE content_publications SET error_code='artifact_unavailable' WHERE id=? AND state IN ('triggering','building','verifying')").bind(busy.id).run();
@@ -108,6 +116,7 @@ export async function dispatchPublication(env:CloudflareEnv,now=Date.now(),fetch
     const b=await first<{attempts:number}>(env.DB,'SELECT attempts FROM publication_budget WHERE month=?',month(now));
     if((b?.attempts ?? 0)>=budgetLimit(env))await retry(env,p,'monthly_budget',now,true);return;
   }
+  await env.DB.prepare('DELETE FROM publication_verifications WHERE publication_id=?').bind(p.id).run();
   try {
     const hook=new URL(env.PUBLICATION_HOOK!);
     if(hook.protocol!=='https:'||hook.hostname!=='api.cloudflare.com'||!hook.pathname.startsWith('/client/v4/pages/webhooks/deploy_hooks/'))throw new Error('hook_invalid');

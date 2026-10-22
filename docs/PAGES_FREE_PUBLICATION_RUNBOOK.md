@@ -40,7 +40,11 @@ the browser's HTML content type. See [Pages serving rules](https://developers.cl
 The builder signs the manifest with HMAC-SHA256 using its scoped publication
 secret. The dispatcher verifies that signature, the approved code SHA,
 snapshot digest, route list and all 22 HTML/RSC hashes before atomically advancing
-the active pointer. A late older build cannot move that pointer backwards.
+the active pointer. Verification stores a durable cursor in migration 0008 and
+checks two files per minute after authenticating the manifest. This keeps a tick
+bounded instead of hashing all 22 artifacts in one Free invocation. Expect about
+12 minutes of verification after deployment; the old publication stays active.
+A late older build cannot move that pointer backwards.
 The previous successful pointer and its media remain available. An unpinned
 HTML request can use the previous artifact on a server/network failure. An open
 tab pins its RSC and asset requests to the original revision to avoid mixing
@@ -114,7 +118,7 @@ local wall-clock timings cannot substitute for CPU evidence. Profile the new
 test Worker with `CPU_TEST_WORKER=uradynamo-static-free-test`; production targets
 are rejected by the CPU profiler. Authenticated admin CPU needs explicit coverage.
 
-Migration 0007 has only been authorized for isolated test databases. Production
+Migrations 0007 and 0008 have only been authorized for isolated test databases. Production
 requires separate migration approval and the repository's production runbook,
 including backup/bookmark and exact owner-approved release SHA. Before any dev
 branch push, verify the existing production build trigger still deploys only
