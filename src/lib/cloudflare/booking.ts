@@ -36,11 +36,30 @@ export const services = (db: D1Database) => query<Service>(db, 'SELECT * FROM se
 export async function unreleasedServices(db: D1Database): Promise<Set<string>> {
   const rows = await query<{ key: string; published_value: string | null }>(db,
     `SELECT key, published_value FROM content_entries WHERE key IN (${serviceKeys.map(() => '?').join(',')})`, ...serviceKeys);
+  return unreleasedFromRows(rows);
+}
+
+function unreleasedFromRows(rows: {key:string;published_value:string|null}[]): Set<string> {
   const published = new Map(rows.map(r => [r.key, r.published_value]));
   return unreleasedBookingSlugs(serviceKeys.flatMap(key => {
     const stored = published.get(key);
     return bookingStatesOf(stored ? JSON.parse(stored) : getPageDefinition(key)!.defaults);
   }));
+}
+
+/** One live transactional read for the public availability gate and horizon.
+ * No cross-request availability cache; publication status changes are immediate. */
+export async function availabilityContext(db: D1Database) {
+  const result = await db.batch([
+    db.prepare('SELECT * FROM services WHERE active = 1 ORDER BY sort_order, name'),
+    db.prepare(`SELECT key,published_value FROM content_entries WHERE key IN (${serviceKeys.map(()=>'?').join(',')})`).bind(...serviceKeys),
+    db.prepare('SELECT * FROM booking_settings WHERE id = 1'),
+  ]);
+  const unreleased = unreleasedFromRows(result[1].results as unknown as {key:string;published_value:string|null}[]);
+  return {
+    services:(result[0].results as unknown as Service[]).filter(service=>isBookable(service,unreleased)),
+    settings:result[2].results[0] as unknown as Settings,
+  };
 }
 
 /** Services that can be booked right now (public list, availability). */

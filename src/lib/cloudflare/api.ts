@@ -2,13 +2,14 @@ import { z } from 'zod';
 import { idempotencyKeySchema, emailSchema } from '@/lib/validation';
 import { bookingCancellationEmail } from '@/lib/email/templates';
 import { ApiError, emailConfigured, first, query, type CloudflareEnv } from './types';
-import { availabilityRange, bookableServices, createD1Booking, enqueueEntity, lookupBooking, publicBooking, unreleasedServices, type Settings } from './booking';
+import { availabilityContext, availabilityRange, bookableServices, createD1Booking, enqueueEntity, lookupBooking, publicBooking, unreleasedServices } from './booking';
+import { isValidDateString } from '@/lib/booking/time';
 import { blockSeriesDetail, calendarRange, cancelRecurringBlock, cancelSeries, createAvailabilityBlock, createBookingGroup, createBookingSeries,
   createRecurringBlock, lookupBookingGroup, previewBlockSeries, previewBookingGroup, previewBookingSeries, seriesDetail, skipRecurringBlockDate } from './recurrence';
 import { getContact, listContacts } from './contact';
 import { addLocalDays, localParts } from './time';
 import { jsonBody, limitedBody, rateLimit, requireOrigin, turnstile } from './security';
-import { accountInfo, logout, passwordLogin, redeemMagicLink, requestMagicLink, requireSession, sessionCookie, updateAccount } from './auth';
+import { accountInfo, logout, passwordLogin, redeemMagicLink, requestMagicLink, requireSession, sessionCookie, updateAccount, type AdminUser } from './auth';
 import { createContact } from './contact';
 import { loadContent, saveContent } from './content';
 import { buildPublicationApi, publicationStatus, publicationConfigured, publicationStatement } from './publication';
@@ -30,12 +31,13 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
   if (path === '/api/booking/services' && get) return json({services:(await bookableServices(env.DB)).map(s => ({...s,duration:s.duration_minutes}))});
   if (path === '/api/booking/availability' && get) {
     await rateLimit(env,request,'availability',120,1);
-    const service = (await bookableServices(env.DB)).find(s => s.slug === url.searchParams.get('service'));
+    const context = await availabilityContext(env.DB);
+    const service = context.services.find(s => s.slug === url.searchParams.get('service'));
     if (!service) throw new ApiError('unknown_service',404);
-    const settings = (await first<Settings>(env.DB,'SELECT * FROM booking_settings WHERE id = 1'))!;
+    const settings = context.settings;
     const today = localParts(Date.now()).date, lastDate = addLocalDays(today,settings.max_days_ahead);
     const from = url.searchParams.get('from') ?? today, to = url.searchParams.get('to') ?? lastDate;
-    if (!z.iso.date().safeParse(from).success || !z.iso.date().safeParse(to).success || from > to || from < today || to > lastDate) throw new ApiError('invalid_date');
+    if (!isValidDateString(from) || !isValidDateString(to) || from > to || from < today || to > lastDate) throw new ApiError('invalid_date');
     const days = await availabilityRange(env.DB,service.id,from,to);
     return json({service:{slug:service.slug,duration:service.duration_minutes},window:{today,lastDate},days});
   }
@@ -126,8 +128,10 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
   if (path === '/api/admin/account' && get) return json(await accountInfo(env,session));
   if (path === '/api/admin/account' && request.method === 'POST') {
     const body = await jsonBody(request);
-    await rateLimit(env,request,'admin-account',10,15);
-    return json({ok:true,...await updateAccount(env,session,body)});
+    const now=Date.now();
+    const user=await rateLimit<AdminUser>(env,request,'admin-account',10,15,now,
+      env.DB.prepare('SELECT * FROM admin_users WHERE id = ?').bind(session.admin_user_id));
+    return json({ok:true,...await updateAccount(env,session,body,now,{user:user??null})});
   }
   if (path === '/api/admin/videos' && get) return json({videos:(await listVideos(env.DB)).map(videoItem)});
   if (path === '/api/admin/videos' && request.method === 'POST') {
@@ -176,7 +180,7 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
   }
   if (path === '/api/admin/outbox' && get) return json({jobs:await query(env.DB,
     'SELECT id,event_type,entity_id,status,attempts,last_error,next_attempt_at,sent_at FROM email_outbox ORDER BY created_at DESC LIMIT 100')});
-  if (path === '/api/admin/content' && get) return json(await loadContent(env.DB,url.searchParams.get('key') ?? '',true));
+  if (path === '/api/admin/content' && get) return json(await loadContent(env.DB,url.searchParams.get('key') ?? '',url.searchParams.get('mode') !== 'published'));
   if (path === '/api/admin/content/revisions' && get) return json({revisions:await query(env.DB,
     'SELECT id,action,value,created_at FROM content_revisions WHERE key = ? ORDER BY id DESC LIMIT 30',url.searchParams.get('key') ?? '')});
   if (path === '/api/admin/content' && request.method === 'POST') {

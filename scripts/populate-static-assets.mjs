@@ -8,7 +8,8 @@ await mkdir('.open-next/assets/cdn-cgi/_next_cache', {recursive:true});
 await cp('.open-next/cache','.open-next/assets/cdn-cgi/_next_cache',{recursive:true});
 // Explicitly selected identity-free shells only. The Worker gates every admin
 // page with a live session before serving these; APIs authorize independently.
-// Never package draft previews or private server-rendered data.
+// Preview shells fetch their drafts through live authenticated APIs. Never
+// package draft content or private server-rendered data.
 await mkdir('.open-next/assets/cdn-cgi/prerender',{recursive:true});
 for (const extension of ['html','rsc']) {
   await cp(`.next/server/app/admin/login.${extension}`,`.open-next/assets/cdn-cgi/prerender/admin-login.${extension}`);

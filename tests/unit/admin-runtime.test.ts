@@ -434,6 +434,10 @@ describe('admin features over the API', () => {
     expect((await as('/api/admin/content',{body:{key:'etusivu',version:2,content:{...content,hero:{...content.hero,image:'../../etc/passwd'}}}})).status).toBe(422);
     expect((await as('/api/admin/content',{body:{key:'ei-sivua',version:0,content:{}}})).status).toBe(422);
     expect((await as('/api/admin/content?key=ei-sivua')).status).toBe(404);
+    expect((await call('/api/admin/content?key=etusivu&mode=published')).status).toBe(401);
+    await as('/api/admin/content',{body:{key:'etusivu',version:published.json.version,content:{...content,hero:{...content.hero,title:'Uusi yksityinen luonnos'}}}});
+    expect(((await as('/api/admin/content?key=etusivu')).json.content as typeof content).hero.title).toBe('Uusi yksityinen luonnos');
+    expect(((await as('/api/admin/content?key=etusivu&mode=published')).json.content as typeof content).hero.title).toBe('Julkaistu otsikko');
   });
   it('content: rich text is sanitised on save', async () => {
     const loaded = await as('/api/admin/content?key=etusivu');

@@ -164,8 +164,10 @@ export async function accountInfo(env: CloudflareEnv, session: Session) {
  * Every other session of the account is signed out.
  */
 export async function updateAccount(env: CloudflareEnv, session: Session,
-  input: { currentPassword?: unknown; email?: unknown; newPassword?: unknown }, now = Date.now()) {
-  const user = session.admin_user_id ? await first<AdminUser>(env.DB, 'SELECT * FROM admin_users WHERE id = ?', session.admin_user_id) : null;
+  input: { currentPassword?: unknown; email?: unknown; newPassword?: unknown }, now = Date.now(), snapshot?: {user:AdminUser|null}) {
+  // The API snapshot is read after the bounded body, in the same transaction as
+  // its rate-limit increment. Direct internal callers still obtain a live read.
+  const user = snapshot ? snapshot.user : session.admin_user_id ? await first<AdminUser>(env.DB, 'SELECT * FROM admin_users WHERE id = ?', session.admin_user_id) : null;
   const newPassword = typeof input.newPassword === 'string' && input.newPassword !== '' ? input.newPassword : null;
   const emailInput = typeof input.email === 'string' && input.email.trim() !== '' ? input.email.trim().toLowerCase() : null;
   if (emailInput !== null && !emailSchema.safeParse(emailInput).success) throw new ApiError('invalid_email', 422);
