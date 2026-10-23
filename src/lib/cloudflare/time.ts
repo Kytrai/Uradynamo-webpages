@@ -60,6 +60,23 @@ export function localParts(instant: number) {
   return {date:value.toPlainDate().toString(),time:value.toPlainTime().toString().slice(0,5)};
 }
 export function addLocalDays(date: string, days: number) {
+  const instant=canonicalDate(date);
+  if(instant!==undefined&&Number.isSafeInteger(days)){
+    const result=new Date(instant+days*86_400_000);
+    if(Number.isFinite(result.getTime())){
+      const iso=result.toISOString();
+      if(/^\d{4}-/.test(iso))return iso.slice(0,10);
+    }
+  }
   return Temporal.PlainDate.from(date).add({ days }).toString();
 }
-export function weekday(date: string) { return Temporal.PlainDate.from(date).dayOfWeek; }
+function canonicalDate(date:string):number|undefined{
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return;
+  const instant=Date.parse(`${date}T00:00:00Z`);
+  if(Number.isFinite(instant)&&new Date(instant).toISOString().slice(0,10)===date)return instant;
+}
+export function weekday(date: string) {
+  const instant=canonicalDate(date);
+  if(instant!==undefined){const day=new Date(instant).getUTCDay();return day===0?7:day;}
+  return Temporal.PlainDate.from(date).dayOfWeek;
+}

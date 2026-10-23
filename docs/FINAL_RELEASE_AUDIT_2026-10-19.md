@@ -8,6 +8,18 @@ The findings below retain the scope and timestamps of the 19 October audit. Read
 
 ## Decision
 
+### 23 October development verification checkpoint
+
+Workers Free and Pages Free remain mandatory; neither paid services nor GitHub Actions are used by CMS publication. Production, DNS and billing have not been changed by this work.
+
+Candidate `9565c6bc89671cc9a7d8687256f6bf06daef7566` passed [CI](https://github.com/arcticpearl-tech/Uradynamo-webpages/actions/runs/39773138833) and [the full readiness workflow](https://github.com/arcticpearl-tech/Uradynamo-webpages/actions/runs/39773220866): 347 unit/integration tests, 220 public browser cases, 19 booking cases, 26 admin cases, migration/race checks, security gate, and mobile/desktop Lighthouse budgets (20 runs each). Existing project/device selection accounts for 1/15/13 skipped browser cases; these are not new failure waivers. The three previously failing booking/admin browser scenarios pass in this Linux run.
+
+Real Pages RC evidence now proves automatic publication, coalescing two edits into one build, intentional build failure, automatic successful retry, and preservation of the previous working publication. An already-open browser navigated to the new revision without JavaScript/asset errors. All 11 static public routes, contact topic preselection and live booking configuration/service requests passed a deployed-preview browser check. CMS publication did not deploy Worker code: RC version `eeeaf7a6-fda0-4079-839f-e5d6fef0152d` remained unchanged across publications.
+
+The 20-minute build watchdog was tested using an isolated 23-minute-old job fixture, followed by an exhausted application-budget fixture. Both preserved the active publication; the real 500-build provider quota was not exhausted. Retry and next-month quota behavior also have D1 integration coverage.
+
+CPU acceptance remains **FAIL / incomplete**. Admin HTML fell from 30–699 ms to 1–5 ms with live session authorization. A public load run returned 60/60 expected HTTP responses with no Error 1102, and its 59 received CPU samples were below 10 ms; the missing sample prevents a PASS. Earlier API measurements still showed a cold CMS-content read at 53 ms and a 28-day availability request at 8–21 ms. Further cold-validation/calendar optimizations are under regression testing; prior green results do not validate this newer diff. Do not merge or release production on the strength of this checkpoint.
+
 ### 21 October implementation update
 
 The owner approved development of the Cloudflare Pages Free publication architecture and removed the five-minute completion requirement. Automatic publication, durable D1 jobs, coalescing, retry, visible admin status and preservation of the previous working release remain mandatory. No production, DNS or billing changes are authorized.

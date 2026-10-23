@@ -1,5 +1,23 @@
 # Pages Free -julkaisupolku: toteutus ja todennus
 
+## Uusin todennus 23.10.2026
+
+Kehitysversion `9565c6b` CI ja koko readiness-ajo ovat PASS: 347 yksikkö-/integraatiotestiä, 220 julkista selainkoetta, 19 ajanvarauskoetta ja 26 admin-koetta. Tyypitys, lint, riippuvuuksien tietoturvaportti, migraatio-/kilpailutilanteet ja Lighthouse-budjetit (20 mobiili- ja 20 työpöytäajoa) läpäistiin. Testimatriisin olemassa olevat laitekohtaiset ohitukset olivat 1/15/13; niitä ei lisätty virheiden peittämiseksi. Kolme aiempaa selainregressiota eivät toistu Linux-ajossa.
+
+Aidossa Pages Free RC -projektissa automaattinen julkaisu on nyt todistettu: kaksi CMS-muutosta tallentui erillisiksi D1-revisioiksi, vanhempi yhdistettiin uudempaan ja vain uusin käynnisti buildin. Worker tarkisti valmistuneen deploymentin ja aktivoi sen. Kaikki 11 julkista sivua, asiakasnavigointi, yhteydenoton aiheen esivalinta ja ajanvarauksen ajantasaiset API-haut läpäisivät etäselaintarkistuksen.
+
+Seuraava Pages-build epäonnistui tarkoituksellisesti RC:n testilipulla. Admin näytti `build_failed` ja automaattisen uusintayrityksen ajan; vanha julkaisu säilyi aktiivisena. Testilipun poistamisen jälkeen sama työ julkaistiin automaattisesti toisella yrityksellä. Vanhan version auki pitänyt selain navigoi uuteen versioon ilman sivun uudelleenlatausta tai JavaScript-/asset-virheitä. CMS-julkaisujen välillä Worker-versio `eeeaf7a6-fda0-4079-839f-e5d6fef0152d` pysyi samana. GitHub Actionsia ei käytetty CMS-julkaisuihin.
+
+Build-aikakatkaisun valvonta todettiin 23 minuuttia vanhaksi asetetulla eristetyllä jonotyöllä (`build_timeout`). Oman kuukausibudjetin täyttymisfixture esti uuden buildin (`monthly_budget`), säilytti revision ja ajoitti uuden yrityksen seuraavaan kuukauteen. Budjettifixture palautettiin oikeaan käytettyyn määrään ja alkuperäisen RC-sisällön palautusjulkaisu jatkui automaattisesti. Näissä testeissä ei odotettu oikeaa kuukausivaihtoa eikä kulutettu providerin 500 buildin kiintiötä loppuun. Virheen aikana vanhan HTML:n SHA-256 pysyi samana.
+
+Todellisessa Worker-runtimessa havaittu `redirect:'error'`-yhteensopivuusvirhe korjattiin käyttämään `manual`-tilaa ja hylkäämään uudelleenohjaukset. Rajattu operatiivinen diagnostiikka tallentaa vain virheluokan/HTTP-tilan/numeeriset virhekoodit, ei hook-osoitetta tai salaisuutta.
+
+Adminin julkista identiteetitöntä käyttöliittymärunkoa tarjoillaan staattisena vasta live-D1-istuntotarkistuksen jälkeen. Perutut istunnot ja pakollinen salasananvaihto estetään ennen HTML/RSC-vastausta; kaikki yksityinen data ja muutokset käyttävät edelleen suojattuja, välimuistittomia API-kutsuja. Admin-HTML:n CPU laski 30–699 millisekunnista 1–5 millisekuntiin.
+
+CPU-hyväksyntä on edelleen kesken. Julkisten sivujen kuormituskokeessa 60/60 HTTP-vastausta oli odotettu, Error 1102 -virheitä ei havaittu ja 59 vastaanotettua CPU-näytettä alitti 10 ms. Yksi puuttuva näyte estää PASS-tuloksen. CMS-sisällön kylmä haku (53 ms) ja 28 päivän saatavuushaku (8–21 ms) edellyttävät lisäoptimointia. Uusi muutos valmistaa muuttumattomat CMS-validaattorit ja julkiset oletussisällöt käynnistysvaiheessa sekä vähentää puhdasta kalenterilaskentaa; validointi/sanitointi ja jokaisen pyynnön ajantasainen D1-luku säilyvät. Kohdennetut 34 regressiotestiä ovat PASS, mutta tämän uudemman diffiin koko CI-, E2E- ja etä-CPU-hyväksyntä on vielä ajettava.
+
+RC:n ajastus on testejä varten tilapäisesti minuutin välein; se palautetaan alkuperäiseen viiden minuutin väliin kokeiden päättyessä. Tuotantoa, DNS-asetuksia tai laskutusta ei ole muutettu. Tuotantojulkaisun valmius: **EI VALMIS**. Alla olevat vanhemmat välitilat ovat historiallisia.
+
 ## Rajaus
 
 Kehityshaara: `optimize/workers-free`. Tuotantoa, DNS:ää tai laskutusta ei muuteta. Workers Free ja Pages Free ovat pysyviä vaatimuksia. CMS-julkaisut eivät käytä GitHub Actionsia. Omistaja poisti 21.10.2026 aiemman viiden minuutin valmistumisvaatimuksen; automaattinen julkaisu ja näkyvä virhe-/retry-tila ovat edelleen vaatimuksia.

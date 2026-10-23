@@ -10,10 +10,11 @@ const tag = `cpu-${Date.now()}`;
 const phase = process.argv[2] ?? 'baseline';
 const load = phase.endsWith('-load');
 if (!/^[a-z0-9-]+$/.test(phase)) throw new Error('Invalid phase');
-// Wrangler excludes endpoints 0 and 1; near-total sampling still requires an
-// explicit completeness check (missing events must never be treated as 0 ms).
-const tail = spawn(process.execPath, [join(dirname(require.resolve('wrangler/package.json')), 'bin/wrangler.js'), 'tail', 'uradynamo-rc-preview', '--format', 'json', '--sampling-rate', '0.99999'], { env: process.env });
-let buffer = '', events = [];
+// Filter at the provider so unrelated browser/asset traffic cannot consume the
+// real-time log stream's throughput. No probabilistic sampling is requested.
+// Missing events still fail completeness; they are never treated as zero CPU.
+const tail = spawn(process.execPath, [join(dirname(require.resolve('wrangler/package.json')), 'bin/wrangler.js'), 'tail', 'uradynamo-rc-preview', '--format', 'json', '--header', `X-CPU-Audit:${tag}`], { env: process.env });
+let buffer = '', events = [], tailReady=false, tailReadinessProbes=0;
 tail.stderr.on('data', () => {});
 tail.stdout.on('data', chunk => {
   buffer += chunk;
@@ -37,7 +38,8 @@ tail.stdout.on('data', chunk => {
         url.searchParams.delete('cpu_audit'); url.searchParams.delete('sample');
         const row = { path: url.pathname + url.search, sample, cpuMs: e.cpuTime,
           wallMs: e.wallTime, outcome: e.outcome, status: e.event?.response?.status, version: e.scriptVersion?.id };
-        events.push(row); console.log(JSON.stringify(row));
+        if(sample==='ready')tailReady=true;
+        else {events.push(row); console.log(JSON.stringify(row));}
       }
     } catch { /* Ignore CLI preamble. Missing events fail completeness below. */ }
     buffer = buffer.slice(end + 1); start = buffer.indexOf('{');
@@ -56,14 +58,21 @@ const expectedStatus = path => path === '/admin/kalenteri' ? 307 : path === '/ap
 const levels = load ? [1,5] : [1];
 const plannedRequests = routes.length*5*levels.length;
 try {
-  await sleep(8000);
-  if (tail.exitCode !== null) throw new Error(`Tail exited before measurement (${tail.exitCode})`);
+  const readyDeadline=Date.now()+60_000;
+  while(!tailReady&&Date.now()<readyDeadline){
+    if (tail.exitCode !== null) throw new Error(`Tail exited before measurement (${tail.exitCode})`);
+    const probe=new URL('/api/health',base);probe.searchParams.set('cpu_audit',tag);probe.searchParams.set('sample','ready');
+    tailReadinessProbes++;
+    try{const response=await fetch(probe,{headers:{'X-CPU-Audit':tag},signal:AbortSignal.timeout(5000)});await response.body?.cancel();}catch{/* Retry readiness, never infer CPU from a missing event. */}
+    await sleep(1000);
+  }
+  if(!tailReady)throw new Error('Tail readiness was not confirmed');
   stages: for (const concurrency of levels) for (const path of routes) {
     const run = async index => {
     const sample = index+(concurrency === 5 ? 5 : 0);
     const url = new URL(path, base); url.searchParams.set('cpu_audit', tag); url.searchParams.set('sample', String(sample));
     try {
-      const r = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
+      const r = await fetch(url, { headers:{'X-CPU-Audit':tag},redirect: 'manual', signal: AbortSignal.timeout(15000) });
       const body = await r.text();
       requests.push({ path, sample, concurrency, status: r.status, error1102: r.status >= 500 && body.includes('1102') });
     } catch { requests.push({ path, sample, status: 'network' }); }
@@ -73,7 +82,10 @@ try {
     // A load test stops increasing pressure once the preview already fails.
     if (load && requests.some(r=>r.status !== expectedStatus(r.path))) break stages;
   }
-  await sleep(4000);
+  // Tail delivery can lag the HTTP response, particularly after a concurrent
+  // burst. Wait for coverage, rather than declaring a missing sample zero CPU.
+  const flushDeadline=Date.now()+30_000;
+  while(events.length<requests.length&&Date.now()<flushDeadline)await sleep(1000);
 } finally { tail.kill(); }
 const keys = new Set(events.map(e=>`${e.path}#${e.sample}`));
 const complete = events.length === requests.length && keys.size === requests.length && requests.every(r=>keys.has(`${r.path}#${r.sample}`));
@@ -84,7 +96,7 @@ const pass = complete && requests.length === plannedRequests && versions.length 
 const result = { at: new Date().toISOString(), phase, base, requests, events, plannedRequests, pass,
   maxCpuMsExclusive:10, versions,
   note: 'Admin HTML is unauthenticated redirect only; authenticated admin CPU is not established.',
-  complete };
+  complete,tailReadinessProbes };
 await mkdir('test-results/cpu', { recursive: true });
 await writeFile(`test-results/cpu/${phase}.json`, JSON.stringify(result, null, 2));
 console.log(`WORKERS_FREE_CPU=${pass ? 'PASS' : 'FAIL'}`);

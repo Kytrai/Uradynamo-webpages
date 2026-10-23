@@ -108,15 +108,15 @@ async function calendar(db: D1Database, serviceId: string, date: string) {
   };
 }
 
-export async function availableTimes(db: D1Database, serviceId: string, date: string, now = Date.now(), snapshot?: Awaited<ReturnType<typeof calendar>>) {
+export async function availableTimes(db: D1Database, serviceId: string, date: string, now = Date.now(), snapshot?: Awaited<ReturnType<typeof calendar>>, bounds?: {today:string;latestDate:string}) {
   const data = snapshot ?? await calendar(db, serviceId, date);
   const { settings, service, exceptions, occupied } = data;
   const blocks = data.blocks ?? [];
   const recurringBlocks = data.recurringBlocks ?? [];
   const skipped = new Set((data.blockExceptions ?? []).map(e => `${e.series_id}:${e.exception_date}`));
   if (!service || !settings) throw new ApiError('unknown_service', 404);
-  const today = localParts(now).date;
-  if (date < today || date > addLocalDays(today, settings.max_days_ahead)) return { times: [], ...data };
+  const today = bounds?.today ?? localParts(now).date;
+  if (date < today || date > (bounds?.latestDate ?? addLocalDays(today, settings.max_days_ahead))) return { times: [], ...data };
   if (exceptions.some(e => e.kind === 'closed' && !e.start_time)) return { times: [], ...data };
   const openings = exceptions.filter(e => e.kind === 'open') as Window[];
   const windows = openings.length ? openings : data.rules;
@@ -175,14 +175,18 @@ export async function availabilityRange(db: D1Database, serviceId: string, from:
   const allBlocks = result[5].results as unknown as (OneOffBlock & { date: string })[];
   const recurringBlocks = result[6].results as unknown as RecurringBlock[];
   const blockExceptions = result[7].results as unknown as BlockException[];
+  const settings=result[0].results[0] as unknown as Settings|undefined;
+  const today=localParts(now).date;
+  const bounds=settings?{today,latestDate:addLocalDays(today,settings.max_days_ahead)}:undefined;
   const days = [];
   for (let date = from; date <= to; date = addLocalDays(date,1)) {
+    const dateWeekday=weekday(date);
     const snapshot = {settings:result[0].results[0] as unknown as Settings,service:result[1].results[0] as unknown as Service,
-      rules:rules.filter(r => r.weekday === weekday(date)),exceptions:exceptions.filter(e => e.date === date),occupied:occupied.filter(b => b.booking_date === date),
+      rules:rules.filter(r => r.weekday === dateWeekday),exceptions:exceptions.filter(e => e.date === date),occupied:occupied.filter(b => b.booking_date === date),
       blocks:allBlocks.filter(b => b.date === date),
       recurringBlocks:recurringBlocks.filter(b => date >= b.valid_from && (!b.valid_until || date <= b.valid_until)),
       blockExceptions:blockExceptions.filter(e => e.exception_date === date)};
-    const {times} = await availableTimes(db,serviceId,date,now,snapshot);
+    const {times} = await availableTimes(db,serviceId,date,now,snapshot,bounds);
     if (times.length) days.push({date,slots:times});
   }
   return days;
