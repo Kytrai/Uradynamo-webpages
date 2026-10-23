@@ -3,7 +3,7 @@ import {createHmac} from 'node:crypto';
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {beforeAll,beforeEach,afterAll,afterEach,describe,it,expect,vi} from 'vitest';
 import {saveContent} from '@/lib/cloudflare/content';
-import {buildPublicationApi,dispatchPublication,publicationStatus,publicRoutes,retryPublication,servePublication,type Publication} from '@/lib/cloudflare/publication';
+import {buildPublicationApi,dispatchPublication,verifyPublicationMessage,publicationStatus,publicRoutes,retryPublication,servePublication,type Publication} from '@/lib/cloudflare/publication';
 import {getPageDefinition} from '@/lib/cms/pages';
 import {first,query,sha256,type CloudflareEnv} from '@/lib/cloudflare/types';
 
@@ -21,7 +21,7 @@ beforeAll(async()=>{
 afterAll(async()=>{await mf?.dispose();});
 beforeEach(async()=>{
  await env.DB.batch(['publication_verifications','publication_active','content_publications','publication_budget','content_entries','content_revisions','audit_log'].map(t=>env.DB.prepare(`DELETE FROM ${t}`)));
- env.PUBLICATION_CODE_SHA=sha;env.PUBLICATION_ENABLED='1';delete env.PUBLICATION_MONTHLY_BUDGET;
+ env.PUBLICATION_CODE_SHA=sha;env.PUBLICATION_ENABLED='1';delete env.PUBLICATION_MONTHLY_BUDGET;delete env.PUBLICATION_QUEUE;
 });
 afterEach(()=>vi.unstubAllGlobals());
 const latest=()=>first<Publication>(env.DB,'SELECT * FROM content_publications ORDER BY sequence DESC LIMIT 1').then(p=>p!);
@@ -122,6 +122,20 @@ describe('durable public publication, real local D1 transactions',()=>{
   expect(await first(env.DB,'SELECT next_file FROM publication_verifications')).toEqual({next_file:2});
   expect(await first(env.DB,'SELECT sequence FROM publication_active')).toBeNull();
   await verifyAll();expect((await latest()).state).toBe('published');expect(fetcher).toHaveBeenCalledTimes(23);
+ });
+ it('uses single-file queue invocations with durable overlap protection and harmless redelivery',async()=>{
+  const p=await prepared(),fetcher=await provider(p),send=vi.fn(async()=>{});vi.stubGlobal('fetch',fetcher);
+  env.PUBLICATION_QUEUE={send} as unknown as NonNullable<CloudflareEnv['PUBLICATION_QUEUE']>;
+  await dispatchPublication(env,now+120000);expect(send).toHaveBeenCalledTimes(1);expect(fetcher).toHaveBeenCalledTimes(1);
+  await Promise.all([verifyPublicationMessage(env,p.id,now+120001),verifyPublicationMessage(env,p.id,now+120001)]);
+  expect(await first(env.DB,'SELECT next_file FROM publication_verifications')).toEqual({next_file:1});expect(send).toHaveBeenCalledTimes(2);
+  for(let i=1;i<22;i++)await verifyPublicationMessage(env,p.id,now+120002+i);
+  expect((await latest()).state).toBe('published');expect(send).toHaveBeenCalledTimes(22);
+  const count=fetcher.mock.calls.length;await verifyPublicationMessage(env,p.id,now+121000);expect(fetcher).toHaveBeenCalledTimes(count);
+  // Recover a crash after the last cursor write but before pointer activation.
+  await env.DB.batch([env.DB.prepare('DELETE FROM publication_active'),env.DB.prepare("UPDATE content_publications SET state='verifying' WHERE id=?").bind(p.id)]);
+  await verifyPublicationMessage(env,p.id,now+122000);expect((await latest()).state).toBe('published');expect(fetcher).toHaveBeenCalledTimes(count);
+  expect(await first(env.DB,'SELECT sequence FROM publication_active')).toEqual({sequence:p.sequence});
  });
  it('keeps the in-flight lease during public artifact outages',async()=>{
   await prepared();vi.stubGlobal('fetch',vi.fn(async()=>{throw Error('outage');}));await dispatchPublication(env,now+120000);expect((await latest()).state).toBe('verifying');expect((await latest()).error_code).toBe('artifact_unavailable');

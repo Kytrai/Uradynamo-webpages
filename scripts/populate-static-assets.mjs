@@ -16,3 +16,6 @@ for(const route of adminStaticRoutes)for(const extension of ['html','rsc']){
   await cp(`.next/server/app${route}.${extension}`,`.open-next/assets${adminArtifact(route,extension)}`);
 }
 console.log('Prepared Workers static assets prerender cache.');
+
+for(const extension of ['html','rsc'])await cp(`.next/server/app/internal-static-not-found.${extension}`,`.open-next/assets/cdn-cgi/prerender/not-found.${extension}`);
+for(const name of ['sitemap.xml','robots.txt','icon.svg','opengraph-image'])await cp(`.next/server/app/${name}.body`,`.open-next/assets/cdn-cgi/prerender/${name}`);

@@ -5,8 +5,8 @@ import { SiteFooter } from "./SiteFooter";
 import { SiteHeader } from "./SiteHeader";
 
 /** Public site frame: header, main landmark, footer and organisation schema. */
-export async function SiteChrome({ children, mode }: { children: React.ReactNode; mode?: ContentMode }) {
-  const settings = await loadSettings(mode);
+export async function SiteChrome({ children, mode, settings: supplied }: { children: React.ReactNode; mode?: ContentMode; settings?: Awaited<ReturnType<typeof loadSettings>> }) {
+  const settings = supplied ?? await loadSettings(mode);
   return (
     <>
       <SiteHeader instagram={settings.social.instagram} />

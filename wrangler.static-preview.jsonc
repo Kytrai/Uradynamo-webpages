@@ -12,7 +12,7 @@
   "images":{"binding":"IMAGES"},
   "d1_databases":[{"binding":"DB","database_name":"uradynamo-static-free-test","database_id":"5dd27e75-3971-42da-93ad-8347abae63c5","migrations_dir":"migrations"}],
   "r2_buckets":[{"binding":"MEDIA","bucket_name":"uradynamo-static-free-test","jurisdiction":"eu"}],
-  "queues":{"producers":[{"binding":"EMAIL_QUEUE","queue":"uradynamo-static-free-test"}],"consumers":[{"queue":"uradynamo-static-free-test","max_batch_size":10,"max_retries":5,"dead_letter_queue":"uradynamo-static-free-test-dlq"}]},
+  "queues":{"producers":[{"binding":"EMAIL_QUEUE","queue":"uradynamo-static-free-test"},{"binding":"PUBLICATION_QUEUE","queue":"uradynamo-publication-free-test"}],"consumers":[{"queue":"uradynamo-static-free-test","max_batch_size":10,"max_retries":5,"dead_letter_queue":"uradynamo-static-free-test-dlq"},{"queue":"uradynamo-publication-free-test","max_batch_size":1,"max_batch_timeout":1,"max_retries":5,"dead_letter_queue":"uradynamo-publication-free-test-dlq"}]},
   "triggers":{"crons":["* * * * *"]},
   "vars":{"APP_BASE_URL":"https://uradynamo-static-free-test.t3jato02.workers.dev","PUBLICATION_PROJECT":"uradynamo-cms-free-test","PUBLICATION_ENABLED":"1","PUBLICATION_MONTHLY_BUDGET":"450"},
   "observability":{"enabled":true}

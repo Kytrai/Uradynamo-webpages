@@ -8,20 +8,22 @@ export type ContentRow = { key: string; draft: string; published_value: string |
 // Definitions are immutable. Reusing their validators preserves all transforms
 // and sanitization while avoiding rebuilding a large Zod tree on every read.
 const schemas = new Map<string, ReturnType<typeof contentSchema>>();
-// Keep only the latest validated public value per known page, not drafts or an
-// unbounded history. D1 is still read on every request: publication is immediate.
-const published = new Map<string, { raw: string | null; content: Record<string, unknown> }>();
+// Keep one validated value per known page and mode, never an unbounded history.
+// D1 is still read on every request; raw equality is required before reuse.
+// Draft responses remain behind the existing live session checks.
+const validated = new Map<string, { raw: string | null; content: Record<string, unknown> }>();
 export async function loadContent(db: D1Database, key: string, draft = false) {
   const def = getPageDefinition(key);
   if (!def) throw new ApiError('not_found',404);
   const row = await first<ContentRow>(db,'SELECT * FROM content_entries WHERE key = ?',key);
   const value = (draft ? row?.draft : row?.published_value) || null;
   let content: Record<string, unknown>;
-  const previous = draft ? undefined : published.get(key);
+  const cacheKey=(draft?'draft:':'published:')+key;
+  const previous = validated.get(cacheKey);
   if (previous && previous.raw === value) content = structuredClone(previous.content);
   else {
     content = validateContent(key,value ? JSON.parse(value) : def.defaults);
-    if (!draft) published.set(key, { raw: value, content: structuredClone(content) });
+    validated.set(cacheKey, { raw: value, content: structuredClone(content) });
   }
   return { content,version:row?.version ?? 0,row };
 }

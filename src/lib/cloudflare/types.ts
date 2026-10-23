@@ -1,4 +1,5 @@
 export interface CloudflareEnv {
+  PUBLICATION_QUEUE?: Queue<{publicationId:string}>;
   PUBLICATION_CODE_SHA?: string;
   PUBLICATION_PROJECT?: string;
   PUBLICATION_HOOK?: string;

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { buttonClass } from "@/components/ui/ButtonLink";
 import { csrfToken, setCsrfToken } from "@/lib/cloudflare/client";
@@ -34,7 +33,6 @@ const fmt = (ms: number) =>
 
 /** Change the signed-in admin's sign-in email and password. */
 export function AccountSettings() {
-  const router = useRouter();
   const ids = { email: useId(), current: useId(), next: useId(), repeat: useId(), rules: useId() };
   const [account, setAccount] = useState<Account | null>(null);
   const [email, setEmail] = useState("");
@@ -97,6 +95,9 @@ export function AccountSettings() {
         return;
       }
       const wasForced = account!.mustChangePassword;
+      // A credential change rotates the session. Discard cached restricted
+      // router/shell state before opening the newly authorized admin pages.
+      if(wasForced){window.location.assign(new URL("/admin",window.location.origin).href);return;}
       setCurrent("");
       setNext("");
       setRepeat("");
@@ -105,10 +106,6 @@ export function AccountSettings() {
         ok: true,
         text: `Tallennettu.${data.passwordChanged ? " Salasana on vaihdettu." : ""} Muut kirjautumiset on kirjattu ulos. Kirjaudu jatkossa osoitteella ${data.email}.`,
       });
-      if (wasForced) {
-        router.push("/admin");
-        router.refresh();
-      }
     } catch {
       setStatus({ ok: false, text: "Yhteysvirhe. Tarkista verkkoyhteys ja yritä uudelleen." });
     } finally {

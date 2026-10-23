@@ -29,7 +29,10 @@ revocation, expiry and mandatory password changes before every HTML/RSC shell
 response. Shells contain no personal data; authenticated APIs load it afterward.
 Draft preview uses the same visual components and sanitization in the browser,
 with the selected draft and other pages' published data. The Next adapter is
-initialized lazily only for legacy/local rendering and unmatched routes. Custom
+initialized lazily only for legacy/local rendering. Publication-mode metadata
+and unmatched routes use packaged static assets too; missing artifacts fail
+closed. The packaged 404 uses the same UI/footer components and build settings
+defaults, without reading live CMS data. Custom
 publication/cron fetches retain the platform fetch instead of Next's patched
 request-context fetch. API HTTP failure codes are recorded without secret URLs.
 
@@ -41,9 +44,11 @@ The builder signs the manifest with HMAC-SHA256 using its scoped publication
 secret. The dispatcher verifies that signature, the approved code SHA,
 snapshot digest, route list and all 22 HTML/RSC hashes before atomically advancing
 the active pointer. Verification stores a durable cursor in migration 0008 and
-checks two files per minute after authenticating the manifest. This keeps a tick
-bounded instead of hashing all 22 artifacts in one Free invocation. Expect about
-12 minutes of verification after deployment; the old publication stays active.
+hands each file to a dedicated single-message Queue consumer after authenticating
+the manifest. Each invocation checks one file and atomically advances the cursor;
+redelivery cannot skip files. The minute dispatcher recovers a lost continuation.
+The old publication stays active until all files pass. Without the Queue binding,
+the local test fallback checks two files per minute; it is not Free-qualified.
 A late older build cannot move that pointer backwards.
 The previous successful pointer and its media remain available. An unpinned
 HTML request can use the previous artifact on a server/network failure. An open
@@ -76,7 +81,11 @@ and the application budget reduced accordingly. A five-minute publication SLA
 is not guaranteed. See [Pages limits](https://developers.cloudflare.com/pages/platform/limits/).
 
 The Worker proxies public artifacts, so these public requests still consume its
-Free request and D1 read quotas. This is not unlimited hosting. Historical
+Free request and D1 read quotas. A normal verification uses 22 small Queue
+messages (about 66 operations); retries and minute recovery add operations.
+Monitor the shared account budget of 10,000 Queue operations/day, including
+booking email traffic. See [Queues pricing](https://developers.cloudflare.com/queues/platform/pricing/).
+This is not unlimited hosting. Historical
 publication snapshots and retained R2 objects consume storage; retention and
 storage usage must be assessed before sustained operation. Do not delete media
 referenced by retained publication snapshots. The outbox recovery tick queues
@@ -89,7 +98,9 @@ Use only `wrangler.static-preview.jsonc` for this implementation's hosted tests:
 
 - Worker: `uradynamo-static-free-test`.
 - D1: `uradynamo-static-free-test`, `5dd27e75-3971-42da-93ad-8347abae63c5`.
-- R2 and Queue: `uradynamo-static-free-test`; DLQ has suffix `-dlq`.
+- R2 and email Queue: `uradynamo-static-free-test`; DLQ has suffix `-dlq`.
+- Publication Queue: `uradynamo-publication-free-test`, batch size one; separate DLQ
+  `uradynamo-publication-free-test-dlq`. No email Queue configuration is changed.
 - Pages: `uradynamo-cms-free-test`; its dedicated Git branch is the development
   branch above; automatic production and preview Git builds are disabled.
 
@@ -101,7 +112,7 @@ those credentials must not be copied into the publisher.
 
 Required Worker settings: `PUBLICATION_CODE_SHA` (full tested SHA),
 `PUBLICATION_PROJECT`, `PUBLICATION_ENABLED`, optional
-`PUBLICATION_MONTHLY_BUDGET`; secrets `PUBLICATION_HOOK`,
+`PUBLICATION_MONTHLY_BUDGET`; required hosted binding `PUBLICATION_QUEUE`; secrets `PUBLICATION_HOOK`,
 `PUBLICATION_BUILD_SECRET`.
 Pages build command: `node scripts/pages-publication-build.mjs`; output:
 `.pages-publication`. Pages build variables: `PUBLICATION_WORKER_ORIGIN`,

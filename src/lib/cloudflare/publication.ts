@@ -46,6 +46,37 @@ async function signedManifest(env:CloudflareEnv,manifest:Manifest){
   return crypto.subtle.verify('HMAC',key,signature,enc.encode(payload));
 }
 
+type Verification={deployment_url:string;manifest_json:string;next_file:number};
+async function verifyArtifactSlice(env:CloudflareEnv,busy:Publication,progress:Verification,now:number,fetcher:typeof fetch,count:number){
+  // A durable compare-and-swap cursor makes redelivery and overlap harmless.
+  const base=busy.deployment_url;if(!base||!validDeployment(env,base))throw new Error('artifact_invalid');
+  const files=JSON.parse(progress.manifest_json) as [string,string][];
+  const end=Math.min(files.length,progress.next_file+count);
+  for(const [file,hash] of files.slice(progress.next_file,end)){
+    const probe=await fetcher(`${base.replace(/\/$/,'')}/${file}`,{signal:AbortSignal.timeout(10_000),redirect:'manual'});
+    if(!probe.ok)throw new Error('artifact_invalid');
+    const text=await probe.text();if(!text||await sha256(text)!==hash)throw new Error('artifact_invalid');
+  }
+  const advanced=await env.DB.prepare('UPDATE publication_verifications SET next_file=? WHERE publication_id=? AND deployment_url=? AND next_file=?').bind(end,busy.id,busy.deployment_url,progress.next_file).run();
+  if(advanced.meta.changes!==1)return;
+  if(end<files.length){if(env.PUBLICATION_QUEUE)await env.PUBLICATION_QUEUE.send({publicationId:busy.id});return;}
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO publication_active(singleton,sequence,activated_at) VALUES(1,?,?)
+      ON CONFLICT(singleton) DO UPDATE SET previous_sequence=publication_active.sequence,sequence=excluded.sequence,activated_at=excluded.activated_at WHERE publication_active.sequence<excluded.sequence`).bind(busy.sequence,now),
+    env.DB.prepare("UPDATE content_publications SET state='published',error_code=NULL,updated_at=? WHERE id=?").bind(now,busy.id),
+  ]);return;
+}
+/** Dedicated single-message consumer: one immutable file per invocation. */
+export async function verifyPublicationMessage(env:CloudflareEnv,id:string,now=Date.now(),fetcher:typeof fetch=fetch){
+  const busy=await first<Publication>(env.DB,"SELECT * FROM content_publications WHERE id=? AND state='verifying'",id);
+  if(!busy)return;
+  if(now-busy.updated_at>22*60_000)return retry(env,busy,'build_timeout',now);
+  const progress=await first<Verification>(env.DB,'SELECT deployment_url,manifest_json,next_file FROM publication_verifications WHERE publication_id=?',id);
+  if(!progress||progress.deployment_url!==busy.deployment_url)return;
+  try{await verifyArtifactSlice(env,busy,progress,now,fetcher,1);}
+  catch(error){if(error instanceof Error&&error.message==='artifact_invalid')await retry(env,busy,'artifact_invalid',now);else throw error;}
+}
+
 /** One bounded dispatcher tick. Never renders HTML or invokes Next. */
 export async function dispatchPublication(env:CloudflareEnv,now=Date.now(),fetcher:typeof fetch=fetch) {
   if(!publicationConfigured(env)||!env.PUBLICATION_PROJECT||!env.PUBLICATION_HOOK||!env.PUBLICATION_BUILD_SECRET)return;
@@ -67,25 +98,11 @@ export async function dispatchPublication(env:CloudflareEnv,now=Date.now(),fetch
           if(files.some(file=>!/^[a-f0-9]{64}$/.test(manifest.files?.[file]??'')))throw new Error('artifact_invalid');
           await env.DB.prepare(`INSERT INTO publication_verifications(publication_id,deployment_url,manifest_json) VALUES(?,?,?)
             ON CONFLICT(publication_id) DO UPDATE SET deployment_url=excluded.deployment_url,manifest_json=excluded.manifest_json,next_file=0 WHERE publication_verifications.deployment_url!=excluded.deployment_url`).bind(busy.id,busy.deployment_url,JSON.stringify(files.map(file=>[file,manifest.files[file]]))).run();
+          if(env.PUBLICATION_QUEUE)await env.PUBLICATION_QUEUE.send({publicationId:busy.id});
           return;
         }
-        // Two immutable files per tick. Progress survives isolate eviction and
-        // overlapping ticks cannot skip a file. Keep the old active pointer
-        // throughout verification; never trade integrity for a CPU shortcut.
-        const files=JSON.parse(progress.manifest_json) as [string,string][];
-        const end=Math.min(files.length,progress.next_file+2);
-        for(const [file,hash] of files.slice(progress.next_file,end)){
-          const probe=await fetcher(`${busy.deployment_url.replace(/\/$/,'')}/${file}`,{signal:AbortSignal.timeout(10_000),redirect:'manual'});
-          if(!probe.ok)throw new Error('artifact_invalid');
-          const text=await probe.text();if(!text||await sha256(text)!==hash)throw new Error('artifact_invalid');
-        }
-        await env.DB.prepare('UPDATE publication_verifications SET next_file=? WHERE publication_id=? AND deployment_url=? AND next_file=?').bind(end,busy.id,busy.deployment_url,progress.next_file).run();
-        if(end<files.length)return;
-        await env.DB.batch([
-          env.DB.prepare(`INSERT INTO publication_active(singleton,sequence,activated_at) VALUES(1,?,?)
-            ON CONFLICT(singleton) DO UPDATE SET previous_sequence=publication_active.sequence,sequence=excluded.sequence,activated_at=excluded.activated_at WHERE publication_active.sequence<excluded.sequence`).bind(busy.sequence,now),
-          env.DB.prepare("UPDATE content_publications SET state='published',error_code=NULL,updated_at=? WHERE id=?").bind(now,busy.id),
-        ]);return;
+        if(env.PUBLICATION_QUEUE){await env.PUBLICATION_QUEUE.send({publicationId:busy.id});return;}
+        return await verifyArtifactSlice(env,busy,progress,now,fetcher,2);
       }
       // Build and verification each have a bounded 22-minute lease. Cursor
       // progress does not extend the verification lease indefinitely.

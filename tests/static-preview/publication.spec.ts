@@ -29,3 +29,14 @@ test('authenticated calendar and draft preview load through protected static she
   const preview=await page.goto('/admin/esikatselu/etusivu');expect(preview!.status()).toBe(200);await expect(page.getByRole('heading',{level:1})).toBeVisible();await expect(page.getByText(/luonnos, ei vielä julkaistu/)).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('metadata and missing pages use complete static artifacts',async({page,request})=>{
+  for(const [path,type] of [['/sitemap.xml','application/xml'],['/icon.svg','image/svg+xml'],['/opengraph-image','image/png']]){
+    const response=await request.get(path);expect(response.status()).toBe(200);expect(response.headers()['content-type']).toContain(type);
+  }
+  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+  const response=await page.goto('/isolated-readiness-missing-page');expect(response!.status()).toBe(404);
+  await expect(page.getByRole('heading',{name:'Sivua ei l?ytynyt.',exact:true})).toBeVisible();
+  await expect(page.locator('footer').getByRole('link',{name:/^Kytrai Oy/})).toHaveAttribute('href','https://kytrai.fi');
+  expect(errors).toEqual([]);
+});

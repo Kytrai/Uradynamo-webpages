@@ -57,13 +57,13 @@ tail.stdout.on('data', chunk => {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const from = new Date(Date.now()+7*86400000).toISOString().slice(0,10);
 const to = new Date(Date.now()+34*86400000).toISOString().slice(0,10);
-let routes = ['/', '/ura-ja-osaaminen', '/fysioterapia-ja-toimintakyky', '/ajanvaraus', '/yhteystiedot', '/admin/login', '/admin/kalenteri', '/api/config', '/api/booking/services', '/api/admin/session',
+let routes = ['/sitemap.xml','/robots.txt','/icon.svg','/opengraph-image','/isolated-readiness-missing-page','/', '/ura-ja-osaaminen', '/fysioterapia-ja-toimintakyky', '/ajanvaraus', '/yhteystiedot', '/admin/login', '/admin/kalenteri', '/api/config', '/api/booking/services', '/api/admin/session',
   `/api/booking/availability?service=fysioterapia&from=${from}&to=${from}`,
   `/api/booking/availability?service=fysioterapia&from=${from}&to=${to}`];
 if (phase.endsWith('-availability')) routes = routes.filter(p => p.startsWith('/api/booking/availability?'));
 if (session) routes.push('/admin/tili','/admin/esikatselu/etusivu','/api/admin/bookings?filter=upcoming','/api/admin/content?key=etusivu','/api/admin/publications');
 const requests = [];
-const expectedStatus = path => !session&&path === '/admin/kalenteri' ? 307 : !session&&path === '/api/admin/session' ? 401 : 200;
+const expectedStatus = path => path==='/isolated-readiness-missing-page'?404:!session&&path === '/admin/kalenteri' ? 307 : !session&&path === '/api/admin/session' ? 401 : 200;
 const levels = load ? [1,5,10] : [1];
 const samples=load?10:5;
 const plannedRequests = routes.length*samples*levels.length;

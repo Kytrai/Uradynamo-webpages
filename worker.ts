@@ -8,7 +8,8 @@ import type { CloudflareEnv } from './src/lib/cloudflare/types';
 import { SECURITY_CSP } from './src/lib/cloudflare/headers';
 import { serveMedia } from './src/lib/cloudflare/media-route';
 import { hostPolicy } from './src/lib/cloudflare/host-policy';
-import { dispatchPublication, servePublication } from './src/lib/cloudflare/publication';
+import { dispatchPublication, verifyPublicationMessage, servePublication } from './src/lib/cloudflare/publication';
+import {serveStaticPublicFallback} from './src/lib/cloudflare/public-static-fallback';
 import { serveStaticAdmin } from './src/lib/cloudflare/admin-static';
 // Next patches global fetch during rendering. Custom cron/proxy operations must
 // retain the platform fetch instead of inheriting a Next request/cache context.
@@ -50,7 +51,7 @@ const worker = {
       }
       // A packaging defect must fail visibly; never silently start SSR here.
     }
-    else response = await serveStaticAdmin(request,env) ?? await servePublication(request,env,platformFetch) ?? await nextResponse(request,env,ctx);
+    else response = await serveStaticAdmin(request,env) ?? await servePublication(request,env,platformFetch) ?? await serveStaticPublicFallback(request,env) ?? await nextResponse(request,env,ctx);
     const result = new Response(response.body,response);
     result.headers.set('X-Content-Type-Options','nosniff');
     result.headers.set('Referrer-Policy','strict-origin-when-cross-origin');
@@ -62,9 +63,9 @@ const worker = {
     if (privatePath) result.headers.set('Cache-Control','no-store');
     return result;
   },
-  async queue(batch: MessageBatch<{outboxId:string}>,env: CloudflareEnv) {
+  async queue(batch: MessageBatch<{outboxId:string}|{publicationId:string}>,env: CloudflareEnv) {
     for (const message of batch.messages) {
-      try { await deliverOutbox(env,message.body.outboxId); message.ack(); }
+      try { if('publicationId' in message.body)await verifyPublicationMessage(env,message.body.publicationId,Date.now(),platformFetch);else await deliverOutbox(env,message.body.outboxId); message.ack(); }
       catch { message.retry({delaySeconds:60}); }
     }
   },

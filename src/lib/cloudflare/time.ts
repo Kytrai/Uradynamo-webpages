@@ -31,6 +31,10 @@ function nativeInstant(date: string, time: string): number | undefined {
     if (dateOffsets.size >= 128) dateOffsets.delete(dateOffsets.keys().next().value!);
     dateOffsets.set(date,offsets);
   }
+  // Helsinki has at most one offset transition in this 72-hour window in
+  // the supported modern range. Equal bracketing offsets cover the full day;
+  // transition days retain the candidate checks and reject semantics below.
+  if(offsets.length===1)return wall-offsets[0];
   // UTC instant + its actual IANA offset must equal the requested wall clock.
   // Check the offset directly, avoiding formatting six date/time fields for
   // every candidate slot. This is the same full roundtrip equality check.

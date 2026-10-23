@@ -242,6 +242,9 @@ describe('CMS and media',() => {
     await saveContent(env,'etusivu',changed,1,false,now);
     expect((await loadContent(env.DB,'etusivu')).content).toEqual(original);
     expect((await loadContent(env.DB,'etusivu',true)).content).toEqual(changed);
+    const draftReturned=(await loadContent(env.DB,'etusivu',true)).content;
+    (draftReturned.hero as {title:string}).title='Draft caller mutation';
+    expect((await loadContent(env.DB,'etusivu',true)).content).toEqual(changed);
     const returned = (await loadContent(env.DB,'etusivu')).content;
     (returned.hero as {title:string}).title = 'Caller mutation';
     expect((await loadContent(env.DB,'etusivu')).content).toEqual(original);
@@ -250,6 +253,8 @@ describe('CMS and media',() => {
     // Even a direct database corruption invalidates the cache and fails closed.
     await env.DB.prepare("UPDATE content_entries SET published_value = ? WHERE key = 'etusivu'").bind(JSON.stringify({hero:{title:'invalid\nmultiline'}})).run();
     await expect(loadContent(env.DB,'etusivu')).rejects.toMatchObject({code:'content_invalid'});
+    await env.DB.prepare("UPDATE content_entries SET draft = ? WHERE key = 'etusivu'").bind(JSON.stringify({hero:{title:'invalid\nmultiline'}})).run();
+    await expect(loadContent(env.DB,'etusivu',true)).rejects.toMatchObject({code:'content_invalid'});
   });
   it('rejects malformed content and unauthenticated edits',async () => {
     await expect(saveContent(env,'etusivu','<script>alert(1)</script>',0)).rejects.toMatchObject({code:'content_invalid'});
