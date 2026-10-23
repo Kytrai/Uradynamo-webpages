@@ -1,4 +1,5 @@
 export interface CloudflareEnv {
+  PASSWORD_CRYPTO?: { getByName(name: string): import('./password-service').PasswordCryptoRpc };
   PUBLICATION_CODE_SHA?: string;
   PUBLICATION_PROJECT?: string;
   PUBLICATION_HOOK?: string;

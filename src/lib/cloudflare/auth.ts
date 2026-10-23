@@ -1,7 +1,8 @@
 import { emailSchema } from '@/lib/validation';
 import { ApiError, emailConfigured, first, OWNER_RECIPIENT, randomToken, sha256, type CloudflareEnv } from './types';
 import { enqueueEntity, outboxStatement } from './booking';
-import { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from './password';
+import { passwordProblem } from './password';
+import { passwordService } from './password-service';
 
 export const SESSION_COOKIE = '__Host-uradynamo_session';
 const tokenPattern = /^[a-f0-9]{64}$/;
@@ -41,10 +42,10 @@ function newSession(env: CloudflareEnv, user: { id: string | null; email: string
 export async function passwordLogin(env: CloudflareEnv, email: string, password: string, now = Date.now()) {
   const user = await findUser(env, email);
   if (!user || (user.locked_until && user.locked_until > now)) {
-    await burnPasswordCheck(password);
+    await passwordService(env).burn(password);
     throw new ApiError('invalid_login', 401);
   }
-  if (!(await verifyPassword(password, user.password_hash))) {
+  if (!(await passwordService(env).verify(password, user.password_hash))) {
     const expired = user.locked_until !== null && user.locked_until <= now;
     const attempts = (expired ? 0 : user.failed_attempts) + 1;
     const lockedUntil = attempts >= LOGIN_LOCK.attempts ? now + LOGIN_LOCK.minutes * 60_000 : expired ? null : user.locked_until;
@@ -175,7 +176,7 @@ export async function updateAccount(env: CloudflareEnv, session: Session,
 
   if (user && session.auth_method === 'password') {
     const current = typeof input.currentPassword === 'string' ? input.currentPassword : '';
-    if (!current || !(await verifyPassword(current, user.password_hash))) {
+    if (!current || !(await passwordService(env).verify(current, user.password_hash))) {
       await audit(env, 'admin.account_wrong_password', user.id, now).run();
       throw new ApiError('wrong_password', 403);
     }
@@ -183,7 +184,7 @@ export async function updateAccount(env: CloudflareEnv, session: Session,
   if (newPassword) {
     const problem = passwordProblem(newPassword, email ?? session.email);
     if (problem) throw new ApiError(problem, 422);
-    if (user && (await verifyPassword(newPassword, user.password_hash))) throw new ApiError('password_reused', 422);
+    if (user && (await passwordService(env).verify(newPassword, user.password_hash))) throw new ApiError('password_reused', 422);
   }
   if (email) {
     const taken = await findUser(env, email);
@@ -191,7 +192,7 @@ export async function updateAccount(env: CloudflareEnv, session: Session,
   }
 
   const id = user?.id ?? crypto.randomUUID();
-  const hash = newPassword ? await hashPassword(newPassword) : null;
+  const hash = newPassword ? await passwordService(env).hash(newPassword) : null;
   const statements = [
     user
       ? env.DB.prepare(`UPDATE admin_users SET email = COALESCE(?,email),password_hash = COALESCE(?,password_hash),

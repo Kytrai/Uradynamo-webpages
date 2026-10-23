@@ -31,6 +31,11 @@ function nativeInstant(date: string, time: string): number | undefined {
     if (dateOffsets.size >= 128) dateOffsets.delete(dateOffsets.keys().next().value!);
     dateOffsets.set(date,offsets);
   }
+  // Helsinki's post-1970 IANA rules never have two offset transitions within
+  // 72 hours. Equal offsets on both sides therefore cover the whole local day:
+  // all its minute values have exactly one inverse. Transition-adjacent days
+  // keep the individual IANA roundtrip below, including gap/fold rejection.
+  if(offsets.length===1)return wall-offsets[0];
   // UTC instant + its actual IANA offset must equal the requested wall clock.
   // Check the offset directly, avoiding formatting six date/time fields for
   // every candidate slot. This is the same full roundtrip equality check.

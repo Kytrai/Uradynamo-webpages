@@ -36,3 +36,15 @@ it('retains strict invalid-date rejection and Temporal fallback outside the mode
     expect(localInstant(date,time)).toBe(Temporal.PlainDateTime.from(`${date}T${time}`).toZonedDateTime(TIMEZONE,{disambiguation:'reject'}).epochMilliseconds);
   }
 });
+
+it('matches Temporal for every quarter-hour on ordinary and transition-adjacent Helsinki days',()=>{
+ for(const date of ['1970-01-01','1981-03-28','1981-03-29','1981-03-30','1995-09-23','1995-09-24','2026-07-15','2026-10-24','2026-10-25','2026-10-26','2027-03-28','2100-12-31']){
+  for(let m=0;m<1440;m+=15){
+   const time=`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
+   let expected:number;
+   try{expected=Temporal.PlainDateTime.from(`${date}T${time}`).toZonedDateTime(TIMEZONE,{disambiguation:'reject'}).epochMilliseconds;}
+   catch{expect(()=>localInstant(date,time)).toThrow();continue;}
+   expect(localInstant(date,time),`${date} ${time}`).toBe(expected);
+  }
+ }
+});

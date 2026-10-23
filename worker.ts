@@ -11,6 +11,7 @@ import { serveMedia } from './src/lib/cloudflare/media-route';
 import { hostPolicy } from './src/lib/cloudflare/host-policy';
 import { dispatchPublication, servePublication } from './src/lib/cloudflare/publication';
 import { serveAdminPage } from './src/lib/cloudflare/admin-pages';
+export { PasswordCrypto } from './src/lib/cloudflare/password-crypto';
 
 const worker = {
   async fetch(request: Request,env: CloudflareEnv,ctx: ExecutionContext) {

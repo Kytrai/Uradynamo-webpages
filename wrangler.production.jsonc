@@ -6,6 +6,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "uradynamo-webpages",
   "main": "worker.ts",
+  "durable_objects": { "bindings": [{ "name": "PASSWORD_CRYPTO", "class_name": "PasswordCrypto" }] },
+  "migrations": [{ "tag": "password-crypto-v1", "new_sqlite_classes": ["PasswordCrypto"] }],
   "account_id": "16945ab3a63add670c69246f14f317a5",
   "workers_dev": true,
   "preview_urls": false,

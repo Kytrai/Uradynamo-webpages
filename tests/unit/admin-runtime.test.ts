@@ -20,14 +20,16 @@ const sentEmails: { to: string[]; text: string }[] = [];
 
 async function bundle() {
   const result = await build({stdin:{contents:`import {handleApi} from './src/lib/cloudflare/api'; import {deliverOutbox} from './src/lib/cloudflare/outbox';
+    export {PasswordCrypto} from './src/lib/cloudflare/password-crypto';
     export default {fetch:handleApi,async queue(batch,env) {for (const message of batch.messages) {await deliverOutbox(env,message.body.outboxId);message.ack();}}};`,
-    resolveDir:process.cwd(),loader:'ts'},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*'],tsconfig:'tsconfig.json'});
+    resolveDir:process.cwd(),loader:'ts'},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',external:['node:*','cloudflare:*'],tsconfig:'tsconfig.json'});
   return result.outputFiles[0].text;
 }
 
 async function start(script: string, bindings: Record<string,string>, queue: string) {
   const mf = new Miniflare(convertV4MiniflareOptions({modules:true,script,compatibilityDate:'2026-10-06',compatibilityFlags:['nodejs_compat'],
     d1Databases:['DB'],r2Buckets:['MEDIA'],bindings,
+    durableObjects:{PASSWORD_CRYPTO:{className:'PasswordCrypto',useSQLite:true}},
     queueProducers:{EMAIL_QUEUE:queue},queueConsumers:{[queue]:{maxBatchSize:1,maxBatchTimeout:0}},
     outboundService:async request => {
       if (new URL(request.url).hostname === 'api.resend.com') {

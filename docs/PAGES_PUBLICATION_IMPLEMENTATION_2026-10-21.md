@@ -1,5 +1,13 @@
 # Pages Free -julkaisupolku: toteutus ja todennus
 
+## 23.10.2026 jatkokehityksen tilapäivitys
+
+Uudempi julkisten sivujen kuormituskoe sai kaikki 60/60 CPU-näytettä: 0–5 ms, myös viidellä rinnakkaisella pyynnöllä, ei Error 1102 -virheitä. Ehdokkaan 9d2b16a suojatut admin-API:t läpäisivät 50/50 näytteellä (enintään 6 ms); CMS-sisällön kylmä haku laski 53 ms:stä 2 ms:iin. Saatavuushaussa oli edelleen 12 ms:n näyte. Uudempi offset-laskennan optimointi läpäisi neljä Temporal-vastaavuustestiä, mutta etämittaus on uusittava. RC-ajastus on palautettu viiden minuutin väliin.
+
+Omistaja hyväksyi erikseen SQLite Durable Objects Free -salasanalaskennan. Kehitysmuutos siirtää vain PBKDF2-tarkistukset, hajautuksen ja tuntemattoman käyttäjän ajoitustasauksen yksityiseen RPC-kutsuun. Kierrosmäärä säilyy 100 000:ssa. Salasanoja ei tallenneta DO:hon eikä sille ole julkista HTTP-reittiä. Puuttuva sidonta ja kiintiö-/RPC-virhe estävät operaation 503-vastauksella ilman paikallista raskasta varalaskentaa. D1-istunnot, lukitukset, Turnstile ja käyttöoikeudet säilyvät. Ensimmäiset RPC- ja workerd-kirjautumisregressiot: 35/35 PASS. Uuden toteutuksen preview-CPU, koko testisarja ja E2E ovat vielä kesken.
+
+Next 16.4.1:n CI läpäisi 348 testiä, mutta readiness paljasti vanhan OpenNext 1.20.8:n SSR-yhteensopivuusongelman. Kehityshaaran OpenNext 1.20.13 -päivitys ja glob-tietoturvakorjaus odottavat koko build-/regressiohyväksyntää. Tuotantojulkaisun valmius pysyy **EI VALMIS**; tuotantoa, DNS:ää tai laskutusta ei muuteta. Aiemmat tilannekuvat alla ovat historiallisia.
+
 ## Uusin todennus 23.10.2026
 
 Kehitysversion `9565c6b` CI ja koko readiness-ajo ovat PASS: 347 yksikkö-/integraatiotestiä, 220 julkista selainkoetta, 19 ajanvarauskoetta ja 26 admin-koetta. Tyypitys, lint, riippuvuuksien tietoturvaportti, migraatio-/kilpailutilanteet ja Lighthouse-budjetit (20 mobiili- ja 20 työpöytäajoa) läpäistiin. Testimatriisin olemassa olevat laitekohtaiset ohitukset olivat 1/15/13; niitä ei lisätty virheiden peittämiseksi. Kolme aiempaa selainregressiota eivät toistu Linux-ajossa.

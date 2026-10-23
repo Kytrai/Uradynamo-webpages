@@ -4,6 +4,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   resolve: {
     alias: {
+      'cloudflare:workers': path.resolve(import.meta.dirname, 'tests/unit/stubs/cloudflare-workers.ts'),
       "@": path.resolve(import.meta.dirname, "src"),
       // server-only throws outside React Server Components; tests run in Node.
       "server-only": path.resolve(import.meta.dirname, "tests/unit/server-only-stub.ts"),
