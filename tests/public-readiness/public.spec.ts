@@ -20,6 +20,18 @@ const paths = [
   "/tietosuoja", "/ajanvarausehdot",
 ] as const;
 
+test('contact form is present before JavaScript hydration',async({browser,baseURL})=>{
+  const context=await browser.newContext({baseURL,javaScriptEnabled:false});
+  try{
+    const page=await context.newPage();
+    await page.goto('/yhteystiedot');
+    for(const id of ['contact-name','contact-email','contact-phone','contact-message'])
+      await expect(page.locator(`#${id}`)).toBeVisible();
+    // Rendering fields never bypasses the live Turnstile submission gate.
+    await expect(page.getByRole('button',{name:'Lähetä viesti'})).toBeDisabled();
+  }finally{await context.close();}
+});
+
 for (const path of paths) {
   test(`public rendering, metadata and accessibility: ${path}`, async ({ page, browserName }, testInfo) => {
     const errors: string[] = [];

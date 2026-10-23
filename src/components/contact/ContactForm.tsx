@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import {useSearchParams} from 'next/navigation';
 import { buttonClass } from "@/components/ui/ButtonLink";
 import { Field } from "@/components/ui/Field";
@@ -18,9 +18,17 @@ const prompts: Record<Topic, string> = {
 
 type Texts = { formNote: string; successTitle: string; successText: string };
 
-export function ContactForm({ topic: initialTopic, texts }: { topic?: Topic; texts: Texts }) {
+/** Keep the query-dependent boundary invisible so the complete form is present
+ * in static HTML. Suspending the entire form shifts the desktop page on hydrate. */
+function QueryTopic({onTopic}:{onTopic:(topic:Topic|undefined)=>void}) {
   const query=useSearchParams().get('aihe');
-  const topic=initialTopic ?? (['koulutus','ryhma','yleinen'].includes(query ?? '')?query as Topic:undefined);
+  useEffect(()=>{onTopic(['koulutus','ryhma','yleinen'].includes(query??'')?query as Topic:undefined);},[query,onTopic]);
+  return null;
+}
+
+export function ContactForm({ topic: initialTopic, texts }: { topic?: Topic; texts: Texts }) {
+  const [queryTopic,setQueryTopic]=useState<Topic|undefined>();
+  const topic=initialTopic??queryTopic;
   const [values, setValues] = useState({ name: "", email: "", phone: "", message: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<Status>("idle");
@@ -105,6 +113,7 @@ export function ContactForm({ topic: initialTopic, texts }: { topic?: Topic; tex
 
   return (
     <form noValidate onSubmit={onSubmit} className="grid gap-6" aria-describedby="contact-required-note">
+      <Suspense fallback={null}><QueryTopic onTopic={setQueryTopic}/></Suspense>
       <p id="contact-required-note" className="text-sm text-ink-soft">
         {texts.formNote}
       </p>

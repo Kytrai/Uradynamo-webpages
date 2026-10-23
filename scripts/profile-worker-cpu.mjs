@@ -14,8 +14,14 @@ if (!/^[a-z0-9-]+$/.test(phase)) throw new Error('Invalid phase');
 // real-time log stream's throughput. No probabilistic sampling is requested.
 // Missing events still fail completeness; they are never treated as zero CPU.
 const tail = spawn(process.execPath, [join(dirname(require.resolve('wrangler/package.json')), 'bin/wrangler.js'), 'tail', 'uradynamo-rc-preview', '--format', 'json', '--header', `X-CPU-Audit:${tag}`], { env: process.env });
-let buffer = '', events = [], tailReady=false, tailReadinessProbes=0;
-tail.stderr.on('data', () => {});
+let buffer = '', events = [], tailReady=false, tailReadinessProbes=0, headerFallbacks=0;
+const diagnostics={sampling:0,reconnect:0,other:0};
+tail.stderr.on('data', chunk => {
+  const message=String(chunk);
+  if(/sampl|limit|drop/i.test(message))diagnostics.sampling++;
+  else if(/connect|socket|retry/i.test(message))diagnostics.reconnect++;
+  else diagnostics.other++;
+});
 tail.stdout.on('data', chunk => {
   buffer += chunk;
   // CLI JSON events are formatted on multiple lines. Only parse complete objects.
@@ -33,8 +39,11 @@ tail.stdout.on('data', chunk => {
     try {
       const e = JSON.parse(buffer.slice(start, end + 1));
       const url = new URL(e.event?.request?.url ?? base);
-      if (url.searchParams.get('cpu_audit') === tag) {
-        const sample = url.searchParams.get('sample');
+      const headers=e.event?.request?.headers??{};
+      const header=name=>Object.entries(headers).find(([key])=>key.toLowerCase()===name)?.[1];
+      if (url.searchParams.get('cpu_audit') === tag || header('x-cpu-audit')===tag) {
+        const sample = url.searchParams.get('sample')??header('x-cpu-audit-sample');
+        if(url.searchParams.get('cpu_audit')!==tag)headerFallbacks++;
         url.searchParams.delete('cpu_audit'); url.searchParams.delete('sample');
         const row = { path: url.pathname + url.search, sample, cpuMs: e.cpuTime,
           wallMs: e.wallTime, outcome: e.outcome, status: e.event?.response?.status, version: e.scriptVersion?.id };
@@ -53,6 +62,10 @@ let routes = ['/', '/ura-ja-osaaminen', '/fysioterapia-ja-toimintakyky', '/ajanv
   `/api/booking/availability?service=fysioterapia&from=${from}&to=${to}`];
 if (phase.endsWith('-availability')) routes = routes.filter(p => p.startsWith('/api/booking/availability?'));
 if (load) routes = routes.filter(p => !p.startsWith('/api/') && p !== '/admin/kalenteri');
+if(process.env.CPU_AUDIT_PATH){
+  routes=routes.filter(path=>path===process.env.CPU_AUDIT_PATH);
+  if(routes.length!==1){tail.kill();throw Error('Requested audit route is not allowlisted');}
+}
 const requests = [];
 const expectedStatus = path => path === '/admin/kalenteri' ? 307 : path === '/api/admin/session' ? 401 : 200;
 const levels = load ? [1,5] : [1];
@@ -63,7 +76,7 @@ try {
     if (tail.exitCode !== null) throw new Error(`Tail exited before measurement (${tail.exitCode})`);
     const probe=new URL('/api/health',base);probe.searchParams.set('cpu_audit',tag);probe.searchParams.set('sample','ready');
     tailReadinessProbes++;
-    try{const response=await fetch(probe,{headers:{'X-CPU-Audit':tag},signal:AbortSignal.timeout(5000)});await response.body?.cancel();}catch{/* Retry readiness, never infer CPU from a missing event. */}
+    try{const response=await fetch(probe,{headers:{'X-CPU-Audit':tag,'X-CPU-Audit-Sample':'ready'},signal:AbortSignal.timeout(5000)});await response.body?.cancel();}catch{/* Retry readiness, never infer CPU from a missing event. */}
     await sleep(1000);
   }
   if(!tailReady)throw new Error('Tail readiness was not confirmed');
@@ -72,7 +85,7 @@ try {
     const sample = index+(concurrency === 5 ? 5 : 0);
     const url = new URL(path, base); url.searchParams.set('cpu_audit', tag); url.searchParams.set('sample', String(sample));
     try {
-      const r = await fetch(url, { headers:{'X-CPU-Audit':tag},redirect: 'manual', signal: AbortSignal.timeout(15000) });
+      const r = await fetch(url, { headers:{'X-CPU-Audit':tag,'X-CPU-Audit-Sample':String(sample)},redirect: 'manual', signal: AbortSignal.timeout(15000) });
       const body = await r.text();
       requests.push({ path, sample, concurrency, status: r.status, error1102: r.status >= 500 && body.includes('1102') });
     } catch { requests.push({ path, sample, status: 'network' }); }
@@ -84,7 +97,7 @@ try {
   }
   // Tail delivery can lag the HTTP response, particularly after a concurrent
   // burst. Wait for coverage, rather than declaring a missing sample zero CPU.
-  const flushDeadline=Date.now()+30_000;
+  const flushDeadline=Date.now()+45_000;
   while(events.length<requests.length&&Date.now()<flushDeadline)await sleep(1000);
 } finally { tail.kill(); }
 const keys = new Set(events.map(e=>`${e.path}#${e.sample}`));
@@ -96,7 +109,7 @@ const pass = complete && requests.length === plannedRequests && versions.length 
 const result = { at: new Date().toISOString(), phase, base, requests, events, plannedRequests, pass,
   maxCpuMsExclusive:10, versions,
   note: 'Admin HTML is unauthenticated redirect only; authenticated admin CPU is not established.',
-  complete,tailReadinessProbes };
+  complete,tailReadinessProbes,headerFallbacks,diagnostics };
 await mkdir('test-results/cpu', { recursive: true });
 await writeFile(`test-results/cpu/${phase}.json`, JSON.stringify(result, null, 2));
 console.log(`WORKERS_FREE_CPU=${pass ? 'PASS' : 'FAIL'}`);

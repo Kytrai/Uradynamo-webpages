@@ -22,10 +22,10 @@ test('draft preview loads fresh selected draft and published surrounding content
     await route.fulfill({response,json:body});
   });
   await page.goto('/admin/esikatselu/etusivu');
-  await expect(page.getByRole('heading',{level:1,name:'Tuore luonnos 1'})).toBeVisible();
+  await expect(page.getByRole('heading',{level:1,name:/^Tuore luonnos 1(?:\s|$)/})).toBeVisible();
   await expect(page.getByRole('link',{name:'Takaisin muokkaukseen'})).toHaveAttribute('href','/admin/sisalto/etusivu');
   await page.reload();
-  await expect(page.getByRole('heading',{level:1,name:'Tuore luonnos 2'})).toBeVisible();
+  await expect(page.getByRole('heading',{level:1,name:/^Tuore luonnos 2(?:\s|$)/})).toBeVisible();
   expect(surrounding.length).toBeGreaterThan(0);
   expect(surrounding.every(mode=>mode==='published')).toBeTruthy();
   expect(errors).toEqual([]);

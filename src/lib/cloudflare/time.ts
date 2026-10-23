@@ -16,6 +16,11 @@ function parts(instant: number) {
   const values = Object.fromEntries(helsinki.formatToParts(instant).map(p => [p.type,p.value]));
   return {date:`${values.year}-${values.month}-${values.day}`,time:`${values.hour}:${values.minute}`,offset:values.timeZoneName};
 }
+// Intl initializes timezone-formatting internals lazily. Prepare them during
+// isolate startup using a fixed public instant, not the first booking request.
+// No current date, availability, user input or D1 result is cached here.
+parts(0);
+offsetAt(0);
 function nativeInstant(date: string, time: string): number | undefined {
   // Keep Temporal as the canonical fallback for historical/far-future dates,
   // extended ISO syntax and sub-minute values. Booking uses modern HH:mm values.
