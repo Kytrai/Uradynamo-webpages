@@ -23,7 +23,7 @@ const load = phase.endsWith('-load');
 if (!/^[a-z0-9-]+$/.test(phase)) throw new Error('Invalid phase');
 // Wrangler excludes endpoints 0 and 1; near-total sampling still requires an
 // explicit completeness check (missing events must never be treated as 0 ms).
-const tail = spawn(process.execPath, [join(dirname(require.resolve('wrangler/package.json')), 'bin/wrangler.js'), 'tail', target, '--format', 'json', '--sampling-rate', '0.99999'], { env: process.env });
+const tail = spawn(process.execPath, [join(dirname(require.resolve('wrangler/package.json')), 'bin/wrangler.js'), 'tail', target, '--format', 'json', '--sampling-rate', '0.99999', '--header', `x-cpu-audit:${tag}`], { env: process.env });
 let buffer = '', events = [];
 tail.stderr.on('data', () => {});
 tail.stdout.on('data', chunk => {
@@ -75,7 +75,7 @@ try {
     const sample = `${concurrency}-${index}`;
     const url = new URL(path, base); url.searchParams.set('cpu_audit', tag); url.searchParams.set('sample', String(sample));
     try {
-      const headers=session&&(path.startsWith('/admin')||path.startsWith('/api/admin/'))?{cookie:`__Host-uradynamo_session=${session.token}`} : undefined;
+      const headers={'x-cpu-audit':tag,...(session&&(path.startsWith('/admin')||path.startsWith('/api/admin/'))?{cookie:`__Host-uradynamo_session=${session.token}`}:{})};
       const r = await fetch(url, { headers,redirect: 'manual', signal: AbortSignal.timeout(15000) });
       const body = await r.text();
       requests.push({ path, sample, concurrency, status: r.status, error1102: r.status >= 500 && body.includes('1102') });
@@ -85,7 +85,9 @@ try {
     // A load test stops increasing pressure once the preview already fails.
     if (load && requests.some(r=>r.status !== expectedStatus(r.path))) break stages;
   }
-  await sleep(4000);
+  // Tail delivery can lag the HTTP response. Await only missing evidence; do not
+  // retry workload requests or reinterpret absent events as successful CPU data.
+  for(let wait=0;wait<15&&events.length<requests.length;wait++)await sleep(1000);
 } finally { tail.kill(); }
 const keys = new Set(events.map(e=>`${e.path}#${e.sample}`));
 const complete = events.length === requests.length && keys.size === requests.length && requests.every(r=>keys.has(`${r.path}#${r.sample}`));

@@ -34,12 +34,18 @@ export const services = (db: D1Database) => query<Service>(db, 'SELECT * FROM se
 // One light query on every booking request: only status + booking link are
 // read (no full content validation), unpublished pages use their defaults.
 export async function unreleasedServices(db: D1Database): Promise<Set<string>> {
-  const rows = await query<{ key: string; published_value: string | null }>(db,
-    `SELECT key, published_value FROM content_entries WHERE key IN (${serviceKeys.map(() => '?').join(',')})`, ...serviceKeys);
-  const published = new Map(rows.map(r => [r.key, r.published_value]));
+  const rows = await query<{ key: string; states: string | null }>(db,
+    `SELECT key,CASE WHEN published_value IS NULL THEN NULL ELSE
+      (SELECT json_group_array(json_object(
+        'status',CASE WHEN item.type='object' THEN json_extract(item.value,'$.status') END,
+        'booking',CASE WHEN item.type='object' THEN json_extract(item.value,'$.booking') END))
+       FROM json_each(CASE WHEN json_type(published_value,'$.items')='array'
+         THEN json_extract(published_value,'$.items') ELSE '[]' END) item)
+      END AS states FROM content_entries WHERE key IN (${serviceKeys.map(() => '?').join(',')})`, ...serviceKeys);
+  const published = new Map(rows.map(r => [r.key, r.states]));
   return unreleasedBookingSlugs(serviceKeys.flatMap(key => {
     const stored = published.get(key);
-    return bookingStatesOf(stored ? JSON.parse(stored) : getPageDefinition(key)!.defaults);
+    return bookingStatesOf(stored ? {items:JSON.parse(stored)} : getPageDefinition(key)!.defaults);
   }));
 }
 

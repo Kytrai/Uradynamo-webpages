@@ -18,16 +18,21 @@ export function publicationStatement(env:CloudflareEnv, now:number) {
 
 export async function publicationStatus(env:CloudflareEnv) {
   if(!publicationConfigured(env))return {configured:false,enabled:false,latest:null,active:null,budget:{used:0,limit:budgetLimit(env)}};
-  const latest=await first<Omit<Publication,'snapshot_json'>>(env.DB,'SELECT sequence,id,code_sha,state,created_at,due_at,started_at,deployment_url,attempts,error_code,updated_at FROM content_publications ORDER BY sequence DESC LIMIT 1');
-  const active=await first<{id:string;sequence:number;activated_at:number}>(env.DB,'SELECT p.id,p.sequence,a.activated_at FROM publication_active a JOIN content_publications p ON p.sequence=a.sequence WHERE singleton=1');
-  const budget=await first<{attempts:number}>(env.DB,'SELECT attempts FROM publication_budget WHERE month=?',month(Date.now()));
+  const rows=await env.DB.batch([
+    env.DB.prepare('SELECT sequence,id,code_sha,state,created_at,due_at,started_at,deployment_url,attempts,error_code,updated_at FROM content_publications ORDER BY sequence DESC LIMIT 1'),
+    env.DB.prepare('SELECT p.id,p.sequence,a.activated_at FROM publication_active a JOIN content_publications p ON p.sequence=a.sequence WHERE singleton=1'),
+    env.DB.prepare('SELECT attempts FROM publication_budget WHERE month=?').bind(month(Date.now())),
+  ]);
+  const latest=(rows[0].results[0] as Omit<Publication,'snapshot_json'>|undefined)??null;
+  const active=(rows[1].results[0] as {id:string;sequence:number;activated_at:number}|undefined)??null;
+  const budget=rows[2].results[0] as {attempts:number}|undefined;
   return {configured:publicationConfigured(env),enabled:env.PUBLICATION_ENABLED==='1',latest,active,budget:{used:budget?.attempts ?? 0,limit:budgetLimit(env)}};
 }
 function budgetLimit(env:CloudflareEnv) { const n=Number(env.PUBLICATION_MONTHLY_BUDGET ?? 450);return Number.isInteger(n)&&n>0&&n<=500?n:450; }
 function validDeployment(env:CloudflareEnv, value:string) {
   try {const u=new URL(value);return u.protocol==='https:' && u.hostname.endsWith(`.${env.PUBLICATION_PROJECT}.pages.dev`) && /^[a-f0-9]{8,32}$/.test(u.hostname.split('.')[0]) && u.pathname==='/' && !u.search && !u.username && !u.password && !u.port;}catch{return false;}
 }
-async function retry(env:CloudflareEnv, p:Publication, error:string, now:number, quota=false) {
+async function retry(env:CloudflareEnv, p:Pick<Publication,'id'|'attempts'>, error:string, now:number, quota=false) {
   const delay=Math.min(86_400_000,60_000*2**Math.min(p.attempts,10));
   await env.DB.prepare("UPDATE content_publications SET state=?,error_code=?,due_at=?,updated_at=? WHERE id=? AND state NOT IN ('published','superseded')")
     .bind(quota?'quota':p.attempts>=3?'failed':'retry',error,quota?nextMonth(now):now+delay,now,p.id).run();
@@ -47,7 +52,7 @@ async function signedManifest(env:CloudflareEnv,manifest:Manifest){
 }
 
 type Verification={deployment_url:string;manifest_json:string;next_file:number};
-async function verifyArtifactSlice(env:CloudflareEnv,busy:Publication,progress:Verification,now:number,fetcher:typeof fetch,count:number){
+async function verifyArtifactSlice(env:CloudflareEnv,busy:Omit<Publication,'snapshot_json'>,progress:Verification,now:number,fetcher:typeof fetch,count:number){
   // A durable compare-and-swap cursor makes redelivery and overlap harmless.
   const base=busy.deployment_url;if(!base||!validDeployment(env,base))throw new Error('artifact_invalid');
   const files=JSON.parse(progress.manifest_json) as [string,string][];
@@ -68,7 +73,7 @@ async function verifyArtifactSlice(env:CloudflareEnv,busy:Publication,progress:V
 }
 /** Dedicated single-message consumer: one immutable file per invocation. */
 export async function verifyPublicationMessage(env:CloudflareEnv,id:string,now=Date.now(),fetcher:typeof fetch=fetch){
-  const busy=await first<Publication>(env.DB,"SELECT * FROM content_publications WHERE id=? AND state='verifying'",id);
+  const busy=await first<Omit<Publication,'snapshot_json'>>(env.DB,"SELECT sequence,id,code_sha,state,created_at,due_at,started_at,deployment_url,attempts,error_code,updated_at FROM content_publications WHERE id=? AND state='verifying'",id);
   if(!busy)return;
   if(now-busy.updated_at>22*60_000)return retry(env,busy,'build_timeout',now);
   const progress=await first<Verification>(env.DB,'SELECT deployment_url,manifest_json,next_file FROM publication_verifications WHERE publication_id=?',id);

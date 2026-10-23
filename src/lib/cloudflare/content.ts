@@ -1,5 +1,5 @@
 import { contentSchema, withDefaults } from '@/lib/cms/fields';
-import { getPageDefinition } from '@/lib/cms/pages';
+import { getPageDefinition,pageDefinitions } from '@/lib/cms/pages';
 import { sanitizeRichText } from '@/lib/cms/sanitize';
 import { ApiError, first, type CloudflareEnv } from './types';
 import { publicationConfigured, publicationStatement } from './publication';
@@ -35,6 +35,12 @@ export function validateContent(key: string, value: unknown) {
   const parsed = schema.safeParse(withDefaults(def.defaults,value));
   if (!parsed.success) throw new ApiError('content_invalid',422);
   return parsed.data as Record<string,unknown>;
+}
+// Compile pure validators and validate immutable defaults during module startup,
+// keeping that shared work out of the first authenticated content request.
+for(const definition of pageDefinitions){
+  const content=validateContent(definition.key,definition.defaults);
+  for(const mode of ['draft:','published:'])validated.set(mode+definition.key,{raw:null,content});
 }
 export async function saveContent(env: CloudflareEnv, key: string, value: unknown, version: number, publish = false, now = Date.now()) {
   if (!Number.isInteger(version) || version < 0) throw new ApiError('content_invalid',422);

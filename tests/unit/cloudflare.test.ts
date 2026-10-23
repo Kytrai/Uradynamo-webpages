@@ -1,7 +1,7 @@
 import { readFileSync,readdirSync } from 'node:fs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createD1Booking, availableTimes } from '@/lib/cloudflare/booking';
+import { createD1Booking, availableTimes, unreleasedServices } from '@/lib/cloudflare/booking';
 import { createContact } from '@/lib/cloudflare/contact';
 import { deliverOutbox, recoverOutbox } from '@/lib/cloudflare/outbox';
 import { redeemMagicLink, requestMagicLink, requireSession, logout, sessionCookie } from '@/lib/cloudflare/auth';
@@ -10,6 +10,7 @@ import { saveContent, loadContent } from '@/lib/cloudflare/content';
 import { uploadImage } from '@/lib/cloudflare/media';
 import { localInstant, localParts } from '@/lib/cloudflare/time';
 import { getPageDefinition } from '@/lib/cms/pages';
+import {bookingStatesOf} from '@/lib/services/status';
 import type { Field } from '@/lib/cms/fields';
 import { startVideo,putVideo,completeVideo,deleteVideo } from '@/lib/cloudflare/videos';
 import { serveMedia } from '@/lib/cloudflare/media-route';
@@ -255,6 +256,20 @@ describe('CMS and media',() => {
     await expect(loadContent(env.DB,'etusivu')).rejects.toMatchObject({code:'content_invalid'});
     await env.DB.prepare("UPDATE content_entries SET draft = ? WHERE key = 'etusivu'").bind(JSON.stringify({hero:{title:'invalid\nmultiline'}})).run();
     await expect(loadContent(env.DB,'etusivu',true)).rejects.toMatchObject({code:'content_invalid'});
+  });
+  it('projects only live booking states while preserving legacy item semantics',async()=>{
+    const baseline=await unreleasedServices(env.DB);
+    const cases=[null,{items:null},{items:{status:'coming',booking:'fysioterapia'}},{items:[null,3,'text',{status:'',booking:'fysioterapia'}]},
+      {items:[{status:'coming',booking:'fysioterapia',description:'large rich text '.repeat(1000)}]},
+      {items:[{status:'hidden',booking:'fysioterapia'}]},{items:[{status:'available',booking:'fysioterapia'}]},
+      {items:[{status:['hidden'],booking:'fysioterapia'},{status:'hidden',booking:['fysioterapia']}]},
+      {items:[{status:12,booking:'fysioterapia'},{status:'unknown',booking:'fysioterapia'}]}];
+    for(const content of cases){
+      await env.DB.prepare("INSERT INTO content_entries(key,draft,published_value,version,updated_at,updated_by) VALUES('ura-ja-osaaminen','{}',?,1,?,'test') ON CONFLICT(key) DO UPDATE SET published_value=excluded.published_value").bind(JSON.stringify(content),now).run();
+      const blocked=await unreleasedServices(env.DB);
+      const expected=bookingStatesOf(content).some(item=>item.booking==='fysioterapia'&&item.status!=='available');
+      expect(blocked.has('fysioterapia')).toBe(Boolean(expected)||baseline.has('fysioterapia'));
+    }
   });
   it('rejects malformed content and unauthenticated edits',async () => {
     await expect(saveContent(env,'etusivu','<script>alert(1)</script>',0)).rejects.toMatchObject({code:'content_invalid'});
