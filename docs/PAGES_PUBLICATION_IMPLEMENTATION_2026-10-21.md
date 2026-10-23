@@ -18,6 +18,10 @@ CPU-hyväksyntä on edelleen kesken. Julkisten sivujen kuormituskokeessa 60/60 H
 
 RC:n ajastus on testejä varten tilapäisesti minuutin välein; se palautetaan alkuperäiseen viiden minuutin väliin kokeiden päättyessä. Tuotantoa, DNS-asetuksia tai laskutusta ei ole muutettu. Tuotantojulkaisun valmius: **EI VALMIS**. Alla olevat vanhemmat välitilat ovat historiallisia.
 
+Salasanakomponentin etämittaus (oman tilapäisen RC-testitilin nykyinen suojattu tili-API, ei tilimuutosta) vahvisti lisärajoitteen: yksi nykyinen 100 000 kierroksen PBKDF2-tarkistus käytti 35–37 ms CPU:ta, kaksi 69–107 ms. Kaikki kuusi näytettä saatiin. Testi ei ohita Turnstilea eikä todista onnistunutta kirjautumista; se mittaa kirjautumisenkin käyttämää salasanakomponenttia. Nykyistä hajautusta ei heikennetä. Omistajalta on pyydetty erillinen arkkitehtuurivalinta vain salasanan laskennan siirtämisestä sisäiseen SQLite Durable Objects Free -kutsuun; muutosta ei tehdä ennen vastausta. Cloudflare dokumentoi DO Free -tuelle 30 sekunnin CPU-rajan, 100 000 kutsua/päivä ja 13 000 GB-s/päivä. Free-kiintiön loppuminen estää operaation eikä ota maksullista tilausta käyttöön. [Rajat](https://developers.cloudflare.com/durable-objects/platform/limits/), [hinnoittelu ja ilmaisen tason rajoitukset](https://developers.cloudflare.com/durable-objects/platform/pricing/).
+
+Uusin riippuvuuksien tietoturvaportti havaitsi 22.10. julkaistut Next.js-advisoryt. Next.js ja sen ESLint-konfiguraatio päivitetään versioon 16.4.1, ja koko regressioajo uusitaan. Tuotantoriippuvuuksille ei lisätä poikkeusta tietoturvaporttiin.
+
 ## Rajaus
 
 Kehityshaara: `optimize/workers-free`. Tuotantoa, DNS:ää tai laskutusta ei muuteta. Workers Free ja Pages Free ovat pysyviä vaatimuksia. CMS-julkaisut eivät käytä GitHub Actionsia. Omistaja poisti 21.10.2026 aiemman viiden minuutin valmistumisvaatimuksen; automaattinen julkaisu ja näkyvä virhe-/retry-tila ovat edelleen vaatimuksia.
