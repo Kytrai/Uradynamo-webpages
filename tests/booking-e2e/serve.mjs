@@ -56,7 +56,7 @@ createServer(async (req,res) => {
     if (key && byKey.has(key)) return send(res,200,{id:byKey.get(key)});
     const id = `mock-${delivered.length + 1}`;
     if (key) byKey.set(key,id);
-    delivered.push({id,idempotencyKey:key ?? null,to:message.to,subject:message.subject,text:message.text,html:message.html});
+    delivered.push({id,idempotencyKey:key ?? null,to:message.to,replyTo:message.reply_to,from:message.from,subject:message.subject,text:message.text,html:message.html});
     return send(res,200,{id});
   }
   send(res,404,{});
@@ -65,7 +65,7 @@ createServer(async (req,res) => {
 const child = spawn(process.execPath,['node_modules/wrangler/bin/wrangler.js','dev','--local','--port',String(BOOKING_E2E.port),'--ip','127.0.0.1',
   '--test-scheduled','--persist-to',state,'--var',`APP_BASE_URL:${BOOKING_E2E.base}`,
   '--var','RESEND_API_KEY:booking-e2e-key','--var','EMAIL_FROM:UraDynamo <ajanvaraus@example.test>',
-  '--var',`ADMIN_EMAIL:${BOOKING_E2E.ownerEmail}`,'--var',`RESEND_API_URL:http://127.0.0.1:${BOOKING_E2E.emailPort}/emails`,
+  '--var',`CONTACT_EMAIL:${BOOKING_E2E.ownerEmail}`,'--var',`BOOKING_NOTIFICATION_EMAIL:${BOOKING_E2E.ownerEmail}`,'--var',`ADMIN_EMAIL:${BOOKING_E2E.ownerEmail}`,'--var',`RESEND_API_URL:http://127.0.0.1:${BOOKING_E2E.emailPort}/emails`,
   '--var','NEXT_PUBLIC_TURNSTILE_SITE_KEY:booking-e2e-site-key','--var','TURNSTILE_SECRET_KEY:booking-e2e-secret',
   '--var',`TURNSTILE_VERIFY_URL:http://127.0.0.1:${BOOKING_E2E.turnstilePort}/verify`,'--var','RATE_LIMIT_SECRET:booking-e2e'],{stdio:['ignore','inherit','inherit']});
 const stop = () => { child.kill('SIGTERM'); process.exit(0); };

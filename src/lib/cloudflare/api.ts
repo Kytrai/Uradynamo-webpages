@@ -167,6 +167,9 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
       env.DB.prepare(`INSERT INTO email_outbox(id,event_type,entity_type,entity_id,recipient,payload,next_attempt_at,created_at)
         SELECT ?,'booking-cancellation','booking',?,?,?,?,? WHERE changes() = 1`)
         .bind(crypto.randomUUID(),id,booking.customer_email,JSON.stringify({...message,replyTo:env.EMAIL_REPLY_TO}),now,now),
+      env.DB.prepare(`INSERT INTO email_outbox(id,event_type,entity_type,entity_id,recipient,payload,next_attempt_at,created_at)
+        SELECT ?,'booking-cancellation-admin','booking',?,?,?,?,? WHERE changes() = 1`)
+        .bind(crypto.randomUUID(),id,'owner',JSON.stringify({...message,replyTo:booking.customer_email}),now,now),
     ]);
     if (!results[0].meta.changes) throw new ApiError('cannot_cancel',409);
     await enqueueEntity(env,id); return json({ok:true});

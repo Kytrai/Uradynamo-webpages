@@ -14,7 +14,7 @@ export const revalidate = 3600;
 
 export default async function PrivacyPage() {
   const { company } = await loadSettings();
-  const privacyContact = company.privacyEmail;
+  const privacyContact = site.contact.privacyEmail;
   return (
     <article className="container-site pb-24 pt-10 sm:pt-16 lg:pb-32 lg:pt-20">
       <header className="max-w-3xl">

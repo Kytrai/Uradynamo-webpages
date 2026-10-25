@@ -1,3 +1,4 @@
+import { CONTACT_EMAIL } from "@/lib/email-config";
 import Link from "next/link";
 import { ContactForm } from "@/components/contact/ContactForm";
 import { InstagramIcon } from "@/components/brand/InstagramIcon";
@@ -23,6 +24,7 @@ export function ContactView({ data, topic }: { data: Awaited<ReturnType<typeof l
               {contact.bookingLink}
               <Arrow className="text-rose group-hover:translate-x-1" />
             </Link>
+            <p className="border-b border-line py-5"><span className="block text-sm text-ink-soft">S?hk?posti</span><a className="break-all text-lg" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></p>
             {phone && (
               <p className="border-b border-line py-5">
                 <span className="block text-sm text-ink-soft">Puhelin</span>

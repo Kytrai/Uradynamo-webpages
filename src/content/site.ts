@@ -1,3 +1,4 @@
+import { CONTACT_EMAIL } from "@/lib/email-config";
 /**
  * Site-wide settings: company details, contact info, social links and navigation.
  *
@@ -29,15 +30,11 @@ export const site = {
   areaServed: "Suomi",
 
   contact: {
-    /**
-     * Public email address. Intentionally not shown on the site (the contact
-     * form is the primary channel); set it here if that changes.
-     */
-    publicEmail: null as string | null,
+    publicEmail: CONTACT_EMAIL,
     /** Public phone number, e.g. "+358 40 123 4567". Hidden when null. */
     publicPhone: null as string | null,
     /** Address for privacy (GDPR) requests. Falls back to the contact form. */
-    privacyEmail: null as string | null,
+    privacyEmail: CONTACT_EMAIL,
   },
 
   social: {

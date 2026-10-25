@@ -291,8 +291,8 @@ describe('booking administration',() => {
     await env.DB.prepare('UPDATE admin_sessions SET expires_at = ?').bind(Date.now() + 3600000).run();
     const req = () => request(`/api/admin/bookings/${b.booking.id}/cancel`,'POST',{}, {cookie:sessionCookie(auth.token),'x-csrf-token':auth.csrf});
     expect((await handleApi(req(),env)).status).toBe(200);
-    expect(await count('booking_slot_locks')).toBe(0);expect(await count('email_outbox')).toBe(4);
-    expect((await handleApi(req(),env)).status).toBe(409);expect(await count('email_outbox')).toBe(4);
+    expect(await count('booking_slot_locks')).toBe(0);expect(await count('email_outbox')).toBe(5);
+    expect((await handleApi(req(),env)).status).toBe(409);expect(await count('email_outbox')).toBe(5);
   });
 });
 
@@ -321,14 +321,14 @@ describe('without Resend configuration',() => {
     const rows = await query<{status:string;attempts:number;first_attempt_at:number|null}>(env.DB,'SELECT status,attempts,first_attempt_at FROM email_outbox');
     expect(rows.every(r => r.status === 'pending' && r.attempts === 0 && r.first_attempt_at === null)).toBe(true);
   });
-  it('stores contact messages durably and delivers them to ADMIN_EMAIL once configured',async () => {
+  it('stores contact messages durably and delivers them to the primary contact once configured',async () => {
     const key = crypto.randomUUID();
     expect(await createContact(noEmail(),{name:'Test Person',email:'customer@example.com',message:'Stored while email is off.'},key,now)).toEqual({ok:true});
     expect(await count('contact_requests')).toBe(1);
     const job = (await first<{id:string}>(env.DB,'SELECT id FROM email_outbox'))!;
     const transport = vi.fn<typeof fetch>().mockResolvedValue(Response.json({id:'resend-id'}));
     await deliverOutbox(env,job.id,now + 86_400_000 * 3,transport);
-    expect(JSON.parse(String(transport.mock.calls[0][1]?.body)).to).toEqual(['owner@example.com']);
+    expect(JSON.parse(String(transport.mock.calls[0][1]?.body)).to).toEqual(['johanna.b.ojala@gmail.com']);
     expect((await first<{status:string}>(env.DB,'SELECT status FROM email_outbox'))?.status).toBe('sent');
   });
   it('admin login returns email_not_configured without creating links or sessions',async () => {
@@ -337,5 +337,48 @@ describe('without Resend configuration',() => {
     expect(response.status).toBe(503); expect(await response.json()).toEqual({error:'email_not_configured'});
     expect(await count('admin_magic_links')).toBe(0); expect(await count('admin_sessions')).toBe(0);
     expect((await handleApi(request('/api/admin/bookings'),noEmail())).status).toBe(401);
+  });
+});
+
+describe('primary email routing is separate from authentication', () => {
+  it('routes bookings to Johanna and confirmations to the customer with correct reply addresses', async () => {
+    await createD1Booking(env,input,crypto.randomUUID(),'admin',now);
+    const jobs = await query<{id:string;event_type:string}>(env.DB,'SELECT id,event_type FROM email_outbox');
+    const transport = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({id:crypto.randomUUID()}));
+    for (const job of jobs) await deliverOutbox(env,job.id,now,transport);
+    const messages = transport.mock.calls.map(call => JSON.parse(String(call[1]?.body)));
+    expect(messages).toHaveLength(2);
+    expect(messages.find(m => m.to[0] === 'johanna.b.ojala@gmail.com')).toMatchObject({reply_to:input.email,from:env.EMAIL_FROM});
+    expect(messages.find(m => m.to[0] === input.email)).toMatchObject({reply_to:'johanna.b.ojala@gmail.com'});
+    expect(env.ADMIN_EMAIL).toBe('owner@example.com');
+  });
+  it('uses explicit contact configuration and preserves the sender and customer reply address', async () => {
+    const configured = {...env,CONTACT_EMAIL:'contact@example.test',BOOKING_NOTIFICATION_EMAIL:'booking@example.test'};
+    await createContact(configured,{name:'Test Person',email:input.email,message:'Routing regression test'},crypto.randomUUID(),now);
+    const job = (await first<{id:string}>(env.DB,'SELECT id FROM email_outbox'))!;
+    const transport = vi.fn<typeof fetch>().mockResolvedValue(Response.json({id:'provider-id'}));
+    await deliverOutbox(configured,job.id,now,transport);
+    expect(JSON.parse(String(transport.mock.calls[0][1]?.body))).toMatchObject({to:['contact@example.test'],reply_to:input.email,from:env.EMAIL_FROM});
+  });
+});
+
+describe('primary contact delivery recovery', () => {
+  it('keeps a contact through temporary delivery failure and retries to Johanna', async () => {
+    await createContact(env,{name:'Test Person',email:input.email,message:'Durable contact regression'},crypto.randomUUID(),now);
+    const job = (await first<{id:string}>(env.DB,'SELECT id FROM email_outbox'))!;
+    const transport = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('',{status:503})).mockResolvedValueOnce(Response.json({id:'provider-id'}));
+    await deliverOutbox(env,job.id,now,transport);
+    expect(await count('contact_requests')).toBe(1);
+    expect(await first(env.DB,'SELECT status FROM email_outbox')).toMatchObject({status:'pending'});
+    await deliverOutbox(env,job.id,now+60000,transport);
+    for (const call of transport.mock.calls) expect(JSON.parse(String(call[1]?.body))).toMatchObject({to:['johanna.b.ojala@gmail.com'],reply_to:input.email});
+    expect(await first(env.DB,'SELECT status FROM email_outbox')).toMatchObject({status:'sent'});
+  });
+  it('keeps login links addressed to the existing admin', async () => {
+    await requestMagicLink(env,env.ADMIN_EMAIL!,now);
+    const job = (await first<{id:string}>(env.DB,'SELECT id FROM email_outbox'))!;
+    const transport = vi.fn<typeof fetch>().mockResolvedValue(Response.json({id:'provider-id'}));
+    await deliverOutbox(env,job.id,now,transport);
+    expect(JSON.parse(String(transport.mock.calls[0][1]?.body)).to).toEqual([env.ADMIN_EMAIL]);
   });
 });

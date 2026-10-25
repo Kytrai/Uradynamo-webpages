@@ -1,3 +1,4 @@
+import { CONTACT_EMAIL } from "@/lib/email-config";
 import type { Metadata } from "next";
 import { serviceAreas } from "@/content/services";
 import { site } from "@/content/site";
@@ -54,6 +55,7 @@ export function organizationSchema(settings: SettingsContent) {
     slogan: settings.brand.tagline,
     description: settings.brand.description,
     url,
+    email: CONTACT_EMAIL,
     logo: `${url}/brand/uradynamo-mark.svg`,
     image: `${url}/opengraph-image`,
     areaServed: { "@type": "Country", name: site.areaServed },

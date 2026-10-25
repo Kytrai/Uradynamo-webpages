@@ -530,6 +530,6 @@ describe('admin features over the API', () => {
     expect((await as(`/api/admin/bookings/${booking.id}/cancel`,{body:{}})).status).toBe(409);
     expect((await as(`/api/admin/bookings/${crypto.randomUUID()}/cancel`,{body:{}})).status).toBe(404);
     const jobs = (await as('/api/admin/outbox')).json.jobs as {event_type:string}[];
-    expect(jobs.map(j => j.event_type).sort()).toEqual(['booking-admin','booking-cancellation','booking-confirmation']);
+    expect(jobs.map(j => j.event_type).sort()).toEqual(['booking-admin','booking-cancellation','booking-cancellation-admin','booking-confirmation']);
   });
 });

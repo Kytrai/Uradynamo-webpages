@@ -1,4 +1,4 @@
-import { emailConfigured, first, OWNER_RECIPIENT, query, randomToken, type CloudflareEnv } from './types';
+import { contactEmail, bookingNotificationEmail, emailConfigured, first, OWNER_RECIPIENT, query, randomToken, type CloudflareEnv } from './types';
 import { resendApiUrl } from './security';
 
 type Job = { id: string; event_type: string; entity_id: string; recipient: string; payload: string;
@@ -32,14 +32,17 @@ export async function deliverOutbox(env: CloudflareEnv, id: string, now = Date.n
   }
   let error = 'resend_network', permanent = false;
   try {
-    const recipient = job.recipient === OWNER_RECIPIENT ? env.ADMIN_EMAIL : job.recipient;
+    const recipient = job.recipient === OWNER_RECIPIENT
+      ? job.event_type === 'admin-login' ? env.ADMIN_EMAIL
+        : job.event_type === 'contact' ? contactEmail(env) : bookingNotificationEmail(env)
+      : job.recipient;
     const message = JSON.parse(job.payload) as { subject: string; text: string; html: string; replyTo?: string;
       attachments?:{filename:string;content:string;content_type:string}[] };
     const response = await transport(resendApiUrl(env), {
       method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json',
         'Idempotency-Key': `${job.event_type}/${job.entity_id}` },
       body: JSON.stringify({ from: env.EMAIL_FROM,to: [recipient],subject: message.subject,text: message.text,
-        html: message.html,reply_to: message.replyTo,attachments:message.attachments }), signal: AbortSignal.timeout(10_000),
+        html: message.html,reply_to: job.recipient !== OWNER_RECIPIENT && job.event_type !== 'admin-login' ? contactEmail(env) : message.replyTo,attachments:message.attachments }), signal: AbortSignal.timeout(10_000),
     });
     if (response.ok) {
       const result = await response.json() as { id?: string };

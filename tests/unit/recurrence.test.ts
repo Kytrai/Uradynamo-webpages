@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createD1Booking, availableTimes, availabilityRange } from '@/lib/cloudflare/booking';
 import {
   cancelSeries, createAvailabilityBlock, createBookingGroup, createBookingSeries, createRecurringBlock,
@@ -42,7 +42,9 @@ beforeAll(async () => {
   }
 }, 60_000);
 afterAll(async () => { await mf?.dispose(); });
+afterEach(() => { vi.restoreAllMocks(); });
 beforeEach(async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(now);
   env.EMAIL_QUEUE.send = vi.fn(async () => {});
   await env.DB.batch(['booking_series_exceptions', 'availability_block_exceptions', 'booking_slot_locks', 'bookings',
     'booking_series', 'booking_groups', 'availability_blocks', 'availability_block_series',
@@ -222,6 +224,9 @@ describe('safe series cancellation', () => {
     expect(await count('bookings', `WHERE series_id = '${seriesId}'`)).toBe(10); // history kept
     const mails = await env.DB.prepare(`SELECT entity_id,recipient FROM email_outbox WHERE event_type = 'booking-series-cancellation' ORDER BY created_at`).all<{ entity_id: string; recipient: string }>();
     expect(mails.results).toHaveLength(4);
+    const ownerMails = await env.DB.prepare("SELECT recipient,payload FROM email_outbox WHERE event_type = 'booking-series-cancellation-admin'").all<{recipient:string;payload:string}>();
+    expect(ownerMails.results).toHaveLength(4);
+    expect(ownerMails.results.every(m => m.recipient === 'owner' && JSON.parse(m.payload).replyTo === customer.email)).toBe(true);
     expect(new Set(mails.results.map(m => m.entity_id)).size).toBe(4); // distinct provider idempotency keys
     expect(mails.results.every(m => m.entity_id.startsWith(`${seriesId}:`) && m.recipient === customer.email)).toBe(true);
     expect(await first<{ status: string }>(env.DB, 'SELECT status FROM booking_series WHERE id = ?', seriesId)).toMatchObject({ status: 'cancelled' });

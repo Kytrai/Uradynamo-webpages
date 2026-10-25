@@ -21,7 +21,7 @@ const fmt = (instant:number) => new Intl.DateTimeFormat('fi-FI',{dateStyle:'medi
 const btn = buttonClass('secondary','disabled:opacity-50');
 const weekdays = ['Maanantai','Tiistai','Keskiviikko','Torstai','Perjantai','Lauantai','Sunnuntai'];
 const builtinImageOptions = Object.entries(images as Record<string,SiteImage>).map(([key,image]) => ({ref:`builtin:${key}`,url:image.src,alt:image.alt,label:`Oletuskuva: ${image.alt}`}));
-const emailLabels:Record<string,string> = {'booking-confirmation':'Varausvahvistus','booking-admin':'Ilmoitus uudesta varauksesta','booking-cancellation':'Peruutusilmoitus',contact:'Yhteydenotto','admin-login':'Kirjautumislinkki'};
+const emailLabels:Record<string,string> = {'booking-confirmation':'Varausvahvistus','booking-admin':'Ilmoitus uudesta varauksesta','booking-cancellation':'Peruutusilmoitus','booking-cancellation-admin':'Peruutusilmoitus yll?pit?j?lle','booking-series-cancellation-admin':'Sarjaperuutus yll?pit?j?lle',contact:'Yhteydenotto','admin-login':'Kirjautumislinkki'};
 const deliveryLabels:Record<string,string> = {pending:'Odottaa lähetystä',sending:'Lähetetään',sent:'Lähetetty',failed:'Lähetys epäonnistui',uncertain:'Lähetys pitää tarkistaa'};
 
 export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string;pageKey?:string}) {

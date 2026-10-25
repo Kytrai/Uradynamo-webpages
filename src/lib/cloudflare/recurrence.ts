@@ -496,6 +496,7 @@ export async function cancelSeries(
   const cancellationEntity = `${seriesId}:${crypto.randomUUID()}`;
   statements.push(
     outboxStatement(env.DB, 'booking-series-cancellation', 'booking_series', cancellationEntity, first_.customer_email, message, now),
+    outboxStatement(env.DB, 'booking-series-cancellation-admin', 'booking_series', cancellationEntity, OWNER_RECIPIENT, { ...message, replyTo: first_.customer_email }, now),
     env.DB.prepare('INSERT INTO audit_log(action,entity_id,actor,created_at) VALUES(?,?,?,?)').bind(`booking_series.cancelled:${mode}`, seriesId, actor, now),
   );
   const results = await env.DB.batch(statements);

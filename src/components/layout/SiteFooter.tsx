@@ -1,3 +1,4 @@
+import { CONTACT_EMAIL } from "@/lib/email-config";
 import Link from "next/link";
 import { legalNav, mainNav, serviceNav, site } from "@/content/site";
 import type { SettingsContent } from "@/lib/cms/pages";
@@ -50,6 +51,7 @@ export function SiteFooter({ settings }: { settings: SettingsContent }) {
                 Ota yhteyttä
               </Link>
             </li>
+            <li><a className="break-all hover:text-rose-text" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></li>
             {phone && (
               <li>
                 <a href={`tel:${phone.replace(/\s/g, "")}`} className="hover:text-rose-text">

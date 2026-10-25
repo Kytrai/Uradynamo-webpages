@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createD1Booking } from '@/lib/cloudflare/booking';
 import {
   blockSeriesDetail, calendarRange, cancelRecurringBlock, createBookingSeries, previewBlockSeries,
@@ -37,7 +37,9 @@ beforeAll(async () => {
   }
 }, 60_000);
 afterAll(async () => { await mf?.dispose(); });
+afterEach(() => { vi.restoreAllMocks(); });
 beforeEach(async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(now);
   env.EMAIL_QUEUE.send = vi.fn(async () => {});
   await env.DB.batch(['booking_series_exceptions', 'availability_block_exceptions', 'booking_slot_locks', 'bookings',
     'booking_series', 'booking_groups', 'availability_blocks', 'availability_block_series',

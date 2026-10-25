@@ -1,3 +1,4 @@
+import { CONTACT_EMAIL, BOOKING_NOTIFICATION_EMAIL } from '../email-config';
 export interface CloudflareEnv {
   DB: D1Database;
   MEDIA: R2Bucket;
@@ -5,7 +6,10 @@ export interface CloudflareEnv {
   // Email configuration is optional: the Worker, D1, R2 and admin APIs run
   // without it, and email-dependent features report email_not_configured.
   RESEND_API_KEY?: string;
+  /** Authentication/bootstrap owner only. Never changed by contact configuration. */
   ADMIN_EMAIL?: string;
+  CONTACT_EMAIL?: string;
+  BOOKING_NOTIFICATION_EMAIL?: string;
   EMAIL_FROM?: string;
   EMAIL_REPLY_TO?: string;
   APP_BASE_URL: string;
@@ -19,10 +23,10 @@ export interface CloudflareEnv {
 }
 
 /** True only when Resend can actually deliver to customers and to the owner. */
-export const emailConfigured = (env: CloudflareEnv) => Boolean(env.RESEND_API_KEY && env.EMAIL_FROM && env.ADMIN_EMAIL);
+export const emailConfigured = (env: CloudflareEnv) => Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
 
 /**
- * Outbox recipient for owner notifications. Resolved to ADMIN_EMAIL at delivery
+ * Outbox recipient for owner notifications. Resolved to the contact/booking notification address at delivery
  * time, so trusted server config (never the client) decides where they go and
  * messages stored before email is configured are still delivered later.
  */
@@ -44,3 +48,6 @@ export async function sha256(value: string): Promise<string> {
 export function randomToken(): string {
   return [...crypto.getRandomValues(new Uint8Array(32))].map(n => n.toString(16).padStart(2, '0')).join('');
 }
+
+export const contactEmail = (env: CloudflareEnv) => env.CONTACT_EMAIL || CONTACT_EMAIL;
+export const bookingNotificationEmail = (env: CloudflareEnv) => env.BOOKING_NOTIFICATION_EMAIL || BOOKING_NOTIFICATION_EMAIL;

@@ -1,5 +1,5 @@
 import { emailSchema } from '@/lib/validation';
-import { ApiError, emailConfigured, first, OWNER_RECIPIENT, randomToken, sha256, type CloudflareEnv } from './types';
+import { ApiError, emailConfigured, first, randomToken, sha256, type CloudflareEnv } from './types';
 import { enqueueEntity, outboxStatement } from './booking';
 import { burnPasswordCheck, hashPassword, passwordProblem, verifyPassword } from './password';
 
@@ -67,7 +67,7 @@ export async function passwordLogin(env: CloudflareEnv, email: string, password:
 async function magicLinkTarget(env: CloudflareEnv, email: string) {
   const user = await findUser(env, email);
   if (user) return { email: user.email, recipient: user.email };
-  if (env.ADMIN_EMAIL && email.toLowerCase() === env.ADMIN_EMAIL.toLowerCase()) return { email: env.ADMIN_EMAIL, recipient: OWNER_RECIPIENT };
+  if (env.ADMIN_EMAIL && email.toLowerCase() === env.ADMIN_EMAIL.toLowerCase()) return { email: env.ADMIN_EMAIL, recipient: env.ADMIN_EMAIL };
   return null;
 }
 
