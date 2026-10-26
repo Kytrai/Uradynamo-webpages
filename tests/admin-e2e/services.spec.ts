@@ -25,7 +25,7 @@ test("owner releases a coming service: status → Saatavilla + booking on", asyn
 
   // 2. Publish the status change on the service page.
   await page.goto("/admin/sisalto/ura-ja-osaaminen");
-  const item = page.locator("ol > li").filter({ hasText: "· Uraohjaus" });
+  const item = page.locator("ol > li").filter({ has: page.getByText("· Uraohjaus", { exact: true }) });
   await expect(item.getByLabel("Tila", { exact: true })).toHaveValue("coming");
   await item.getByLabel("Tila", { exact: true }).selectOption("available");
   await page.getByRole("button", { name: "Julkaise" }).click();
@@ -42,7 +42,7 @@ test("owner releases a coming service: status → Saatavilla + booking on", asyn
 
   // 4. Hiding it closes booking again immediately.
   await page.reload();
-  await page.locator("ol > li").filter({ hasText: "· Uraohjaus" }).getByLabel("Tila", { exact: true }).selectOption("hidden");
+  await item.getByLabel("Tila", { exact: true }).selectOption("hidden");
   await page.getByRole("button", { name: "Julkaise" }).click();
   await expect(page.getByText("Julkaistu.")).toBeVisible();
   expect(await bookableSlugs(request)).not.toContain("uraohjaus");

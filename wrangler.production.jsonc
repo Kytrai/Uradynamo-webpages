@@ -36,10 +36,7 @@
     "consumers": [{ "queue": "uradynamo-email-prod", "max_batch_size": 10, "max_retries": 5, "dead_letter_queue": "uradynamo-email-dlq" }]
   },
   "triggers": { "crons": ["*/5 * * * *"] },
-  // TEMPORARY: booking is tested on workers.dev until uradynamo.fi exists. POST
-  // origin, Turnstile hostname and email links follow APP_BASE_URL. Restore
-  // https://uradynamo.fi when the domain is attached (docs/DEPLOYMENT.md).
-  "vars": { "APP_BASE_URL": "https://uradynamo-webpages.t3jato02.workers.dev" },
+  "vars": { "APP_BASE_URL": "https://uradynamo.fi" },
   "observability": {
     "enabled": true
   }

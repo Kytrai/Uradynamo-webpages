@@ -25,7 +25,7 @@ export const BOOKING_LINKS = [
   { value: "", label: "Ei ajanvarausta (yhteydenotto)" },
   { value: "tutustumiskeskustelu", label: "Tutustumiskeskustelu" },
   { value: "uraohjaus", label: "Uraohjaus" },
-  { value: "opinto-ohjaus", label: "Opinto-ohjaus" },
+  { value: "opinto-ohjaus", label: "Uraohjaus opintojen tueksi" },
   { value: "erityinen-tuki", label: "Erityinen tuki" },
   { value: "fysioterapia", label: "Fysioterapia" },
   { value: "hieronta", label: "Hieronta" },
