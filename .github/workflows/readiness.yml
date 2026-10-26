@@ -56,6 +56,8 @@ jobs:
           exit 1
       - run: npm run test:production-smoke
       - run: npm run test:public
+      # Separate synthetic D1, Turnstile and email provider; never production.
+      - run: npm run test:booking:e2e
       # Admin sign-in, forced password change, account and content editing in a
       # browser against the built Worker (own isolated local D1 on port 8797).
       - run: npm run test:admin
