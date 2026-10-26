@@ -46,6 +46,7 @@ jobs:
       - run: npx wrangler d1 migrations apply DB --local
       - run: npx playwright install --with-deps chromium firefox webkit
       - name: Start isolated Worker
+        id: worker_ready
         run: |
           npx wrangler dev --local --port 8787 > /tmp/readiness-worker.log 2>&1 &
           for attempt in $(seq 1 60); do
@@ -55,15 +56,22 @@ jobs:
           echo "Worker readiness timeout (log withheld to avoid secret disclosure)"
           exit 1
       - run: npm run test:production-smoke
+      # Collect every regression result after the Worker starts. A failed test
+      # still fails the job; later suites must not disappear behind that failure.
       - run: npm run test:public
+        if: ${{ !cancelled() && steps.worker_ready.outcome == 'success' }}
       # Separate synthetic D1, Turnstile and email provider; never production.
       - run: npm run test:booking:e2e
+        if: ${{ !cancelled() && steps.worker_ready.outcome == 'success' }}
       # Admin sign-in, forced password change, account and content editing in a
       # browser against the built Worker (own isolated local D1 on port 8797).
       - run: npm run test:admin
+        if: ${{ !cancelled() && steps.worker_ready.outcome == 'success' }}
       - name: Mobile performance budgets
+        if: ${{ !cancelled() && steps.worker_ready.outcome == 'success' }}
         run: npm run test:performance
       - name: Desktop performance budgets
+        if: ${{ !cancelled() && steps.worker_ready.outcome == 'success' }}
         env:
           LHCI_DESKTOP: '1'
         run: npm run test:performance
