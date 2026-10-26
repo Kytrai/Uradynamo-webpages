@@ -50,7 +50,7 @@ export const serviceAreas: ServiceArea[] = [
     href: "/ura-ja-osaaminen",
     title: "Ura & osaaminen",
     summary: "Selkeyttä opintoihin, työnhakuun ja oman osaamisen sanoittamiseen.",
-    keywords: ["Opinto-ohjaus", "Työnhaku", "Osaamisen tunnistaminen", "Ryhmäohjaus"],
+    keywords: ["Uraohjaus opintojen tueksi", "Työnhaku", "Osaamisen tunnistaminen", "Ryhmäohjaus"],
     headline: "Yhdessä kohti sinun tulevaisuuttasi.",
     lead: "Tietoa, neuvontaa ja ohjausta. Kun seuraava askel ei ole itsestään selvä, hyvä keskustelu auttaa näkemään vaihtoehdot ja tekemään päätöksen, jonka takana voi seistä.",
     image: images.career,
@@ -58,7 +58,7 @@ export const serviceAreas: ServiceArea[] = [
     itemsHeading: "Mitä teemme yhdessä",
     items: [
       {
-        title: "Opinto-ohjaus",
+        title: "Uraohjaus opintojen tueksi",
         text: "Alan valinta, jatko-opinnot, aikuiskoulutus ja hakeminen. Tuki myös silloin, kun opinnot ovat jumissa.",
         booking: "opinto-ohjaus",
       },
@@ -98,7 +98,7 @@ export const serviceAreas: ServiceArea[] = [
       "Tapaamiset ovat luottamuksellisia keskusteluja paikan päällä tai etänä. Yksi tapaaminen voi riittää selkiyttämään tilanteen; pidempi prosessi sopii isompiin muutoksiin.",
     cta: {
       heading: "Aloitetaan keskustelulla.",
-      text: "Varaa opinto-ohjaus tai maksuton tutustumiskeskustelu.",
+      text: "Varaa uraohjaus opintojen tueksi tai maksuton tutustumiskeskustelu.",
       label: "Varaa aika",
       href: "/ajanvaraus?palvelu=opinto-ohjaus",
     },
@@ -109,9 +109,9 @@ export const serviceAreas: ServiceArea[] = [
       href: "/yhteystiedot?aihe=ryhma",
     },
     meta: {
-      title: "Ura & osaaminen – opinto-ohjaus, työnhaku ja ryhmäohjaus",
+      title: "Ura & osaaminen – uraohjaus, työnhaku ja ryhmäohjaus",
       description:
-        "Opinto-ohjausta, työnhaun tukea, osaamisen tunnistamista ja ryhmäohjausta. Uraohjaus ja erityinen tuki tulossa keväällä 2027.",
+        "Uraohjausta opintojen tueksi, työnhaun tukea, osaamisen tunnistamista ja ryhmäohjausta. Uraohjaus ja erityinen tuki tulossa keväällä 2027.",
     },
   },
   {

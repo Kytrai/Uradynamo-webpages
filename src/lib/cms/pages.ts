@@ -269,7 +269,7 @@ const servicesIndexDefaults: ServicesIndexContent = {
   seo: {
     title: "Palvelut – ohjaus, koulutus, fysioterapia ja liikunta",
     description:
-      "Kaikki UraDynamon palvelut: opinto-ohjaus, koulutukset, fysioterapia, ryhmäohjaus, ryhmäliikunta ja yksilövalmennus. Varaa aika verkossa.",
+      "Kaikki UraDynamon palvelut: uraohjaus, koulutukset, fysioterapia, ryhmäohjaus, ryhmäliikunta ja yksilövalmennus. Varaa aika verkossa.",
     ogImage: "",
   },
 };
@@ -342,7 +342,7 @@ export const aboutFields = {
 export type AboutContent = ContentOf<typeof aboutFields>;
 
 const aboutDefaults: AboutContent = {
-  hero: { eyebrow: about.hero.eyebrow, title: about.hero.title, lead: p(about.hero.lead) },
+  hero: { eyebrow: about.hero.eyebrow, title: about.hero.title, lead: p(about.hero.lead, "UraDynamossa toimintani keskiössä ovat uraohjaus, tulevaisuuden mahdollisuuksien löytäminen ja yksilöllisen tuen tarjoaminen.") },
   expert: {
     name: expert.name ?? "",
     role: expert.role,

@@ -14,6 +14,24 @@ const test = base.extend({
 
 const areas = ["Ura & osaaminen", "Opetus & koulutus", "Fysioterapia & toimintakyky", "Liike & hyvinvointi"];
 
+test("Johanna's confirmed background is consistent across public content and metadata", async ({ page }) => {
+  for (const path of ["/", "/uradynamo", "/palvelut", "/ura-ja-osaaminen"]) {
+    await page.goto(path);
+    const text = await page.locator("main").innerText();
+    expect(text).not.toMatch(/opinto-ohjaaja|opinto-ohjaus|opinto-ohjausta|erityisopettaja|koulutettu hieroja|urheiluhieroja/i);
+    const metadata = await page.locator('meta[name="description"]').getAttribute("content");
+    expect(metadata).not.toMatch(/opinto-ohjaa|opinto-ohjaus|erityisopettaja/i);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    if (path === "/") {
+      await expect(page.getByText("Terveystieteiden opettaja (TtM) ja fysioterapeutti, jolla on monipuolinen kokemus opetuksesta, ohjauksesta ja yrittäjyydestä.", { exact: true })).toBeVisible();
+    }
+    if (path === "/uradynamo") {
+      expect(text).toContain("kokemusta yliopisto-opetuksesta sekä opinto- ja työelämäohjauksesta");
+      expect(text).toContain("yli 20 vuotta");
+    }
+  }
+});
+
 test("home shows the four service areas near the top and stays short", async ({ page }) => {
   await page.goto("/");
   const services = page.locator("#palvelut");
@@ -60,7 +78,7 @@ test("coming services are marked and never offered for booking", async ({ page }
     .map((text) => JSON.parse(text) as { "@type": string; hasOfferCatalog?: { itemListElement: { itemOffered: { name: string } }[] } })
     .filter((schema) => schema["@type"] === "Service")
     .flatMap((schema) => schema.hasOfferCatalog?.itemListElement.map((o) => o.itemOffered.name) ?? []);
-  expect(offered).toContain("Opinto-ohjaus");
+  expect(offered).toContain("Uraohjaus opintojen tueksi");
   expect(offered).not.toContain("Uraohjaus");
   expect(offered).not.toContain("Erityinen tuki");
 

@@ -73,15 +73,15 @@ describe('default service content (client feedback 2026-10)', () => {
     expect(defaults('liike-ja-hyvinvointi').items.find(i => i.title === 'Ryhmäliikunta')?.status).toBe('available');
     expect(defaults('liike-ja-hyvinvointi').keywords).toContain('Ryhmäliikunta');
   });
-  it('never presents a qualification the client does not have yet', () => {
+  it('uses confirmed qualifications without changing unreleased service availability', () => {
     const about = JSON.stringify(getPageDefinition('uradynamo')!.defaults);
-    expect(about).not.toMatch(/uraohjaaja|hieroja/i);
+    expect(about).not.toMatch(/opinto-ohjaaja|erityisopettaja|hieroja/i);
     for (const key of serviceKeys) {
       const page = defaults(key);
       const offered = [page.summary, ...page.keywords, page.cta.text, page.seo.title, ...page.items.filter(i => i.status === 'available').map(i => i.title)].join(' ');
-      expect(offered, key).not.toMatch(/uraohjau|erityinen tuki|hieronta/i);
+      expect(offered, key).not.toMatch(/opinto-ohjau|erityinen tuki|hieronta/i);
     }
-    expect(JSON.stringify(getPageDefinition('etusivu')!.defaults)).not.toMatch(/uraohjau/i);
+    expect(JSON.stringify(getPageDefinition('etusivu')!.defaults)).not.toMatch(/opinto-ohjau/i);
   });
   it('links only to booking services that exist in the database migrations', () => {
     const sql = readdirSync(new URL('../../migrations/', import.meta.url)).filter(f => f.endsWith('.sql'))
@@ -117,7 +117,7 @@ describe('content model: service status fields', () => {
   });
   it('announces only available services to search engines (JSON-LD)', () => {
     const names = serviceSchema('/ura-ja-osaaminen', defaults('ura-ja-osaaminen') as unknown as StoredService).hasOfferCatalog.itemListElement.map(o => o.itemOffered.name);
-    expect(names).toContain('Opinto-ohjaus');
+    expect(names).toContain('Uraohjaus opintojen tueksi');
     expect(names).not.toContain('Uraohjaus');
     expect(names).not.toContain('Erityinen tuki');
   });

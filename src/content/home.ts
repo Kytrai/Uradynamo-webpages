@@ -4,7 +4,7 @@ export const home = {
   hero: {
     eyebrow: "Liikettä • osaamista • tulevaisuutta",
     title: "Osaamista, hyvinvointia ja suuntaa tulevaisuuteen.",
-    lead: "Opinto-ohjausta, opetusta, fysioterapiaa ja hyvinvointivalmennusta saman asiantuntijan kautta.",
+    lead: "Uraohjausta, opetusta, fysioterapiaa ja hyvinvointivalmennusta saman asiantuntijan kautta.",
     image: images.hero,
     primaryCta: { label: "Tutustu palveluihin", href: "#palvelut" },
     secondaryCta: { label: "Varaa aika", href: "/ajanvaraus" },
