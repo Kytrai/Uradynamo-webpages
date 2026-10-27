@@ -319,16 +319,44 @@ describe('default-account flow: forced password change', () => {
 });
 
 describe('account: change email and password', () => {
-  it('changes the sign-in email (needs the current password); the old address stops working', async () => {
-    await createAdmin('vanha@example.com',PASSWORD);
+  it('changes the sign-in email on its own, with no password input, and leaves the hash byte-identical', async () => {
+    const id = await createAdmin('vanha@example.com',PASSWORD);
     const s = await signIn('vanha@example.com',PASSWORD);
-    const noPassword = await call('/api/admin/account',{body:{email:'uusi@example.com'},cookie:s.cookie,csrf:s.csrf});
-    expect(noPassword.json.error).toBe('wrong_password');
-    const r = await call('/api/admin/account',{body:{currentPassword:PASSWORD,email:'Uusi@Example.com'},cookie:s.cookie,csrf:s.csrf});
+    const storedHash = async () => db.prepare('SELECT password_hash FROM admin_users WHERE id = ?').bind(id).first<string>('password_hash');
+    const before = await storedHash();
+    // No password fields at all: the address alone is a complete change.
+    const r = await call('/api/admin/account',{body:{email:'Uusi@Example.com'},cookie:s.cookie,csrf:s.csrf});
     expect(r.status).toBe(200); expect(r.json).toMatchObject({email:'uusi@example.com',passwordChanged:false});
+    // (3) the password hash is not rewritten, rehashed or reset.
+    expect(await storedHash()).toBe(before);
+    expect(await verifyPassword(PASSWORD,await storedHash() ?? '')).toBe(true);
+    // (7) the account endpoint – what the page reads on every load – shows the new address.
+    expect((await call('/api/admin/account',{cookie:s.cookie})).json).toMatchObject({email:'uusi@example.com',hasPassword:true,authMethod:'password'});
     expect((await call('/api/admin/session',{cookie:s.cookie})).json.email).toBe('uusi@example.com');
+    // (5) the old address is no longer a sign-in name, (4) the new one keeps the old password.
     expect((await login('vanha@example.com',PASSWORD)).status).toBe(401);
     expect((await login('uusi@example.com',PASSWORD)).status).toBe(200);
+    expect(await count("SELECT count(*) AS n FROM audit_log WHERE action = 'admin.email_changed' AND actor = ?",id)).toBe(1);
+    expect(await count('SELECT count(*) AS n FROM audit_log WHERE action = ? AND actor = ?','admin.password_changed',id)).toBe(0);
+    // No magic link is issued for the old address either.
+    sentEmails.length = 0;
+    expect((await call('/api/admin/login',{body:{email:'vanha@example.com',turnstileToken:'admin-login:ok'}})).status).toBe(200);
+    await new Promise(resolve => setTimeout(resolve,150));
+    expect(sentEmails).toHaveLength(0);
+    expect(await count("SELECT count(*) AS n FROM admin_magic_links WHERE lower(email) = 'vanha@example.com'")).toBe(0);
+  });
+  it('a wrong current password is refused, never ignored, and password changes still need it', async () => {
+    const id = await createAdmin('salana@example.com',PASSWORD);
+    const s = await signIn('salana@example.com',PASSWORD);
+    const change = (body: Record<string,unknown>) => call('/api/admin/account',{body,cookie:s.cookie,csrf:s.csrf});
+    expect((await change({newPassword:NEW_PASSWORD})).json.error).toBe('wrong_password');
+    expect((await change({currentPassword:'väärä',newPassword:NEW_PASSWORD})).json.error).toBe('wrong_password');
+    expect((await change({currentPassword:'väärä',email:'uusi@example.com'})).json.error).toBe('wrong_password');
+    expect(await db.prepare('SELECT email FROM admin_users WHERE id = ?').bind(id).first('email')).toBe('salana@example.com');
+    // (8) the password change itself is unchanged.
+    expect(await change({currentPassword:PASSWORD,newPassword:NEW_PASSWORD})).toMatchObject({status:200,json:{ok:true,passwordChanged:true}});
+    expect((await login('salana@example.com',PASSWORD)).status).toBe(401);
+    expect((await login('salana@example.com',NEW_PASSWORD)).status).toBe(200);
   });
   it('changes email and password together', async () => {
     await createAdmin('vanha@example.com',PASSWORD);
@@ -338,15 +366,20 @@ describe('account: change email and password', () => {
     expect((await login('uusi@example.com',NEW_PASSWORD)).status).toBe(200);
   });
   it('rejects a taken or invalid email and an empty change', async () => {
-    await createAdmin('a@example.com',PASSWORD);
+    const a = await createAdmin('a@example.com',PASSWORD);
     await createAdmin('b@example.com',PASSWORD);
     const s = await signIn('a@example.com',PASSWORD);
     const change = (body: Record<string,unknown>) => call('/api/admin/account',{body:{currentPassword:PASSWORD,...body},cookie:s.cookie,csrf:s.csrf});
     const taken = await change({email:'B@example.com'});
     expect(taken.status).toBe(409); expect(taken.json.error).toBe('email_taken');
+    // (6) invalid addresses are refused with no password input at all, so they can never be saved.
     expect((await change({email:'ei-sahkoposti'})).json.error).toBe('invalid_email');
+    expect((await call('/api/admin/account',{body:{email:'myös.kelvoton'},cookie:s.cookie,csrf:s.csrf})).json.error).toBe('invalid_email');
+    expect((await call('/api/admin/account',{body:{email:'  '},cookie:s.cookie,csrf:s.csrf})).json.error).toBe('nothing_to_change');
+    expect((await call('/api/admin/account',{body:{},cookie:s.cookie,csrf:s.csrf})).json.error).toBe('nothing_to_change');
     expect((await change({})).json.error).toBe('nothing_to_change');
     expect((await change({email:'a@example.com'})).json.error).toBe('nothing_to_change');
+    expect(await db.prepare('SELECT email FROM admin_users WHERE id = ?').bind(a).first('email')).toBe('a@example.com');
   });
   it('limits account change attempts (guessing the current password)', async () => {
     await createAdmin('a@example.com',PASSWORD);

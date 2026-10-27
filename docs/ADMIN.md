@@ -12,8 +12,10 @@ Ylläpito löytyy osoitteesta **/admin** (esim. https://uradynamo.fi/admin).
   salasanan**. Muu ylläpito avautuu vasta, kun oma salasana on asetettu. Samalla kannattaa vaihtaa
   kirjautumissähköpostiksi oma osoite.
 - **Oma tili** (valikon alaosassa, *Oma tili (sähköposti ja salasana)*): vaihda kirjautumissähköposti ja/tai
-  salasana. Muutos vaatii nykyisen salasanan. Salasanassa on oltava vähintään 12 merkkiä; useamman sanan
-  lause on helppo muistaa. Tallennus kirjaa ulos kaikki muut laitteet.
+  salasana. **Sähköpostiosoitteen vaihto onnistuu ilman salasanaa** – salasanakentät voivat jäädä tyhjiksi ja
+  salasana ei muutu eikä nollaudu. **Salasanan vaihto** puolestaan vaatii aina nykyisen salasanan.
+  Salasanassa on oltava vähintään 12 merkkiä; useamman sanan lause on helppo muistaa. Tallennus kirjaa ulos
+  kaikki muut laitteet, ja uusi osoite näkyy sivulla heti sekä uudelleenlatauksen jälkeen.
 - **Unohtunut salasana**: kirjautumissivulla *Unohditko salasanan?* → saat kertakäyttöisen
   kirjautumislinkin (voimassa 15 minuuttia) ja voit asettaa uuden salasanan ilman vanhaa. Tämä edellyttää,
   että sähköpostipalvelu on käytössä; sitä ennen salasanan nollaa tekninen ylläpitäjä (docs/DEPLOYMENT.md).

@@ -106,21 +106,38 @@ test("an admin edits and publishes content, changes the sign-in email and signs 
   await expect(site.getByRole("heading", { level: 1 })).toContainText(title);
   await site.close();
 
-  // Account: change the sign-in email (needs the current password).
+  // Account: the address alone is a complete change. No password field is touched.
   await page.getByRole("link", { name: "Oma tili (sähköposti ja salasana)" }).click();
   await expect(page.getByRole("heading", { name: "Oma tili", level: 1 })).toBeVisible();
   const newEmail = "toimittaja.uusi@example.test";
-  await page.getByLabel("Sähköposti").fill(newEmail);
   const save = page.getByRole("button", { name: "Tallenna muutokset" });
+  // Nothing changed yet, so there is nothing to save.
   await expect(save).toBeDisabled();
-  await page.getByLabel("Nykyinen salasana").fill(a.password);
+  // (6) An invalid address is refused and never enables saving.
+  await page.getByLabel("Sähköposti").fill("toimittaja.ei-sahkopostia");
+  await expect(page.getByText("Tarkista sähköpostiosoite.")).toBeVisible();
+  await expect(save).toBeDisabled();
+  // (1) Changing only the address enables saving on its own, (2) with every password field empty.
+  await page.getByLabel("Sähköposti").fill(newEmail);
+  await expect(save).toBeEnabled();
+  await expect(page.getByLabel("Uusi salasana", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Uusi salasana uudelleen")).toHaveValue("");
+  await expect(page.getByLabel("Nykyinen salasana")).toHaveValue("");
   await save.click();
   await expect(page.getByRole("status")).toContainText(`Kirjaudu jatkossa osoitteella ${newEmail}`);
+  await expect(page.getByRole("status")).not.toContainText("Salasana on vaihdettu");
+  // (7) What is saved is also what the page shows after a reload.
+  await page.reload();
+  await expect(page.getByLabel("Sähköposti")).toHaveValue(newEmail);
+  await expect(page.getByLabel("Uusi salasana", { exact: true })).toHaveValue("");
 
-  // Sign out and back in with the new address.
+  // Sign out; (5) the old address no longer signs in, (4) the new one does with the old password.
   await page.getByRole("button", { name: "Kirjaudu ulos" }).click();
   await expect(page).toHaveURL(/\/admin\/login$/);
   await page.goto("/admin");
+  await expect(page).toHaveURL(/\/admin\/login$/);
+  await signIn(page, a.email, a.password);
+  await expect(page.getByRole("alert").filter({ hasText: "Sähköposti tai salasana on väärin" })).toBeVisible();
   await expect(page).toHaveURL(/\/admin\/login$/);
   await signIn(page, newEmail, a.password);
   await expect(page).toHaveURL(/\/admin$/);
