@@ -158,9 +158,14 @@ export async function accountInfo(env: CloudflareEnv, session: Session) {
 }
 
 /**
- * Changes the signed-in admin's email address and/or password. Requires the
- * current password, except right after an email-link sign-in (password reset).
- * Every other session of the account is signed out.
+ * Changes the signed-in admin's email address and/or password.
+ *
+ * Both kinds of change are proven with the current password (except right
+ * after an email-link sign-in, which already proved control of the address):
+ * a *new* password always, and an address change as a separate confirmation,
+ * so a hijacked session alone can never move the sign-in address. An address
+ * change itself never touches the password hash, so the old password keeps
+ * working after it. Every other session of the account is signed out.
  */
 export async function updateAccount(env: CloudflareEnv, session: Session,
   input: { currentPassword?: unknown; email?: unknown; newPassword?: unknown }, now = Date.now()) {
@@ -173,9 +178,19 @@ export async function updateAccount(env: CloudflareEnv, session: Session,
   if (user?.must_change_password === 1 && !newPassword) throw new ApiError('password_required', 422);
   if (!email && !newPassword) throw new ApiError('nothing_to_change', 422);
 
-  if (user && session.auth_method === 'password') {
-    const current = typeof input.currentPassword === 'string' ? input.currentPassword : '';
-    if (!current || !(await verifyPassword(current, user.password_hash))) {
+  // Proof of the current password: always for a new password, and as a
+  // separate confirmation for an address change. A missing proof for an
+  // address change is reported as such; a missing or wrong one for a new
+  // password – and any wrong one – is `wrong_password`. A submitted proof is
+  // always verified, so a wrong one is never silently ignored.
+  const current = typeof input.currentPassword === 'string' ? input.currentPassword : '';
+  if (user && session.auth_method === 'password' && (email || newPassword || current)) {
+    if (!current) {
+      if (email && !newPassword) throw new ApiError('current_password_required', 403);
+      await audit(env, 'admin.account_wrong_password', user.id, now).run();
+      throw new ApiError('wrong_password', 403);
+    }
+    if (!(await verifyPassword(current, user.password_hash))) {
       await audit(env, 'admin.account_wrong_password', user.id, now).run();
       throw new ApiError('wrong_password', 403);
     }
