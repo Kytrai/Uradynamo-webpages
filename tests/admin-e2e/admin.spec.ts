@@ -106,7 +106,8 @@ test("an admin edits and publishes content, changes the sign-in email and signs 
   await expect(site.getByRole("heading", { level: 1 })).toContainText(title);
   await site.close();
 
-  // Account: the address alone is a complete change. No password field is touched.
+  // Account: the address alone turns on saving; saving itself is then
+  // confirmed with the current password. The stored password never changes.
   await page.getByRole("link", { name: "Oma tili (sähköposti ja salasana)" }).click();
   await expect(page.getByRole("heading", { name: "Oma tili", level: 1 })).toBeVisible();
   const newEmail = "toimittaja.uusi@example.test";
@@ -117,12 +118,26 @@ test("an admin edits and publishes content, changes the sign-in email and signs 
   await page.getByLabel("Sähköposti").fill("toimittaja.ei-sahkopostia");
   await expect(page.getByText("Tarkista sähköpostiosoite.")).toBeVisible();
   await expect(save).toBeDisabled();
-  // (1) Changing only the address enables saving on its own, (2) with every password field empty.
+  // (1) Changing only the address enables saving on its own, (2) with every
+  // password field empty – the confirmation is asked for only when saving.
   await page.getByLabel("Sähköposti").fill(newEmail);
   await expect(save).toBeEnabled();
   await expect(page.getByLabel("Uusi salasana", { exact: true })).toHaveValue("");
   await expect(page.getByLabel("Uusi salasana uudelleen")).toHaveValue("");
   await expect(page.getByLabel("Nykyinen salasana")).toHaveValue("");
+  const confirm = page.getByLabel("Vahvista nykyisellä salasanalla", { exact: true });
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toHaveValue("");
+  // Saving without the confirmation is refused in the browser; nothing is sent.
+  await save.click();
+  await expect(page.getByRole("alert").filter({ hasText: "Vahvista sähköpostin vaihto nykyisellä salasanalla." })).toBeVisible();
+  await expect(page.getByLabel("Sähköposti")).toHaveValue(newEmail);
+  // A wrong confirmation is refused by the server.
+  await confirm.fill("väärä salasana");
+  await save.click();
+  await expect(page.getByRole("alert").filter({ hasText: "Nykyinen salasana on väärin." })).toBeVisible();
+  // The right one saves the address; the password fields stay untouched.
+  await confirm.fill(a.password);
   await save.click();
   await expect(page.getByRole("status")).toContainText(`Kirjaudu jatkossa osoitteella ${newEmail}`);
   await expect(page.getByRole("status")).not.toContainText("Salasana on vaihdettu");
@@ -130,6 +145,7 @@ test("an admin edits and publishes content, changes the sign-in email and signs 
   await page.reload();
   await expect(page.getByLabel("Sähköposti")).toHaveValue(newEmail);
   await expect(page.getByLabel("Uusi salasana", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Nykyinen salasana")).toHaveValue("");
 
   // Sign out; (5) the old address no longer signs in, (4) the new one does with the old password.
   await page.getByRole("button", { name: "Kirjaudu ulos" }).click();

@@ -319,13 +319,19 @@ describe('default-account flow: forced password change', () => {
 });
 
 describe('account: change email and password', () => {
-  it('changes the sign-in email on its own, with no password input, and leaves the hash byte-identical', async () => {
+  it('changes the sign-in email only after the current password confirms it, and leaves the hash byte-identical', async () => {
     const id = await createAdmin('vanha@example.com',PASSWORD);
     const s = await signIn('vanha@example.com',PASSWORD);
     const storedHash = async () => db.prepare('SELECT password_hash FROM admin_users WHERE id = ?').bind(id).first<string>('password_hash');
     const before = await storedHash();
-    // No password fields at all: the address alone is a complete change.
-    const r = await call('/api/admin/account',{body:{email:'Uusi@Example.com'},cookie:s.cookie,csrf:s.csrf});
+    // (UI) saving turns on from the address alone, but the save itself needs a
+    // separate confirmation with the current password – missing (even empty) is refused.
+    const missing = await call('/api/admin/account',{body:{email:'Uusi@Example.com'},cookie:s.cookie,csrf:s.csrf});
+    expect(missing.status).toBe(403); expect(missing.json.error).toBe('current_password_required');
+    expect((await call('/api/admin/account',{body:{email:'Uusi@Example.com',currentPassword:''},cookie:s.cookie,csrf:s.csrf})).json.error).toBe('current_password_required');
+    expect(await db.prepare('SELECT email FROM admin_users WHERE id = ?').bind(id).first('email')).toBe('vanha@example.com');
+    // The confirmation completes the change without touching any password field of its own.
+    const r = await call('/api/admin/account',{body:{email:'Uusi@Example.com',currentPassword:PASSWORD},cookie:s.cookie,csrf:s.csrf});
     expect(r.status).toBe(200); expect(r.json).toMatchObject({email:'uusi@example.com',passwordChanged:false});
     // (3) the password hash is not rewritten, rehashed or reset.
     expect(await storedHash()).toBe(before);
