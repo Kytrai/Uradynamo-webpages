@@ -1,5 +1,9 @@
 # Johannan esittelytekstien päivitys 26.10.2026
 
+> Tämä on alkuperäinen 26.10.2026 työraportti. Julkaisu on sittemmin tapahtunut.
+> Ajantasainen tuotantovarmennus ja jäljellä olevat esteet:
+> [27.10.2026 varmennus](RELEASE_VERIFICATION_2026-10-27.md).
+
 ## Toteutus ja rajaus
 
 Etusivun palveluesittelyssä käytetään uraohjausta. Johannan lyhyt esittely
