@@ -140,3 +140,11 @@ test("GET-only crawl files and unknown route", async ({ request }) => {
   expect(await robots.text()).toMatch(/User-Agent:\s*\*/i);
   expect((await request.get("/readiness-page-that-does-not-exist")).status()).toBe(404);
 });
+
+test("privacy page and footer are linked", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("contentinfo").getByRole("link", { name: "Tietosuoja ja tietoturva" }).click();
+  await expect(page).toHaveURL(/\/tietosuoja$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Tietosuoja ja tietoturva" })).toBeVisible();
+  await expect(page.getByText(/Päivitetty 28\.10\.2026/)).toBeVisible();
+});

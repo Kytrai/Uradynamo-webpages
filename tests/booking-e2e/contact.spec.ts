@@ -21,6 +21,8 @@ test('contact verification loads near the form and a normal submission delivers 
   await page.getByRole('textbox', {name:'Viesti',exact:true}).fill('Yhteydenoton toimivuustesti.');
   const button = page.getByRole('button', {name:'Lähetä viesti'});
   await button.scrollIntoViewIfNeeded();
+  await expect(page.getByText('Henkilötietojasi käsitellään yhteydenottosi tai ajanvarauksesi hoitamiseksi.')).toBeVisible();
+  await expect(page.getByRole('link', {name:'tietosuojaselosteestamme'})).toHaveAttribute('href','/tietosuoja');
   await expect(button).toBeEnabled();
   expect(scripts).toBe(1);
   const response = page.waitForResponse(r => r.url().endsWith('/api/contact') && r.request().method() === 'POST');

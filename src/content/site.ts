@@ -68,6 +68,6 @@ export const mainNav: NavLink[] = [
 export const headerNav: NavLink[] = mainNav.filter((l) => l.href !== "/ajanvaraus");
 
 export const legalNav: NavLink[] = [
-  { href: "/tietosuoja", label: "Tietosuoja" },
+  { href: "/tietosuoja", label: "Tietosuoja ja tietoturva" },
   { href: "/ajanvarausehdot", label: "Ajanvarausehdot" },
 ];

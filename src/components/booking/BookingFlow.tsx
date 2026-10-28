@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/ButtonLink";
 import { Turnstile } from "@/components/ui/Turnstile";
+import { PrivacyNotice } from "@/components/ui/PrivacyNotice";
 import { Field } from "@/components/ui/Field";
 import { bookingTexts } from "@/content/booking";
 import { addDays, addMinutesToTime, formatDateFi, formatDayShortFi, formatTimeFi, isoWeekday, toMinutes } from "@/lib/booking/time";
@@ -949,6 +950,7 @@ export function BookingFlow({
                 </button>
                 <Turnstile action="booking" onToken={setTurnstileToken} reset={challengeReset} />
               </div>
+              <PrivacyNotice />
             </div>
           )}
 

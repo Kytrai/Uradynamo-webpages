@@ -5,7 +5,7 @@ import { loadSettings } from "@/lib/cms/source";
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata = pageMetadata({
-  title: "Tietosuojaseloste",
+  title: "Tietosuoja ja tietoturva",
   description: "Miten UraDynamo Oy käsittelee yhteydenottojen ja ajanvarausten henkilötietoja.",
   path: "/tietosuoja",
 });
@@ -14,14 +14,14 @@ export const revalidate = 3600;
 
 export default async function PrivacyPage() {
   const { company } = await loadSettings();
-  const privacyContact = company.privacyEmail;
+  const privacyContact = company.privacyEmail || "johanna.b.ojala@gmail.com";
   return (
     <article className="container-site pb-24 pt-10 sm:pt-16 lg:pb-32 lg:pt-20">
       <header className="max-w-3xl">
         <p className="eyebrow">Tietosuoja</p>
-        <h1 className="mt-5 text-headline">Tietosuojaseloste</h1>
+        <h1 className="mt-5 text-headline">Tietosuoja ja tietoturva</h1>
         <p className="mt-5 text-ink-soft">
-          EU:n yleisen tietosuoja-asetuksen (2016/679) mukainen informointi. Päivitetty {legal.privacyUpdated}.
+          Näin käsittelemme sivuston kautta saatuja tietoja. Päivitetty {legal.privacyUpdated}.
         </p>
       </header>
 
@@ -71,13 +71,20 @@ export default async function PrivacyPage() {
           liittyen. Oikeusperuste on sopimuksen täytäntöönpano ja sitä edeltävät toimet.
         </p>
         <p>
-          Pyydämme, ettet kirjoita lomakkeisiin arkaluonteisia terveystietoja. Verkkosivujen kautta ei kerätä
-          terveystietoja. Jos asiakassuhteessa kirjataan potilastietoja, niiden käsittelystä kerrotaan
-          erikseen.
+          <strong>Asiakasviestit.</strong> Varausvahvistukset, peruutusviestit ja yhteydenottoilmoitukset
+          muodostetaan asioinnin yhteydessä ja toimitetaan sähköpostipalvelun kautta. Viestin
+          vastaanottaja, sisältö ja toimitustila tallentuvat lähetysjonoon. Käsittelyn oikeusperuste
+          on sama kuin viestin aiheena olevan varauksen tai yhteydenoton.
+        </p>
+        <p>
+          Älä kirjoita lomakkeisiin terveystietoja tai muita arkaluonteisia tietoja. Vapaaseen tekstikenttään
+          kirjoittamasi tieto tallentuu viestin tai varauksen mukana. Mahdollisen potilasasiakirjan käsittelystä
+          kerrotaan erikseen.
         </p>
         <p>
           <strong>Väärinkäytösten estäminen.</strong> Lomakkeiden roskapostin ja väärinkäytön estämiseksi
-          IP-osoitteesta muodostetaan tunnistamaton tiiviste, jota säilytetään enintään 24 tuntia.
+          IP-osoitteesta muodostetaan salaisen avaimen avulla pseudonyymi tiiviste lyhytaikaista
+          käyttörajoitusta varten. Tiiviste poistetaan vanhentuneen aikaikkunan jälkeen.
           Oikeusperuste on oikeutettu etu suojata palvelua.
         </p>
         <p>
@@ -85,13 +92,20 @@ export default async function PrivacyPage() {
           IP-osoite, selaintiedot ja pyyntöjen ajankohta) tietoturvan ja toimivuuden varmistamiseksi.
           Oikeusperuste on oikeutettu etu.
         </p>
+        <p>
+          <strong>Ylläpidon käyttöoikeudet.</strong> Ylläpitäjien tunnukset, salasanatiivisteet,
+          kirjautumistapahtumat ja istuntotiedot käsitellään palvelun suojaamiseksi. Oikeusperuste
+          on oikeutettu etu. Julkista käyttäjärekisteröintiä ei ole.
+        </p>
 
         <h2>4. Evästeet ja analytiikka</h2>
         <p>
-          Sivusto ei käytä seuranta-, mainos- tai analytiikkaevästeitä, eikä käyttäjiä profiloida. Sivusto
-          toimii ilman evästeitä, joten evästesuostumusta ei kysytä. Jos käyttöön otetaan myöhemmin
-          analytiikkaa, joka vaatii suostumuksen, siitä kerrotaan tässä selosteessa ja suostumus pyydetään
-          ennen käyttöä.
+          Tavallinen sivuston selaaminen ei aseta sivuston omia evästeitä. Ylläpidon kirjautuminen
+          käyttää välttämätöntä, suojattua istuntoevästettä. Ajanvarauksen keskeneräiset valinnat
+          tallennetaan selaimen istuntomuistiin, jotta voit jatkaa varausta samassa välilehdessä.
+          Lomakkeiden ja ylläpidon kirjautumisen väärinkäytön torjunnassa käytetään Cloudflare
+          Turnstileä, joka voi käsitellä selaimen teknisiä tietoja ja käyttää toiminnalle välttämättömiä
+          päätelaitteen tunnisteita. Sivustolla ei käytetä mainosevästeitä.
         </p>
         <p>
           Jos sivulla on YouTube- tai Vimeo-video, palvelusta ei ladata mitään ennen kuin painat videon
@@ -102,16 +116,23 @@ export default async function PrivacyPage() {
           videot toistetaan sivuston omalta palvelimelta.
         </p>
 
-        <h2>5. Säilytysajat</h2>
+        <h2>5. Säilytyksen perusteet ja poistaminen</h2>
         <ul>
           <li>Ajanvaraukset: {legal.bookingRetention}, ellei laki edellytä pidempää säilytystä.</li>
           <li>Yhteydenotot: {legal.contactRetention}.</li>
-          <li>Väärinkäytösten eston tiivisteet: enintään 24 tuntia.</li>
-          <li>Ylläpidon kirjautumistiedot (vain UraDynamon ylläpitäjät): käyttöoikeuden voimassaoloajan.</li>
+          <li>Sähköpostin lähetysjonon viestit: toimituksen seurannan ja mahdollisten virheiden selvittämisen edellyttämän ajan.</li>
+          <li>Väärinkäytösten eston tiivisteet: vanhentunut aikaikkuna siivotaan vuorokauden viiveellä.</li>
+          <li>Ylläpidon istunto: enintään kahdeksan tuntia; vanhentuneet istunnot siivotaan vuorokauden viiveellä. Käyttäjätili säilyy käyttöoikeuden ajan.</li>
         </ul>
+        <p>
+          Peruutettu varaus jää tietokantaan peruutusmerkinnällä; peruutus ei yksin poista
+          henkilötietoja. Poistopyynnön yhteydessä on arvioitava myös lähetysjonon, sähköpostipalvelun
+          ja varmuuskopioiden tietoja. Varmuuskopioiden palautuminen voi vaikuttaa
+          lopullisen poistumisen ajankohtaan.
+        </p>
 
         <h2>6. Käsittelijät ja tietojen siirrot</h2>
-        <p>Käytämme luotettavia palveluntarjoajia, jotka käsittelevät tietoja puolestamme:</p>
+        <p>Seuraavat palvelut osallistuvat sivuston tietojen käsittelyyn:</p>
         <ul>
           <li>
             <strong>Cloudflare, Inc.</strong> – verkkosivuston ylläpito ja palvelinympäristö, ajanvarausten,
@@ -125,17 +146,17 @@ export default async function PrivacyPage() {
           </li>
         </ul>
         <p>
-          Osa palveluntarjoajista on Yhdysvalloissa toimivia yrityksiä, joten tietoja voidaan siirtää tai
-          käsitellä EU:n ja ETA:n ulkopuolella. Siirroissa käytetään EU:n tietosuojalainsäädännön mukaisia
-          suojatoimia, kuten EU–USA-tietosuojakehystä (Data Privacy Framework) tai Euroopan komission
-          hyväksymiä vakiosopimuslausekkeita.
+          Cloudflaren tietokanta ja mediatallennus on määritetty EU-lainkäyttöalueelle. Sähköpostin
+          toimituksessa sekä palveluntarjoajien tuki- ja alihankintatyössä tietoja voi käsitellä
+          myös EU:n ja ETA:n ulkopuolella. Näihin tilanteisiin sovellettavat siirtoperusteet ja
+          suojatoimet varmistetaan palveluntarjoajien sopimuksista.
         </p>
         <p>Tietoja ei myydä eikä luovuteta markkinointitarkoituksiin.</p>
 
         <h2>7. Tietoturva</h2>
         <p>
-          Tiedot siirretään salattua yhteyttä (HTTPS) käyttäen. Tietokantaan pääsy on rajattu: julkinen
-          rajapinta ei näe varaustietoja, ja käyttöoikeudet on rajattu vain niitä tarvitseville.
+          Tiedot siirretään salattua HTTPS-yhteyttä käyttäen. Ylläpidon tiedot edellyttävät
+          kirjautumista; julkisesta rajapinnasta ei näytetä varausten asiakastietoja.
         </p>
 
         <h2>8. Oikeutesi</h2>
@@ -146,7 +167,7 @@ export default async function PrivacyPage() {
           <li>vaatia tietojesi poistamista, jos niiden käsittelylle ei ole enää perustetta</li>
           <li>vaatia käsittelyn rajoittamista</li>
           <li>vastustaa oikeutettuun etuun perustuvaa käsittelyä</li>
-          <li>siirtää itse toimittamasi tiedot järjestelmästä toiseen</li>
+          <li>saada itse toimittamasi tiedot siirrettävässä muodossa, kun lain edellytykset täyttyvät</li>
           <li>
             tehdä valitus valvontaviranomaiselle, Suomessa{" "}
             <a href="https://tietosuoja.fi" rel="noopener noreferrer">
@@ -154,6 +175,13 @@ export default async function PrivacyPage() {
             </a>
           </li>
         </ul>
+        <p>
+          Lähetä tarkastus-, oikaisu- tai poistopyyntö yllä olevaan tietosuojaosoitteeseen.
+          Varmistamme henkilöllisyytesi tarvittaessa ennen tietojen luovuttamista. Vastaamme
+          yleensä kuukauden kuluessa. Poistaminen tai muu oikeus voi olla rajattu, jos laki
+          edellyttää tietojen säilyttämistä tai käsittelylle on muu voimassa oleva peruste.
+        </p>
+        <p>Sivuston lomakkeiden perusteella ei tehdä automaattisia yksilöön kohdistuvia päätöksiä.</p>
 
         <h2>9. Muutokset</h2>
         <p>
