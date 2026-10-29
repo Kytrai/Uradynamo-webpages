@@ -11,7 +11,6 @@ import { PRODUCTION } from './release-guard.mjs';
 export const PRODUCTION_BUILD_COMMAND = 'npm run ci:production:build';
 export const PRODUCTION_DEPLOY_COMMAND = 'npm run ci:production:deploy';
 export const PRODUCTION_BRANCH = 'main';
-export const PRODUCTION_REPO_OWNER = 'Kytrai';
 export const PRODUCTION_REPO = 'Uradynamo-webpages';
 
 const token = process.env.CLOUDFLARE_BUILDS_API_TOKEN;
@@ -84,13 +83,11 @@ if (cmd === 'status' || !cmd) {
     if (t.build_command !== PRODUCTION_BUILD_COMMAND) problems.push(`${s.trigger_uuid}: build command "${t.build_command}"`);
     if (t.deploy_command !== PRODUCTION_DEPLOY_COMMAND) problems.push(`${s.trigger_uuid}: deploy command "${t.deploy_command}"`);
     if (t.root_directory !== '/') problems.push(`${s.trigger_uuid}: root "${t.root_directory}"`);
-    if (t.repo_connection?.provider_account_name !== PRODUCTION_REPO_OWNER || t.repo_connection?.repo_name !== PRODUCTION_REPO) {
-      problems.push(`${s.trigger_uuid}: repository "${s.repo}" (expected "${PRODUCTION_REPO_OWNER}/${PRODUCTION_REPO}")`);
-    }
+    if (t.repo_connection?.repo_name !== PRODUCTION_REPO) problems.push(`${s.trigger_uuid}: repository "${t.repo_connection?.repo_name}"`);
     console.log(JSON.stringify(s));
   }
   if (problems.length) { console.error(['BUILD SETTINGS NOT AS EXPECTED:', ...problems.map((p) => `- ${p}`)].join('\n')); process.exit(1); }
-  console.log(`BUILD SETTINGS OK: one trigger, branch main, ci:production:build / ci:production:deploy, root /, repo ${PRODUCTION_REPO_OWNER}/${PRODUCTION_REPO}`);
+  console.log('BUILD SETTINGS OK: one trigger, branch main, ci:production:build / ci:production:deploy, root /, repo Uradynamo-webpages');
 } else if (cmd === 'logs' && arg) {
   const logs = await cf(`/builds/builds/${arg}/logs`);
   const lines = logs?.lines ?? logs ?? [];

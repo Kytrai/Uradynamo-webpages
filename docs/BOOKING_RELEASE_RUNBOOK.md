@@ -123,7 +123,7 @@ npx wrangler d1 time-travel restore uradynamo-prod --bookmark=<bookmark>
 
 Expected (Workers & Pages → `uradynamo-webpages` → Settings → Builds): exactly **one**
 trigger, branch **`main`**, build `npm run ci:production:build`, deploy
-`npm run ci:production:deploy`, root `/`, repository `Kytrai/Uradynamo-webpages`,
+`npm run ci:production:deploy`, root `/`, repository `arcticpearl-tech/Uradynamo-webpages`,
 build token "UraDynamo". The preview Worker `uradynamo-rc-preview` has no trigger; no other
 Worker is connected to this repository.
 
