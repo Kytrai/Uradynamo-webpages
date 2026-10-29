@@ -15,6 +15,7 @@
     "ci:production:build": "npm run typecheck && npm run lint && npm test && opennextjs-cloudflare build -c wrangler.production.jsonc",
     "ci:production:deploy": "node scripts/release-production.mjs --ci-deploy",
     "smoke:production": "node scripts/production-smoke.mjs",
+    "test:production:readonly": "playwright test --config playwright.production-readonly.config.ts",
     "release:production": "node scripts/release-production.mjs",
     "release:production:check": "node scripts/release-production.mjs --check",
     "lint": "eslint",
