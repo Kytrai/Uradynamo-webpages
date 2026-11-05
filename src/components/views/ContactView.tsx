@@ -49,7 +49,7 @@ export function ContactView({ data, topic }: { data: Awaited<ReturnType<typeof l
           </div>
         </div>
         <div className="lg:col-span-7">
-          <div className="rounded-[1.75rem] bg-paper-deep/60 p-6 sm:p-10">
+          <div className="rounded-[1.75rem] border border-line bg-card p-6 sm:p-10">
             <ContactForm
               topic={topic}
               texts={{ formNote: contact.formNote, successTitle: contact.successTitle, successText: contact.successText }}

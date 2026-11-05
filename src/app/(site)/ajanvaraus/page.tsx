@@ -40,7 +40,7 @@ export default async function BookingPage({ searchParams }: PageProps<"/ajanvara
         {services && available ? (
           <BookingFlow services={services} initialService={typeof palvelu === "string" ? palvelu : undefined} />
         ) : (
-          <div className="max-w-2xl rounded-[1.5rem] bg-paper-deep p-8 sm:p-10">
+          <div className="max-w-2xl rounded-[1.5rem] border border-line bg-card p-8 sm:p-10">
             <p className="text-lead">{bookingTexts.unavailable}</p>
             <Link href="/yhteystiedot" className={buttonClass("primary", "mt-8")}>
               Ota yhteyttä

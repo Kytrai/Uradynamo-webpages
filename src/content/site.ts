@@ -57,6 +57,7 @@ export const serviceNav: NavLink[] = [
 
 export const mainNav: NavLink[] = [
   { href: "/uradynamo", label: "UraDynamo" },
+  { href: "/hinnasto", label: "Hinnasto" },
   { href: "/ajanvaraus", label: "Ajanvaraus" },
   { href: "/yhteystiedot", label: "Yhteystiedot" },
 ];

@@ -1,4 +1,5 @@
 import { Crescent } from "@/components/brand/Crescent";
+import { LogoSeal, Tagline } from "@/components/layout/Logo";
 import { Photo } from "@/components/ui/Photo";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import type { SiteImage } from "@/content/images";
@@ -6,11 +7,10 @@ import type { HomeContent } from "@/lib/cms/pages";
 
 export function Hero({ hero, image }: { hero: HomeContent["hero"]; image: SiteImage }) {
   return (
-    <section aria-labelledby="hero-title" className="relative overflow-hidden border-b border-line">
-      <div className="container-site grid gap-9 pb-10 pt-8 sm:gap-12 sm:pb-14 sm:pt-14 lg:grid-cols-12 lg:items-center lg:gap-12 lg:pb-24 lg:pt-16">
+    <section aria-labelledby="hero-title" className="bg-hero-glow relative overflow-hidden border-b border-line">
+      <div className="container-site grid gap-12 pb-14 pt-8 sm:gap-14 sm:pb-16 sm:pt-14 lg:grid-cols-12 lg:items-center lg:gap-12 lg:pb-24 lg:pt-16">
         <div className="lg:col-span-7">
-          <p className="eyebrow animate-rise">{hero.eyebrow}</p>
-          <h1 id="hero-title" className="animate-rise mt-6 text-display [animation-delay:80ms]">
+          <h1 id="hero-title" className="animate-rise text-display">
             {hero.title}
             {hero.titleAccent && (
               <>
@@ -19,13 +19,18 @@ export function Hero({ hero, image }: { hero: HomeContent["hero"]; image: SiteIm
               </>
             )}
           </h1>
-          <p className="animate-rise mt-5 max-w-xl text-lead sm:mt-7 text-ink-soft [animation-delay:160ms]">{hero.lead}</p>
+          {/* The brand motto, shown as the subtitle with rose-gold bullets. */}
+          <p className="animate-rise mt-5 sm:mt-7 [animation-delay:80ms]">
+            <Tagline motto={hero.eyebrow} className="text-[0.75rem] tracking-[0.2em] sm:text-[0.8125rem] sm:tracking-[0.24em]" />
+          </p>
+          <span aria-hidden="true" className="animate-rise mt-6 block h-px w-24 bg-rose-gold [animation-delay:120ms]" />
+          <p className="animate-rise mt-6 max-w-xl text-lead text-ink-soft [animation-delay:160ms]">{hero.lead}</p>
           <div className="animate-rise mt-7 flex flex-col gap-3 sm:mt-9 sm:flex-row [animation-delay:240ms]">
-            <ButtonLink href="#palvelut" variant="primary">
-              {hero.primaryCta}
-            </ButtonLink>
-            <ButtonLink href="/ajanvaraus" variant="secondary">
+            <ButtonLink href="/ajanvaraus" variant="primary">
               {hero.secondaryCta}
+            </ButtonLink>
+            <ButtonLink href="#palvelut" variant="secondary">
+              {hero.primaryCta}
             </ButtonLink>
           </div>
           {hero.signature && (
@@ -42,6 +47,10 @@ export function Hero({ hero, image }: { hero: HomeContent["hero"]; image: SiteIm
             priority
             className="relative aspect-[3/2] rounded-t-[12rem] rounded-b-[1.75rem] sm:aspect-[16/11] lg:aspect-[4/5]"
           />
+          {/* Full round logo as a large medallion over the photo's corner. */}
+          <div className="animate-rise absolute -bottom-8 -left-2 [animation-delay:200ms] sm:-bottom-10 sm:-left-6 lg:-bottom-12 lg:-left-16">
+            <LogoSeal decorative motto={hero.eyebrow} className="w-36 sm:w-48 lg:w-56 xl:w-60" />
+          </div>
         </div>
       </div>
     </section>

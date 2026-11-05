@@ -6,19 +6,22 @@
  * headings, Montserrat for text, Allura for the handwritten accent line.
  */
 @theme {
-  /* Sampled from the UraDynamo logo and brand artwork. */
-  --color-paper: #f6efe8;
-  --color-paper-deep: #ede2d7;
-  --color-ink: #1c2e2a;
-  --color-ink-soft: #4d5a56;
-  --color-line: #dccfc3;
-  --color-pine: #1a352f;
-  --color-pine-deep: #12261f;
-  --color-pine-soft: #dfe5df;
-  --color-rose: #be8c7e;
-  --color-rose-light: #ddb3a5;
-  --color-rose-soft: #f1e0d7;
-  --color-rose-text: #885749; /* ≥4.6:1 on paper-deep and rose-soft (WCAG AA small text) */
+  /* Sampled from the UraDynamo logo artwork: light warm cream paper, deep
+     green figure and wordmark, metallic rose-gold ring. */
+  --color-paper: #f5ede1;
+  --color-paper-deep: #efe4d4;
+  --color-card: #fcf8ed;
+  --color-ink: #1d2c24;
+  --color-ink-soft: #4b5750;
+  --color-line: #e2d3c1;
+  --color-pine: #1e3928;
+  --color-pine-deep: #13281b;
+  --color-pine-soft: #dfe6dd;
+  --color-rose: #be8163;
+  --color-rose-deep: #a7664a;
+  --color-rose-light: #e8d5c4;
+  --color-rose-soft: #f3e4d6;
+  --color-rose-text: #8a5239; /* ≥4.9:1 on paper, paper-deep, card and rose-soft (WCAG AA small text) */
   --color-sage: #6f8a6d;
   --color-error: #a3261b;
 
@@ -49,7 +52,12 @@
   }
 
   body {
-    background: var(--color-paper);
+    /* Soft rose-gold glow in the upper corners over light cream paper. */
+    background:
+      radial-gradient(60rem 36rem at 100% -6rem, rgb(232 213 196 / 0.7), transparent 70%),
+      radial-gradient(40rem 26rem at -8rem 0, rgb(212 181 160 / 0.22), transparent 70%),
+      var(--color-paper);
+    background-repeat: no-repeat;
     color: var(--color-ink);
     font-family: var(--font-sans);
     font-size: 1rem;
@@ -113,6 +121,61 @@
 }
 
 @layer components {
+  /* Metallic rose gold, as in the logo ring. */
+  .bg-rose-gold {
+    background-image: linear-gradient(145deg, #e8d5c4 0%, #d4b5a0 25%, #be8163 55%, #a7664a 100%);
+  }
+
+  /* Hero backdrop: light cream with a soft rose-gold sheen. */
+  .bg-hero-glow {
+    background:
+      radial-gradient(48rem 32rem at 82% 22%, rgb(232 213 196 / 0.85), transparent 68%),
+      radial-gradient(36rem 24rem at 6% 96%, rgb(212 181 160 / 0.26), transparent 70%),
+      linear-gradient(180deg, rgb(252 248 237 / 0.55), transparent 65%);
+  }
+
+  /* Price tables */
+  .price-table {
+    width: 100%;
+    border-collapse: collapse;
+    /* Playfair defaults to old-style figures; prices read better lining. */
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  .price-table th,
+  .price-table td {
+    padding: 0.85rem 0;
+    text-align: left;
+    vertical-align: baseline;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .price-table thead th {
+    padding-top: 0;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--color-rose-text);
+    border-bottom-color: color-mix(in srgb, var(--color-rose) 55%, transparent);
+  }
+  .price-table tbody th {
+    font-weight: 500;
+    padding-right: 1rem;
+  }
+  .price-table td {
+    text-align: right;
+    white-space: nowrap;
+    font-family: var(--font-display);
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: var(--color-pine);
+  }
+  .price-table thead th:last-child {
+    text-align: right;
+  }
+  .price-table tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+
   .container-site {
     width: 100%;
     max-width: 88rem;
