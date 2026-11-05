@@ -509,6 +509,12 @@ export async function cancelSeries(
     html: `<p>Hei ${escapeHtml(first_.customer_name)}, seuraavat ajat on peruttu:</p><ul>${lines.map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ul>${reason ? `<p>Syy: ${escapeHtml(reason)}` : ''}`,
     replyTo: env.EMAIL_REPLY_TO,
   };
+  const adminMessage = {
+    subject: `Varaus peruttu (ylläpito): ${first_.service_name} (${targets.length} ${targets.length === 1 ? 'kerta' : 'kertaa'}) – ${first_.customer_name}`,
+    text: `Seuraavat varausajat on peruttu.\n\nPalvelu: ${first_.service_name}\nAsiakas: ${first_.customer_name}\nSähköposti: ${first_.customer_email}\nAjat:\n${lines.join('\n')}${reason ? `\nSyy: ${reason}` : ''}\n\nKalenteri: ${env.APP_BASE_URL}/admin/kalenteri`,
+    html: `<p>Seuraavat varausajat on peruttu.</p><p>Palvelu: ${escapeHtml(first_.service_name)}<br>Asiakas: ${escapeHtml(first_.customer_name)}<br>Sähköposti: ${escapeHtml(first_.customer_email)}</p><ul>${lines.map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ul>${reason ? `<p>Syy: ${escapeHtml(reason)}</p>` : ''}<p>Kalenteri: ${escapeHtml(env.APP_BASE_URL)}/admin/kalenteri</p>`,
+    replyTo: first_.customer_email,
+  };
   // Every cancellation is its own email event. email_outbox is unique per
   // (event, entity), so the entity is "<series>:<cancellation>": a series can be
   // cancelled in several steps (one date, then another, then the rest) and each
@@ -516,6 +522,7 @@ export async function cancelSeries(
   const cancellationEntity = `${seriesId}:${crypto.randomUUID()}`;
   statements.push(
     outboxStatement(env.DB, 'booking-series-cancellation', 'booking_series', cancellationEntity, first_.customer_email, message, now),
+    outboxStatement(env.DB, 'booking-series-cancellation-admin', 'booking_series', cancellationEntity, OWNER_RECIPIENT, adminMessage, now),
     env.DB.prepare('INSERT INTO audit_log(action,entity_id,actor,created_at) VALUES(?,?,?,?)').bind(`booking_series.cancelled:${mode}`, seriesId, actor, now),
   );
   const results = await env.DB.batch(statements);

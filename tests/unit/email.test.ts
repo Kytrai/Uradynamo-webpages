@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingCancellationEmail, bookingConfirmationEmail, contactNotificationEmail, escapeHtml } from "@/lib/email/templates";
+import { bookingCancellationEmail, bookingCancellationNotificationEmail, bookingConfirmationEmail, contactNotificationEmail, escapeHtml } from "@/lib/email/templates";
 
 const booking = {
   bookingId: "b1",
@@ -40,5 +40,12 @@ describe("cancellation email", () => {
     expect(mail.subject).toBe("Varaus peruttu: Uraohjaus maanantai 7.1.2030 klo 9.00");
     expect(mail.text).toContain("Sairastuminen");
     expect(mail.text).toContain("https://uradynamo.fi/ajanvaraus");
+  });
+  it("includes the booking and admin link in the owner notification", () => {
+    const mail = bookingCancellationNotificationEmail(booking);
+    expect(mail.subject).toContain("Varaus peruttu (ylläpito): Uraohjaus");
+    expect(mail.text).toContain("a@b.fi");
+    expect(mail.text).toContain("https://uradynamo.fi/admin/varaukset/b1");
+    expect(mail.html).toContain("Testi &lt;script&gt;");
   });
 });

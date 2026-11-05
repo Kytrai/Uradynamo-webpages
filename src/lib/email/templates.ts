@@ -189,6 +189,25 @@ export function bookingCancellationEmail(b: BookingEmailData) {
   };
 }
 
+export function bookingCancellationNotificationEmail(b: BookingEmailData) {
+  const when = `${formatDateFi(b.date)} klo ${formatTimeFi(b.startTime)}–${formatTimeFi(b.endTime)}`;
+  const title = "Ajanvaraus peruttu";
+  const intro = "Verkkosivujen kautta tehty varaus on peruttu.";
+  const rows: Row[] = [
+    ["Palvelu", b.serviceName],
+    ["Aika", when],
+    ["Asiakas", b.name],
+    ["Sähköposti", b.email],
+    ["Varaus-ID", b.bookingId],
+  ];
+  const outro = [`Varauksen tiedot: ${b.siteUrl}/admin/varaukset/${b.bookingId}`];
+  return {
+    subject: `Varaus peruttu (ylläpito): ${b.serviceName} ${formatDateFi(b.date)} klo ${formatTimeFi(b.startTime)} – ${b.name}`,
+    text: plain(title, intro, rows, outro),
+    html: layout(title, intro, rows, outro),
+  };
+}
+
 const topicLabels: Record<string, string> = {
   koulutus: "Koulutus / organisaatio",
   ryhma: "Ryhmäohjaus tai ryhmäliikunta",
