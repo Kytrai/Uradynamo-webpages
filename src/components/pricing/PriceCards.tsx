@@ -85,7 +85,7 @@ export function IntroOfferCard({ headingLevel = "h3" }: { headingLevel?: "h2" | 
         {intro.title}
       </Heading>
       <p className="mt-5 flex items-baseline gap-3">
-        <span className="font-display text-[2.75rem] font-semibold leading-none text-rose-light [font-variant-numeric:lining-nums]">{intro.price}</span>
+        <span className="font-sans text-[2.5rem] font-semibold leading-none tracking-[-0.01em] text-rose-light">{intro.price}</span>
         <span className="text-paper/80">{intro.duration}</span>
       </p>
       <p className="mt-5 text-paper/85">{intro.text}</p>

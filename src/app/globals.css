@@ -8,12 +8,12 @@
 @theme {
   /* Sampled from the UraDynamo logo artwork: light warm cream paper, deep
      green figure and wordmark, metallic rose-gold ring. */
-  --color-paper: #f5ede1;
-  --color-paper-deep: #efe4d4;
-  --color-card: #fcf8ed;
+  --color-paper: #faf6ef;
+  --color-paper-deep: #f4ece0;
+  --color-card: #fffdf8;
   --color-ink: #1d2c24;
   --color-ink-soft: #4b5750;
-  --color-line: #e2d3c1;
+  --color-line: #e8dccd;
   --color-pine: #1e3928;
   --color-pine-deep: #13281b;
   --color-pine-soft: #dfe6dd;
@@ -122,13 +122,39 @@
 
 @layer components {
   /* Metallic rose gold, as in the logo ring. */
+  /* Polished rose gold, as in the logo ring: copper bands broken by bright
+     highlights. */
   .bg-rose-gold {
-    background-image: linear-gradient(145deg, #e8d5c4 0%, #d4b5a0 25%, #be8163 55%, #a7664a 100%);
+    background-image: linear-gradient(
+      110deg,
+      #b0704f 0%,
+      #e9c2aa 14%,
+      #fff3ea 22%,
+      #cf9476 34%,
+      #a7664a 46%,
+      #dcae94 58%,
+      #f8e3d5 70%,
+      #c48466 84%,
+      #9c5d42 100%
+    );
   }
 
-  /* Hero backdrop: light cream with a soft rose-gold sheen. */
+  /* Hero backdrop: light cream, a soft rose-gold glow and faint diagonal
+     light streaks, as in the logo artwork's background. */
   .bg-hero-glow {
     background:
+      linear-gradient(
+        122deg,
+        transparent 18%,
+        rgb(255 255 255 / 0.5) 24%,
+        transparent 30%,
+        transparent 52%,
+        rgb(255 255 255 / 0.4) 60%,
+        transparent 68%,
+        transparent 78%,
+        rgb(255 255 255 / 0.32) 83%,
+        transparent 88%
+      ),
       radial-gradient(48rem 32rem at 82% 22%, rgb(232 213 196 / 0.85), transparent 68%),
       radial-gradient(36rem 24rem at 6% 96%, rgb(212 181 160 / 0.26), transparent 70%),
       linear-gradient(180deg, rgb(252 248 237 / 0.55), transparent 65%);
@@ -138,7 +164,6 @@
   .price-table {
     width: 100%;
     border-collapse: collapse;
-    /* Playfair defaults to old-style figures; prices read better lining. */
     font-variant-numeric: lining-nums tabular-nums;
   }
   .price-table th,
@@ -161,12 +186,15 @@
     font-weight: 500;
     padding-right: 1rem;
   }
+  /* Prices in Montserrat: wide, even lining figures read better than
+     Playfair's narrow display numerals. */
   .price-table td {
     text-align: right;
     white-space: nowrap;
-    font-family: var(--font-display);
-    font-size: 1.125rem;
+    font-family: var(--font-sans);
+    font-size: 1.0625rem;
     font-weight: 600;
+    letter-spacing: 0.01em;
     color: var(--color-pine);
   }
   .price-table thead th:last-child {

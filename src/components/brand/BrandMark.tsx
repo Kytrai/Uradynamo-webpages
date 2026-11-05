@@ -12,9 +12,10 @@ export const MARK_FIGURE = "M77 917C77 911 115 871 136 854C161 834 187 816 205 8
 
 /** Rose-gold gradient stops shared by the logo ring and crescent. */
 export const ROSE_GOLD_STOPS: readonly (readonly [string, string])[] = [
-  ["0", "#e8d5c4"],
-  ["0.25", "#d4b5a0"],
-  ["0.55", "#be8163"],
+  ["0", "#d9a589"],
+  ["0.3", "#f6dccb"],
+  ["0.55", "#c48466"],
+  ["0.8", "#e7bca4"],
   ["1", "#a7664a"],
 ];
 
