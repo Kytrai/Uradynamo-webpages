@@ -17,7 +17,7 @@ export default function OpengraphImage() {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
-          background: "#f5ede1",
+          background: "#faf6ef",
           color: "#1e3928",
           padding: "72px 80px",
           fontFamily: "sans-serif",
@@ -26,7 +26,7 @@ export default function OpengraphImage() {
         <div style={{ display: "flex", alignItems: "center", gap: 18, fontSize: 40, fontWeight: 600 }}>
           <svg viewBox={MARK_VIEWBOX} width="64" height="68">
             <path fill="#be8163" d={MARK_CRESCENT} />
-            <path fill="#1e3928" stroke="#f5ede1" strokeWidth="14" d={MARK_FIGURE} />
+            <path fill="#1e3928" stroke="#faf6ef" strokeWidth="14" d={MARK_FIGURE} />
           </svg>
           {site.name}
         </div>

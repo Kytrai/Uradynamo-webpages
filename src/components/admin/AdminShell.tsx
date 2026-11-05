@@ -90,7 +90,7 @@ export function AdminShell({ email, restricted = false, children }: { email: str
       <aside className="hidden border-r border-line bg-paper-deep/40 p-5 lg:block">
         <div className="sticky top-5">
           <Link href="/admin" className="mb-8 flex items-center gap-2 px-3 font-display text-xl font-semibold text-pine">
-            <BrandMark className="h-9 w-auto" knockout="#f3e9dd" /> Ylläpito
+            <BrandMark className="h-9 w-auto" knockout="#f8f2ea" /> Ylläpito
           </Link>
           {nav}
         </div>

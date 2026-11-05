@@ -15,7 +15,7 @@ export function SiteFooter({ settings }: { settings: SettingsContent }) {
           <LogoSeal
             motto={settings.brand.motto}
             signature={settings.brand.signature}
-            className="w-64 sm:w-72"
+            className="w-72 sm:w-80"
           />
         </div>
 

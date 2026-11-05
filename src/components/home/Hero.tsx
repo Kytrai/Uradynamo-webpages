@@ -49,7 +49,7 @@ export function Hero({ hero, image }: { hero: HomeContent["hero"]; image: SiteIm
           />
           {/* Full round logo as a large medallion over the photo's corner. */}
           <div className="animate-rise absolute -bottom-8 -left-2 [animation-delay:200ms] sm:-bottom-10 sm:-left-6 lg:-bottom-12 lg:-left-16">
-            <LogoSeal decorative motto={hero.eyebrow} className="w-36 sm:w-48 lg:w-56 xl:w-60" />
+            <LogoSeal decorative compact motto={hero.eyebrow} className="w-40 sm:w-52 lg:w-60 xl:w-64" />
           </div>
         </div>
       </div>
