@@ -70,7 +70,12 @@ export const homeFields = {
     type: "group",
     label: "Yläosa",
     fields: {
-      eyebrow: { type: "text", label: "Pieni teksti otsikon yläpuolella", max: 80 },
+      eyebrow: {
+        type: "text",
+        label: "Iskulause otsikon alla",
+        help: "Erota osat pisteellä (•), esim. Liikettä • osaamista • tulevaisuutta. Näkyy myös logossa.",
+        max: 80,
+      },
       title: { type: "text", label: "Pääotsikko", max: 120 },
       titleAccent: {
         type: "text",

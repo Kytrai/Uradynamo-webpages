@@ -33,7 +33,7 @@ export function Field({
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [errorId, hintId].filter(Boolean).join(" ") || undefined;
-  const base = `w-full rounded-2xl border bg-white/70 px-4 text-[1.0625rem] text-ink transition-colors placeholder:text-ink-soft/60 focus:bg-white focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 ${error ? "border-error" : "border-ink/20 hover:border-ink/40 focus:border-pine"}`;
+  const base = `w-full rounded-2xl border bg-card px-4 text-[1.0625rem] text-ink transition-colors placeholder:text-ink-soft/60 focus:bg-white focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 ${error ? "border-error" : "border-ink/20 hover:border-ink/40 focus:border-pine"}`;
 
   return (
     <div>

@@ -805,7 +805,7 @@ export function BookingFlow({
           )}
 
           {(step === 3 || step === 4) && isGroup && service && (
-            <section aria-labelledby="booking-selected-heading" className="mt-6 rounded-2xl bg-paper-deep p-5 sm:p-6">
+            <section aria-labelledby="booking-selected-heading" className="mt-6 rounded-2xl border border-line bg-card p-5 sm:p-6">
               <h3
                 id="booking-selected-heading"
                 ref={(el) => { selectionFocus.current = el; }}
@@ -1092,7 +1092,7 @@ export function BookingFlow({
 
       {step < 5 && (
         <aside aria-label="Valintasi" className={`lg:col-span-4 ${service ? "" : "max-lg:hidden"}`}>
-          <div className="rounded-[1.5rem] bg-paper-deep p-6 sm:p-8 lg:sticky lg:top-28">
+          <div className="rounded-[1.5rem] border border-line bg-card p-6 sm:p-8 lg:sticky lg:top-28">
             <h2 className="eyebrow font-sans">Valintasi</h2>
             <dl className="mt-5 space-y-4">
               <Summary label="Palvelu" value={service ? service.name : null} />

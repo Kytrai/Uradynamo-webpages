@@ -8,6 +8,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "", priority: 1 },
     { path: "/palvelut", priority: 0.9 },
     ...serviceAreas.map((a) => ({ path: a.href, priority: 0.9 })),
+    { path: "/hinnasto", priority: 0.8 },
     { path: "/uradynamo", priority: 0.7 },
     { path: "/ajanvaraus", priority: 0.8 },
     { path: "/yhteystiedot", priority: 0.7 },

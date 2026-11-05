@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { IntroOfferCard, PriceCard, PricingDisclaimer } from "@/components/pricing/PriceCards";
 import { JsonLd } from "@/components/seo/JsonLd";
+import { priceGroupsForArea } from "@/content/pricing";
 import { Arrow, ButtonLink } from "@/components/ui/ButtonLink";
 import { CtaBand } from "@/components/ui/CtaBand";
 import { GallerySection } from "@/components/ui/GallerySection";
@@ -14,6 +16,7 @@ import { isAvailable, isListed, serviceAnchor } from "@/lib/services/status";
 export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadService>> }) {
   const { area: route, content: area, others, bookable, img, vid } = data;
   const items = area.items.filter(isListed);
+  const prices = priceGroupsForArea(route.slug);
   return (
     <>
       <section aria-labelledby="page-title">
@@ -122,6 +125,32 @@ export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadServ
           </div>
         </div>
       </section>
+
+      {prices.length > 0 && (
+        <section aria-labelledby="prices-title" className="pb-20 sm:pb-28 lg:pb-32">
+          <div className="container-site">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p className="eyebrow">Hinnasto</p>
+                <h2 id="prices-title" className="mt-4 text-headline">
+                  Hinnat
+                </h2>
+              </div>
+              <Link href="/hinnasto" className="group inline-flex min-h-11 items-center gap-2 font-semibold text-pine">
+                <span className="link-underline">Koko hinnasto</span>
+                <Arrow className="group-hover:translate-x-1" />
+              </Link>
+            </div>
+            <div className="mt-10 grid gap-6 md:grid-cols-2 lg:gap-8">
+              {prices.map((group) => (
+                <PriceCard key={group.id} group={group} />
+              ))}
+              <IntroOfferCard />
+            </div>
+            <PricingDisclaimer className="mt-8 max-w-3xl" />
+          </div>
+        </section>
+      )}
 
       <GallerySection gallery={area.gallery} img={img} id="service-gallery" />
       <VideoSection videos={area.videos} img={img} vid={vid} id="service-videos" />

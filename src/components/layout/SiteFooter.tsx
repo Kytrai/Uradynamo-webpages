@@ -2,7 +2,7 @@ import Link from "next/link";
 import { legalNav, mainNav, serviceNav, site } from "@/content/site";
 import type { SettingsContent } from "@/lib/cms/pages";
 import { InstagramIcon } from "@/components/brand/InstagramIcon";
-import { LogoStacked } from "./Logo";
+import { LogoSeal } from "./Logo";
 
 export function SiteFooter({ settings }: { settings: SettingsContent }) {
   const phone = settings.company.phone;
@@ -12,8 +12,11 @@ export function SiteFooter({ settings }: { settings: SettingsContent }) {
     <footer className="border-t border-line bg-paper-deep">
       <div className="container-site grid gap-12 py-16 md:grid-cols-3 md:py-20 lg:grid-cols-12">
         <div className="flex flex-col items-start md:col-span-3 lg:col-span-5">
-          <LogoStacked knockout="var(--color-paper-deep)" motto={settings.brand.motto} />
-          <p className="script mt-6 text-[1.75rem] text-rose-text">{settings.brand.signature}</p>
+          <LogoSeal
+            motto={settings.brand.motto}
+            signature={settings.brand.signature}
+            className="w-64 sm:w-72"
+          />
         </div>
 
         <nav aria-label="Palvelut" className="lg:col-span-3">
