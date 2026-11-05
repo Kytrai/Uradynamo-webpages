@@ -306,8 +306,32 @@ describe('booking administration',() => {
     await env.DB.prepare('UPDATE admin_sessions SET expires_at = ?').bind(Date.now() + 3600000).run();
     const req = () => request(`/api/admin/bookings/${b.booking.id}/cancel`,'POST',{}, {cookie:sessionCookie(auth.token),'x-csrf-token':auth.csrf});
     expect((await handleApi(req(),env)).status).toBe(200);
-    expect(await count('booking_slot_locks')).toBe(0);expect(await count('email_outbox')).toBe(4);
-    expect((await handleApi(req(),env)).status).toBe(409);expect(await count('email_outbox')).toBe(4);
+    expect(await count('booking_slot_locks')).toBe(0);expect(await count('email_outbox')).toBe(5);
+    const notices = await query<{event_type:string;recipient:string;payload:string}>(env.DB,
+      "SELECT event_type,recipient,payload FROM email_outbox WHERE entity_id = ? AND event_type LIKE 'booking-cancellation%' ORDER BY event_type",b.booking.id);
+    expect(notices.map(({event_type,recipient}) => ({event_type,recipient}))).toEqual([
+      {event_type:'booking-cancellation',recipient:input.email},
+      {event_type:'booking-cancellation-admin',recipient:'owner'},
+    ]);
+    expect(JSON.parse(notices[1].payload).replyTo).toBe(input.email);
+    expect((await handleApi(req(),env)).status).toBe(409);expect(await count('email_outbox')).toBe(5);
+  });
+  it('keeps the booking and both notifications unchanged if the owner cancellation email cannot be queued',async () => {
+    const b = await createD1Booking(env,{...input,date:'2026-10-08'},crypto.randomUUID(),'admin',now);
+    const auth = await redeemMagicLink(env,await magicToken(),now);
+    await env.DB.prepare('UPDATE admin_sessions SET expires_at = ?').bind(Date.now() + 3600000).run();
+    await env.DB.prepare(`CREATE TRIGGER test_cancel_notification_failure BEFORE INSERT ON email_outbox
+      WHEN NEW.event_type = 'booking-cancellation-admin' BEGIN SELECT RAISE(ABORT,'TEST_FAILURE'); END`).run();
+    try {
+      const response = await handleApi(request(`/api/admin/bookings/${b.booking.id}/cancel`,'POST',{},
+        {cookie:sessionCookie(auth.token),'x-csrf-token':auth.csrf}),env);
+      expect(response.status).toBe(503);
+      expect((await first<{status:string}>(env.DB,'SELECT status FROM bookings WHERE id = ?',b.booking.id))?.status).toBe('confirmed');
+      expect(await count('booking_slot_locks')).toBe(60);
+      expect(await count('email_outbox')).toBe(3);
+    } finally {
+      await env.DB.prepare('DROP TRIGGER test_cancel_notification_failure').run();
+    }
   });
 });
 

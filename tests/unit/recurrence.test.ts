@@ -272,7 +272,7 @@ describe('safe series cancellation', () => {
     expect(await first<{ status: string }>(env.DB, 'SELECT status FROM booking_series WHERE id = ?', seriesId))
       .toMatchObject({ status: 'cancelled' });
   });
-  it('cancels the same series in several steps, one email each (regression: 2nd cancel failed with 503)', async () => {
+  it('cancels the same series in several steps, with customer and owner email for each cancellation', async () => {
     const { seriesId } = await createBookingSeries(env, seriesInput(), crypto.randomUUID(), 'admin', now);
     await cancelSeries(env, seriesId, { mode: 'single', date: '2026-10-22' }, 'owner', now);
     await cancelSeries(env, seriesId, { mode: 'single', date: '2026-10-29' }, 'owner', now);
@@ -285,6 +285,10 @@ describe('safe series cancellation', () => {
     expect(mails.results).toHaveLength(4);
     expect(new Set(mails.results.map(m => m.entity_id)).size).toBe(4); // distinct provider idempotency keys
     expect(mails.results.every(m => m.entity_id.startsWith(`${seriesId}:`) && m.recipient === customer.email)).toBe(true);
+    const ownerMails = await env.DB.prepare(`SELECT entity_id,recipient,payload FROM email_outbox WHERE event_type = 'booking-series-cancellation-admin' ORDER BY created_at`).all<{ entity_id: string; recipient: string; payload: string }>();
+    expect(ownerMails.results).toHaveLength(4);
+    expect(ownerMails.results.map(m => m.entity_id).sort()).toEqual(mails.results.map(m => m.entity_id).sort());
+    expect(ownerMails.results.every(m => m.recipient === 'owner' && JSON.parse(m.payload).replyTo === customer.email)).toBe(true);
     expect(await first<{ status: string }>(env.DB, 'SELECT status FROM booking_series WHERE id = ?', seriesId)).toMatchObject({ status: 'cancelled' });
   });
   it('refuses to cancel twice and refuses unknown dates', async () => {

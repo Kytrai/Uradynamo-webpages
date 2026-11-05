@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { idempotencyKeySchema, emailSchema } from '@/lib/validation';
-import { bookingCancellationEmail } from '@/lib/email/templates';
-import { ApiError, emailConfigured, first, query, type CloudflareEnv } from './types';
+import { bookingCancellationEmail, bookingCancellationNotificationEmail } from '@/lib/email/templates';
+import { ApiError, emailConfigured, first, OWNER_RECIPIENT, query, type CloudflareEnv } from './types';
 import { availabilityRange, bookableServices, createD1Booking, enqueueEntity, lookupBooking, publicBooking, unreleasedServices, type Settings } from './booking';
 import { blockSeriesDetail, calendarRange, cancelRecurringBlock, cancelSeries, createAvailabilityBlock, createBookingGroup, createBookingSeries,
   createRecurringBlock, lookupBookingGroup, previewBlockSeries, previewBookingGroup, previewBookingSeries, seriesDetail, skipRecurringBlockDate } from './recurrence';
@@ -160,13 +160,18 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
     const booking = await first<{customer_email:string;customer_name:string;booking_date:string;start_time:string;end_time:string;service_name:string}>(env.DB,
       'SELECT b.*,s.name AS service_name FROM bookings b JOIN services s ON s.id = b.service_id WHERE b.id = ?',id);
     if (!booking) throw new ApiError('not_found',404);
-    const message = bookingCancellationEmail({bookingId:id,name:booking.customer_name,email:booking.customer_email,serviceName:booking.service_name,
-      date:booking.booking_date,startTime:booking.start_time,endTime:booking.end_time,siteUrl:env.APP_BASE_URL});
+    const emailData = {bookingId:id,name:booking.customer_name,email:booking.customer_email,serviceName:booking.service_name,
+      date:booking.booking_date,startTime:booking.start_time,endTime:booking.end_time,siteUrl:env.APP_BASE_URL};
+    const message = bookingCancellationEmail(emailData);
+    const notification = bookingCancellationNotificationEmail(emailData);
     const results = await env.DB.batch([
       env.DB.prepare(`UPDATE bookings SET status = 'cancelled',cancelled_at = ?,updated_at = ? WHERE id = ? AND status = 'confirmed' AND starts_at > ?`).bind(now,now,id,now),
       env.DB.prepare(`INSERT INTO email_outbox(id,event_type,entity_type,entity_id,recipient,payload,next_attempt_at,created_at)
         SELECT ?,'booking-cancellation','booking',?,?,?,?,? WHERE changes() = 1`)
         .bind(crypto.randomUUID(),id,booking.customer_email,JSON.stringify({...message,replyTo:env.EMAIL_REPLY_TO}),now,now),
+      env.DB.prepare(`INSERT INTO email_outbox(id,event_type,entity_type,entity_id,recipient,payload,next_attempt_at,created_at)
+        SELECT ?,'booking-cancellation-admin','booking',?,?,?,?,? WHERE changes() = 1`)
+        .bind(crypto.randomUUID(),id,OWNER_RECIPIENT,JSON.stringify({...notification,replyTo:booking.customer_email}),now,now),
     ]);
     if (!results[0].meta.changes) throw new ApiError('cannot_cancel',409);
     await enqueueEntity(env,id); return json({ok:true});

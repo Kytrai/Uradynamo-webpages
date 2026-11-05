@@ -1,0 +1,45 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "uradynamo-rc-preview",
+  "main": "worker.rc-preview.ts",
+  "durable_objects": { "bindings": [{ "name": "PASSWORD_CRYPTO", "class_name": "PasswordCrypto" }] },
+  "migrations": [{ "tag": "password-crypto-v1", "new_sqlite_classes": ["PasswordCrypto"] }],
+  "account_id": "16945ab3a63add670c69246f14f317a5",
+  "workers_dev": true,
+  "keep_vars": true,
+  "preview_urls": false,
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/media/*"]
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "uradynamo-rc-preview", "environment": "production"
+    }
+  ],
+  "images": {
+    "binding": "IMAGES"
+  },
+  "d1_databases": [{
+    "binding": "DB", "database_name": "uradynamo-rc-preview",
+    "database_id": "dad6c072-255c-4709-8e08-87d7f1a6dbaf",
+    "migrations_dir": "migrations"
+  }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "uradynamo-media-rc-preview", "jurisdiction": "eu" }],
+  "queues": {
+    "producers": [{ "binding": "EMAIL_QUEUE", "queue": "uradynamo-email-rc-preview" }],
+    "consumers": [{ "queue": "uradynamo-email-rc-preview", "max_batch_size": 10, "max_retries": 5, "dead_letter_queue": "uradynamo-email-rc-preview-dlq" }]
+  },
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "vars": { "APP_BASE_URL": "https://uradynamo-rc-preview.t3jato02.workers.dev", "ADMIN_EMAIL": "topejar@gmail.com", "EMAIL_FROM": "UraDynamo TESTI <testi@uradynamo.fi>", "NEXT_PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAFQSqlhFN-gDYuCM", "PUBLICATION_CODE_SHA": "90c35d55ae83f6bdf9c22583b3010c5124bdcb15", "PUBLICATION_ENABLED": "1", "PUBLICATION_MONTHLY_BUDGET": "20", "PUBLICATION_PROJECT": "uradynamo-content-rc" },
+  "observability": {
+    "enabled": true
+  }
+}
+
+
+
