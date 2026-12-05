@@ -1,7 +1,7 @@
 import "server-only";
 import { cloudflareEnv } from "@/lib/cloudflare/context";
 import { loadContent } from "@/lib/cloudflare/content";
-import { bookableServices, services as d1Services } from "@/lib/cloudflare/booking";
+import { bookableServices } from "@/lib/cloudflare/booking";
 import { emailConfigured } from "@/lib/cloudflare/types";
 import type { BookingServiceOption } from "@/components/booking/BookingFlow";
 import { serviceAreas } from "@/content/services";
@@ -89,7 +89,9 @@ export async function loadBookingServices(): Promise<BookingServiceOption[] | nu
   // Closed until email works: see the public booking gate in cloudflare/api.ts.
   if (!cf || !emailConfigured(cf)) return null;
   try {
-    return (await d1Services(cf.DB)).map((s) => ({ slug: s.slug, name: s.name, description: s.description, duration: s.duration_minutes }));
+    // The same list the booking API accepts: services marked Tulossa or
+    // Piilotettu on their service page are not offered for booking.
+    return (await bookableServices(cf.DB)).map((s) => ({ slug: s.slug, name: s.name, description: s.description, duration: s.duration_minutes }));
   } catch {
     return null;
   }
