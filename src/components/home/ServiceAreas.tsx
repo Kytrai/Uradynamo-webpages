@@ -10,12 +10,24 @@ import type { ServiceArea } from "@/lib/cms/source";
  * from tablet up a grid of portrait cards. Details live on the area pages and
  * in the services directory (/palvelut).
  */
-export function ServiceAreas({ heading, areas, img }: { heading: string; areas: ServiceArea[]; img: ImageResolver }) {
+export function ServiceAreas({
+  heading,
+  eyebrow,
+  link,
+  areas,
+  img,
+}: {
+  heading: string;
+  eyebrow: string;
+  link: string;
+  areas: ServiceArea[];
+  img: ImageResolver;
+}) {
   return (
     <section id="palvelut" aria-labelledby="palvelut-title" className="scroll-mt-20 py-12 sm:py-20 lg:py-28">
       <div className="container-site">
         <div className="mb-6 grid gap-3 sm:mb-10 lg:mb-14 lg:grid-cols-12 lg:gap-6">
-          <p className="eyebrow lg:col-span-3 lg:pt-3">Palvelut</p>
+          <p className="eyebrow lg:col-span-3 lg:pt-3">{eyebrow}</p>
           <h2 id="palvelut-title" className="text-headline lg:col-span-9">
             {heading}
           </h2>
@@ -54,10 +66,12 @@ export function ServiceAreas({ heading, areas, img }: { heading: string; areas: 
           ))}
         </ul>
 
-        <Link href="/palvelut" className="group mt-6 inline-flex min-h-11 items-center gap-2 font-semibold text-pine md:mt-10">
-          <span className="link-underline">Kaikki palvelut yhdellä silmäyksellä</span>
-          <Arrow className="group-hover:translate-x-1" />
-        </Link>
+        {link && (
+          <Link href="/palvelut" className="group mt-6 inline-flex min-h-11 items-center gap-2 font-semibold text-pine md:mt-10">
+            <span className="link-underline">{link}</span>
+            <Arrow className="group-hover:translate-x-1" />
+          </Link>
+        )}
       </div>
     </section>
   );

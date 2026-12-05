@@ -104,6 +104,16 @@ export const pricingFields = {
       contactLabel: { type: "text", label: "Yhteydenottopainikkeen teksti", max: 40 },
     },
   },
+  serviceSection: {
+    type: "group",
+    label: "Hintaosio palvelusivuilla",
+    help: "Otsikot palvelusivujen hintaosiossa (osiot valitaan kohdasta Näytä myös palvelusivulla).",
+    fields: {
+      eyebrow: { type: "text", label: "Pieni yläotsikko", max: 60 },
+      heading: { type: "text", label: "Otsikko", max: 80 },
+      link: { type: "text", label: "Linkki koko hinnastoon", help: "Tyhjä = ei linkkiä.", max: 60 },
+    },
+  },
   disclaimer: {
     type: "textarea",
     label: "Huomautus hinnaston lopussa",
@@ -166,6 +176,7 @@ export const pricingDefaults: PricingContent = {
     bookingLabel: pricing.booking.bookingCta.label,
     contactLabel: pricing.booking.contactCta.label,
   },
+  serviceSection: { eyebrow: "Hinnasto", heading: "Hinnat", link: "Koko hinnasto" },
   disclaimer: pricing.disclaimer,
   seo: {
     title: "",
@@ -193,6 +204,7 @@ export type PricingData = {
   groups: PriceGroup[];
   intro: IntroOffer;
   booking: BookingCard;
+  serviceSection: { eyebrow: string; heading: string; link: string };
   disclaimer: string;
   seo: PricingContent["seo"];
 };
@@ -266,6 +278,7 @@ export function toPricingData(c: PricingContent): PricingData {
       bookingLabel: c.booking.bookingLabel || "Varaa aika",
       contactLabel: c.booking.contactLabel || "Ota yhteyttä",
     },
+    serviceSection: { eyebrow: c.serviceSection.eyebrow, heading: c.serviceSection.heading || "Hinnat", link: c.serviceSection.link },
     disclaimer: c.disclaimer,
     seo: c.seo,
   };

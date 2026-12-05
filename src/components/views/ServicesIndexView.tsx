@@ -67,15 +67,17 @@ export function ServicesIndexView({ data }: { data: Awaited<ReturnType<typeof lo
           ))}
         </ul>
 
-        <div className="mt-14 flex flex-col gap-3 rounded-[1.5rem] border border-line bg-card p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
-          <p className="text-lead">Etkö ole varma, mistä aloittaa?</p>
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <ButtonLink href="/ajanvaraus?palvelu=tutustumiskeskustelu">Varaa tutustumiskeskustelu</ButtonLink>
-            <ButtonLink href="/yhteystiedot" variant="secondary">
-              Ota yhteyttä
-            </ButtonLink>
+        {page.helpBox.text && (
+          <div className="mt-14 flex flex-col gap-3 rounded-[1.5rem] border border-line bg-card p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
+            <p className="text-lead">{page.helpBox.text}</p>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <ButtonLink href="/ajanvaraus?palvelu=tutustumiskeskustelu">{page.helpBox.bookingLabel || "Varaa tutustumiskeskustelu"}</ButtonLink>
+              <ButtonLink href="/yhteystiedot" variant="secondary">
+                {page.helpBox.contactLabel || "Ota yhteyttä"}
+              </ButtonLink>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </>
   );

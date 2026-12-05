@@ -39,6 +39,9 @@ Valikosta **Sisältö** → valitse sivu (Etusivu, palvelusivut, Kaikki palvelut
 - **Versiohistoria** (oikealla tai alhaalla): *Palauta tämä versio* tuo vanhan version luonnokseksi.
   Tarkista ja julkaise sen jälkeen.
 - **Hakukoneasetukset** (sivun lopussa, suljettuna): otsikko ja kuvaus hakutuloksiin sekä jakokuva.
+- Pienet toistuvat tekstit löytyvät sivuilta, joilla ne näkyvät: etusivun palveluosion yläotsikko ja
+  linkit (Etusivu), *Etkö ole varma…* -laatikko sekä palvelusivujen *Varaa aika* -linkki ja *Muut palvelut*
+  -otsikko (Kaikki palvelut), palvelusivujen hintaosion otsikot (Hinnasto). Tyhjä linkkiteksti piilottaa linkin.
 
 ## Hinnasto
 

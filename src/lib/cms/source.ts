@@ -100,10 +100,11 @@ export async function loadPricing(mode: ContentMode = {}) {
 }
 
 export async function loadService(slug: string, mode: ContentMode = {}) {
-  const [contents, bookable, { pricing }] = await Promise.all([
+  const [contents, bookable, { pricing }, directory] = await Promise.all([
     Promise.all(serviceAreas.map((a) => load<ServiceContent>(a.slug, mode))),
     bookableSlugs(),
     loadPricing(mode),
+    load<ServicesIndexContent>("palvelut", mode),
   ]);
   const index = serviceAreas.findIndex((a) => a.slug === slug);
   const content = contents[index];
@@ -111,7 +112,9 @@ export async function loadService(slug: string, mode: ContentMode = {}) {
     .map((a, i) => ({ slug: a.slug, href: a.href, title: contents[i].title }))
     .filter((o) => o.slug !== slug);
   const [img, vid] = await Promise.all([imageResolver(), videoResolver()]);
-  return { area: serviceAreas[index], content, others, bookable, pricing, img: img as ImageResolver, vid };
+  const shared = directory.servicePages;
+  const labels = { book: shared.bookLabel || "Varaa aika", others: shared.othersHeading || "Muut palvelut" };
+  return { area: serviceAreas[index], content, others, bookable, pricing, labels, img: img as ImageResolver, vid };
 }
 
 /** The services directory (/palvelut): every service area with its services. */
