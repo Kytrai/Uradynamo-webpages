@@ -9,6 +9,7 @@ import { listVideos } from "@/lib/cloudflare/videos";
 import { images, type SiteImage } from "@/content/images";
 import { getPageDefinition } from "./pages";
 import type { AboutContent, ContactContent, HomeContent, ServiceContent, ServicesIndexContent, SettingsContent } from "./pages";
+import type { BookingPageContent } from "./booking-page";
 import type { PricingContent } from "./pricing";
 
 /**
@@ -25,6 +26,7 @@ type ContentByKey = {
   "liike-ja-hyvinvointi": ServiceContent;
   palvelut: ServicesIndexContent;
   hinnasto: PricingContent;
+  ajanvaraus: BookingPageContent;
   uradynamo: AboutContent;
   yhteystiedot: ContactContent;
   asetukset: SettingsContent;

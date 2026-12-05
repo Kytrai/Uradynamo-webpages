@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/ButtonLink";
 import { Turnstile } from "@/components/ui/Turnstile";
 import { Field } from "@/components/ui/Field";
-import { bookingTexts } from "@/content/booking";
+import type { BookingFlowTexts } from "@/lib/cms/booking-page";
 import { addDays, addMinutesToTime, formatDateFi, formatDayShortFi, formatTimeFi, isoWeekday, toMinutes } from "@/lib/booking/time";
 import { bookingSchema, fieldErrors, MAX_GROUP_SLOTS } from "@/lib/validation";
 
@@ -162,9 +162,11 @@ async function lookupStatus(key: string): Promise<"confirmed" | "not_found" | "u
 export function BookingFlow({
   services,
   initialService,
+  texts,
 }: {
   services: BookingServiceOption[];
   initialService?: string;
+  texts: BookingFlowTexts;
 }) {
   const [step, setStep] = useState(0);
   // A service can be preselected from the URL (?palvelu=…), e.g. from a
@@ -270,7 +272,7 @@ export function BookingFlow({
     const result = await fetchDays(s);
     setLoadingDays(false);
     if (!result) {
-      setNotice(bookingTexts.unavailable);
+      setNotice(texts.unavailable);
       setDays([]);
       return;
     }
@@ -301,7 +303,7 @@ export function BookingFlow({
     const fresh = await fetchDays(service, { from: forDate, to: forDate });
     setCheckingSlot(null);
     if (!fresh) {
-      setNotice(bookingTexts.unavailable);
+      setNotice(texts.unavailable);
       return;
     }
     const freshSlots = fresh[0]?.slots ?? [];
@@ -310,7 +312,7 @@ export function BookingFlow({
     );
     if (!freshSlots.includes(t)) {
       setTime(null);
-      setNotice(bookingTexts.slotTaken);
+      setNotice(texts.slotTaken);
       return;
     }
     setTime(t);
@@ -406,7 +408,7 @@ export function BookingFlow({
     const found = await checkGroup(service.slug, selected);
     setCheckingGroup(false);
     if (found === null) {
-      setNotice(bookingTexts.unavailable);
+      setNotice(texts.unavailable);
       return;
     }
     if (found.length) {
@@ -506,7 +508,7 @@ export function BookingFlow({
     setSubmitting(false);
     const { status, data } = outcome;
     if (status === 409 && (data.error === "slot_taken" || data.error === "slot_not_open")) {
-      await goBackToTimes(data.error === "slot_taken" ? bookingTexts.slotTaken : bookingTexts.slotNotOpen);
+      await goBackToTimes(data.error === "slot_taken" ? texts.slotTaken : texts.slotNotOpen);
       return;
     }
     if (status === 422 && data.fields) {
@@ -520,10 +522,10 @@ export function BookingFlow({
       return;
     }
     if (status === 404) {
-      setNotice(data.message ?? bookingTexts.unavailable);
+      setNotice(data.message ?? texts.unavailable);
       return;
     }
-    setNotice(data.message ?? bookingTexts.unavailable);
+    setNotice(data.message ?? texts.unavailable);
   }
 
   /**
@@ -543,7 +545,7 @@ export function BookingFlow({
     if (found === null || found.length) {
       inFlight.current = false;
       setSubmitting(false);
-      if (found === null) setNotice(bookingTexts.unavailable);
+      if (found === null) setNotice(texts.unavailable);
       else await backToSelection(found);
       return;
     }
@@ -605,7 +607,7 @@ export function BookingFlow({
       setNotice("Liian monta yritystä lyhyessä ajassa. Odota hetki ja yritä uudelleen.");
       return;
     }
-    setNotice(data.message ?? bookingTexts.unavailable);
+    setNotice(data.message ?? texts.unavailable);
   }
 
   async function backToSelection(found: Slot[]) {
@@ -657,7 +659,7 @@ export function BookingFlow({
   return (
     <div className="grid gap-10 lg:grid-cols-12 lg:gap-16">
       <div className="lg:col-span-8">
-        {step < 5 && <Progress step={step} />}
+        {step < 5 && <Progress step={step} steps={texts.steps} />}
 
         <div className="mt-8">
           <h2
@@ -696,13 +698,15 @@ export function BookingFlow({
                   );
                 })}
               </ul>
-              <p className="mt-6 text-ink-soft">
-                {bookingTexts.organisationNote}{" "}
-                <Link href="/yhteystiedot?aihe=koulutus" className="link-underline text-pine">
-                  Ota yhteyttä
-                </Link>
-                .
-              </p>
+              {texts.organisationNote && (
+                <p className="mt-6 text-ink-soft">
+                  {texts.organisationNote}{" "}
+                  <Link href="/yhteystiedot?aihe=koulutus" className="link-underline text-pine">
+                    {texts.organisationLink}
+                  </Link>
+                  .
+                </p>
+              )}
             </fieldset>
           )}
 
@@ -975,7 +979,7 @@ export function BookingFlow({
                     .join("\n")}
                 />
               </dl>
-              <p className="mt-6 text-ink-soft">{bookingTexts.cancellation}</p>
+              <p className="mt-6 text-ink-soft">{texts.cancellation}</p>
               <Link href="/" className={buttonClass("secondary", "mt-8")}>
                 Takaisin etusivulle
               </Link>
@@ -1001,7 +1005,7 @@ export function BookingFlow({
                   value={`${formatDateFi(confirmed.date)} klo ${formatTimeFi(confirmed.startTime)}–${formatTimeFi(confirmed.endTime)}`}
                 />
               </dl>
-              <p className="mt-6 text-ink-soft">{bookingTexts.cancellation}</p>
+              <p className="mt-6 text-ink-soft">{texts.cancellation}</p>
               <Link href="/" className={buttonClass("secondary", "mt-8")}>
                 Takaisin etusivulle
               </Link>
@@ -1117,7 +1121,7 @@ export function BookingFlow({
                 </>
               )}
             </dl>
-            <p className="mt-6 border-t border-line pt-5 text-sm text-ink-soft">{bookingTexts.cancellation}</p>
+            <p className="mt-6 border-t border-line pt-5 text-sm text-ink-soft">{texts.cancellation}</p>
           </div>
         </aside>
       )}
@@ -1182,10 +1186,10 @@ function DayNav({ date, hasPrev, hasNext, onShift }: {
   );
 }
 
-function Progress({ step }: { step: number }) {
+function Progress({ step, steps }: { step: number; steps: string[] }) {
   return (
     <ol className="grid grid-cols-5 gap-2" aria-label="Varauksen vaiheet">
-      {bookingTexts.steps.map((label, i) => (
+      {steps.map((label, i) => (
         <li key={label} aria-current={i === step ? "step" : undefined}>
           <span
             className={`block h-[3px] rounded-full transition-colors ${i <= step ? "bg-pine" : "bg-line"}`}
