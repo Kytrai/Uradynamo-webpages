@@ -1,6 +1,7 @@
 import { site } from "@/content/site";
 import { BOOKING_TIME_ZONE, bookingTexts } from "@/content/booking";
 import { formatDateFi, formatTimeFi, toMinutes, zonedToUtc } from "@/lib/booking/time";
+import { emailDefaults, emailTexts, fill, type EmailContent } from "@/lib/cms/emails";
 
 export function escapeHtml(value: string): string {
   return value
@@ -60,10 +61,12 @@ export type BookingEmailData = {
   siteUrl: string;
 };
 
-export function bookingConfirmationEmail(b: BookingEmailData) {
+/** Customer texts come from Asetukset → Asiakkaan sähköpostit (defaults when not given). */
+export function bookingConfirmationEmail(b: BookingEmailData, content: EmailContent = emailDefaults) {
+  const t = emailTexts(content).confirmation;
   const when = `${formatDateFi(b.date)} klo ${formatTimeFi(b.startTime)}–${formatTimeFi(b.endTime)}`;
-  const title = "Ajanvarauksesi on vahvistettu";
-  const intro = `Hei ${b.name}, kiitos varauksesta! Tässä varauksesi tiedot.`;
+  const title = t.title;
+  const intro = fill(t.intro, { nimi: b.name });
   const rows: Row[] = [
     ["Palvelu", b.serviceName],
     ["Aika", when],
@@ -75,10 +78,10 @@ export function bookingConfirmationEmail(b: BookingEmailData) {
   const outro = [
     bookingTexts.cancellation,
     `Yhteydenottolomake: ${b.siteUrl}/yhteystiedot`,
-    "Tervetuloa!",
+    t.closing,
   ];
   return {
-    subject: `Varausvahvistus: ${b.serviceName} ${formatDateFi(b.date)} klo ${formatTimeFi(b.startTime)}`,
+    subject: `${t.subject}: ${b.serviceName} ${formatDateFi(b.date)} klo ${formatTimeFi(b.startTime)}`,
     text: plain(title, intro, rows, outro),
     html: layout(title, intro, rows, outro),
     ics: bookingIcs(b),
@@ -125,10 +128,11 @@ function groupLines(g: BookingGroupEmailData): string {
 }
 
 /** One confirmation for every appointment booked together (never one per time). */
-export function bookingGroupConfirmationEmail(g: BookingGroupEmailData) {
+export function bookingGroupConfirmationEmail(g: BookingGroupEmailData, content: EmailContent = emailDefaults) {
+  const t = emailTexts(content).confirmation;
   const count = g.occurrences.length;
-  const title = "Ajanvarauksesi on vahvistettu";
-  const intro = `Hei ${g.name}, kiitos varauksesta! Varasit ${count} aikaa. Tässä kaikkien aikojen tiedot.`;
+  const title = t.title;
+  const intro = fill(t.groupIntro, { nimi: g.name, aikoja: String(count) });
   const rows: Row[] = [
     ["Palvelu", g.serviceName],
     [`Ajat (${count})`, groupLines(g)],
@@ -140,10 +144,10 @@ export function bookingGroupConfirmationEmail(g: BookingGroupEmailData) {
   const outro = [
     bookingTexts.cancellation,
     `Yhteydenottolomake: ${g.siteUrl}/yhteystiedot`,
-    "Tervetuloa!",
+    t.closing,
   ];
   return {
-    subject: `Varausvahvistus: ${g.serviceName} (${count} aikaa)`,
+    subject: `${t.subject}: ${g.serviceName} (${count} aikaa)`,
     text: plain(title, intro, rows, outro),
     html: layout(title, intro, rows, outro),
   };
@@ -170,20 +174,19 @@ export function bookingGroupNotificationEmail(g: BookingGroupEmailData) {
   };
 }
 
-export function bookingCancellationEmail(b: BookingEmailData) {
+export function bookingCancellationEmail(b: BookingEmailData, content: EmailContent = emailDefaults) {
+  const t = emailTexts(content).cancellation;
   const when = `${formatDateFi(b.date)} klo ${formatTimeFi(b.startTime)}–${formatTimeFi(b.endTime)}`;
-  const title = "Varauksesi on peruttu";
-  const intro = `Hei ${b.name}, alla oleva varaus on peruttu.`;
+  const title = t.title;
+  const intro = fill(t.intro, { nimi: b.name });
   const rows: Row[] = [
     ["Palvelu", b.serviceName],
     ["Aika", when],
     ["Lisätieto", b.cancelReason],
   ];
-  const outro = [
-    `Voit varata uuden ajan osoitteessa ${b.siteUrl}/ajanvaraus tai ottaa yhteyttä: ${b.siteUrl}/yhteystiedot`,
-  ];
+  const outro = [fill(t.closing, { ajanvaraus: `${b.siteUrl}/ajanvaraus`, yhteystiedot: `${b.siteUrl}/yhteystiedot` })];
   return {
-    subject: `Varaus peruttu: ${b.serviceName} ${formatDateFi(b.date)} klo ${formatTimeFi(b.startTime)}`,
+    subject: `${t.subject}: ${b.serviceName} ${formatDateFi(b.date)} klo ${formatTimeFi(b.startTime)}`,
     text: plain(title, intro, rows, outro),
     html: layout(title, intro, rows, outro),
   };

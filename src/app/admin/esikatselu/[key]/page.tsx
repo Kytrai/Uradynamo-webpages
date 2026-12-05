@@ -9,7 +9,7 @@ import { ServiceView } from "@/components/views/ServiceView";
 import { ServicesIndexView } from "@/components/views/ServicesIndexView";
 import { requireAdmin } from "@/lib/admin/auth";
 import { getPageDefinition, serviceKeys } from "@/lib/cms/pages";
-import { loadAbout, loadBookingPage, loadBookingServices, loadContact, loadHome, loadPricing, loadService, loadServiceDirectory } from "@/lib/cms/source";
+import { loadAbout, loadBookingPage, loadBookingServices, loadContact, loadEmailPreview, loadHome, loadPricing, loadService, loadServiceDirectory } from "@/lib/cms/source";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Esikatselu", robots: { index: false, follow: false } };
@@ -21,6 +21,33 @@ export default async function PreviewPage({ params }: PageProps<"/admin/esikatse
   const def = getPageDefinition(key);
   if (!def) notFound();
   const mode = { previewKey: key };
+  const banner = (
+    <div role="status" className="sticky top-0 z-50 flex flex-wrap items-center justify-center gap-3 bg-rose px-4 py-2 text-center text-sm font-semibold text-white">
+      Esikatselu: {def.label} – luonnos, ei vielä julkaistu.
+      <a href={`/admin/sisalto/${key}`} className="underline">
+        Takaisin muokkaukseen
+      </a>
+    </div>
+  );
+
+  if (key === "sahkopostit") {
+    const mails = await loadEmailPreview(mode);
+    return (
+      <>
+        {banner}
+        <div className="container-site space-y-12 py-10">
+          <p className="max-w-2xl text-ink-soft">Esimerkkiviestit keksityillä varaustiedoilla. Oikeissa viesteissä ovat asiakkaan omat tiedot.</p>
+          {mails.map((m) => (
+            <section key={m.label} className="space-y-3">
+              <h2 className="text-xl font-semibold">{m.label}</h2>
+              <p className="text-sm text-ink-soft">Aihe: {m.subject}</p>
+              <iframe title={m.label} srcDoc={m.html} sandbox="" className="h-[44rem] w-full max-w-3xl rounded-2xl border border-line bg-white" />
+            </section>
+          ))}
+        </div>
+      </>
+    );
+  }
 
   let body: React.ReactNode;
   if (key === "etusivu" || key === "asetukset") body = <HomeView data={await loadHome(mode)} />;
@@ -34,12 +61,7 @@ export default async function PreviewPage({ params }: PageProps<"/admin/esikatse
 
   return (
     <>
-      <div role="status" className="sticky top-0 z-50 flex flex-wrap items-center justify-center gap-3 bg-rose px-4 py-2 text-center text-sm font-semibold text-white">
-        Esikatselu: {def.label} – luonnos, ei vielä julkaistu.
-        <a href={`/admin/sisalto/${key}`} className="underline">
-          Takaisin muokkaukseen
-        </a>
-      </div>
+      {banner}
       <SiteChrome mode={mode}>{body}</SiteChrome>
     </>
   );

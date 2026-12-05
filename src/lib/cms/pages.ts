@@ -5,6 +5,7 @@ import { site } from "@/content/site";
 import { BOOKING_LINKS, SERVICE_STATUSES } from "@/lib/services/status";
 import type { ContentOf, Fields } from "./fields";
 import { bookingPageDefaults, bookingPageFields } from "./booking-page";
+import { emailDefaults, emailFields } from "./emails";
 import { navigationDefaults, navigationFields } from "./navigation";
 import { pricingDefaults, pricingFields } from "./pricing";
 
@@ -561,6 +562,14 @@ export const pageDefinitions: PageDefinition[] = [
     group: "settings",
     fields: settingsFields,
     defaults: settingsDefaults,
+  },
+  {
+    key: "sahkopostit",
+    label: "Asiakkaan sähköpostit",
+    path: "/ajanvaraus",
+    group: "settings",
+    fields: emailFields,
+    defaults: emailDefaults as unknown as Record<string, unknown>,
   },
 ];
 

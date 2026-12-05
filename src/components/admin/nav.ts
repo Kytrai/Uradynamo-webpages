@@ -42,6 +42,7 @@ export const adminNav: AdminNavGroup[] = [
     title: "Asetukset",
     links: [
       { href: "/admin/sisalto/asetukset", label: "Perustiedot, valikot ja some" },
+      { href: "/admin/sisalto/sahkopostit", label: "Asiakkaan sähköpostit" },
       { href: "/admin/ajanvarausasetukset", label: "Ajanvarauksen säännöt" },
     ],
   },

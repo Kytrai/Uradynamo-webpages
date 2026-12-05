@@ -10,7 +10,7 @@ import { addLocalDays, localParts } from './time';
 import { jsonBody, limitedBody, rateLimit, requireOrigin, turnstile } from './security';
 import { accountInfo, logout, passwordLogin, redeemMagicLink, requestMagicLink, requireSession, sessionCookie, updateAccount } from './auth';
 import { createContact } from './contact';
-import { loadContent, saveContent } from './content';
+import { loadContent, loadEmailContent, saveContent } from './content';
 import { deleteImage, mediaItem, uploadImage, type MediaRow } from './media';
 import { startVideo,putVideo,completeVideo,deleteVideo,listVideos,videoItem } from './videos';
 
@@ -162,7 +162,7 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
     if (!booking) throw new ApiError('not_found',404);
     const emailData = {bookingId:id,name:booking.customer_name,email:booking.customer_email,serviceName:booking.service_name,
       date:booking.booking_date,startTime:booking.start_time,endTime:booking.end_time,siteUrl:env.APP_BASE_URL};
-    const message = bookingCancellationEmail(emailData);
+    const message = bookingCancellationEmail(emailData,await loadEmailContent(env.DB));
     const notification = bookingCancellationNotificationEmail(emailData);
     const results = await env.DB.batch([
       env.DB.prepare(`UPDATE bookings SET status = 'cancelled',cancelled_at = ?,updated_at = ? WHERE id = ? AND status = 'confirmed' AND starts_at > ?`).bind(now,now,id,now),

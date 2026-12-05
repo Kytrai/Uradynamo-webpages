@@ -1,3 +1,4 @@
+import { emailDefaults, type EmailContent } from '@/lib/cms/emails';
 import { contentSchema, withDefaults } from '@/lib/cms/fields';
 import { getPageDefinition } from '@/lib/cms/pages';
 import { sanitizeRichText } from '@/lib/cms/sanitize';
@@ -10,6 +11,11 @@ export async function loadContent(db: D1Database, key: string, draft = false) {
   const row = await first<ContentRow>(db,'SELECT * FROM content_entries WHERE key = ?',key);
   const value = draft ? row?.draft : row?.published_value;
   return { content: validateContent(key,value ? JSON.parse(value) : def.defaults),version:row?.version ?? 0,row };
+}
+/** Published customer email texts; the defaults if the stored content cannot be read. */
+export async function loadEmailContent(db: D1Database): Promise<EmailContent> {
+  try { return (await loadContent(db,"sahkopostit")).content as EmailContent; }
+  catch { return emailDefaults; }
 }
 export function validateContent(key: string, value: unknown) {
   const def = getPageDefinition(key);
