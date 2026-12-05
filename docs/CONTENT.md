@@ -35,23 +35,43 @@ Suositus: ylläpito → sivu Sisällössä → vedä kuva kuvapaikkaan tai galle
 
 Oletuskuvien vaihtaminen koodissa:
 
-1. Lisää kuva kansioon `public/images/` (JPG, vähintään 2000 px leveä vaakakuville,
-   1200 px leveä pystykuville).
-2. Vaihda `src/content/images.ts`:ssä `src` (esim. `"/images/fysioterapia.jpg"`),
-   `width`, `height` ja `alt`.
-3. `position` säätää rajausta (esim. `"50% 30%"`).
+1. Tallenna alkuperäinen kuva kansioon `assets/photos/<nimi>.jpg` (mahdollisimman suuri:
+   vähintään 2400 px leveä vaakakuville, 1600 px leveä pystykuville).
+2. Lisää kuva listaan `scripts/build-photos.mjs` ja aja `node scripts/build-photos.mjs`.
+   Skripti tekee kansioon `public/images/` AVIF-, WebP- ja JPEG-versiot leveyksillä
+   640, 1080, 1600 ja 2400 px, mutta ei koskaan alkuperäistä leveämpiä (kuvaa ei skaalata
+   ylöspäin; suurin versio on alkuperäisen levyinen). Skripti tulostaa tehdyt leveydet.
+3. Lisää `src/content/images.ts`:ään `own("<nimi>", [leveydet], { alt, height, position })`.
+   `position` säätää rajausta (esim. `"50% 30%"`), jotta kasvot ja pääkohde pysyvät kuvassa.
 
-Kuvakoot: Unsplash-stock-kuvat haetaan laitteen tarvitsemassa koossa ja WebP/AVIF-muodossa
-(`src/lib/image-loader.ts`, responsiivinen `srcset`). Ylläpidosta ladatut kuvat pienennetään
+Kuvakoot: omat kuvat näytetään `<picture>`-elementtinä (AVIF → WebP → JPEG) ja selain
+valitsee `srcset`/`sizes`-tietojen perusteella pienimmän riittävän version. Pääkuvat
+ladataan heti, muut laiskasti (`loading="lazy"`). Kuvat rajataan `object-fit: cover`
+-tavalla, eli niitä ei koskaan venytetä. Unsplash-stock-kuvat haetaan laitteen
+tarvitsemassa koossa ja WebP/AVIF-muodossa (`src/lib/image-loader.ts`). Ylläpidosta ladatut kuvat pienennetään
 selaimessa ennen latausta (enintään 2400 px) ja tarjoillaan sellaisenaan. Rajaus säilyy
 kohdepisteen (focal point) avulla kaikissa leikkauksissa. Jos kuvaa ei saada ladattua, tilalla
 näkyy brändätty placeholder.
 
-**Nykytila:** palvelualueiden ja yleiskuvien paikalla on Unsplash-stock-kuvat
-(väliaikaisia). Asiantuntijaosioissa on Johannan omat kuvat brändimateriaalista
-(`johanna-muotokuva.jpg`, `johanna-sali.jpg`, josta päälle kirjoitettu teksti on poistettu).
-Ne ovat resoluutioltaan kohtuullisia, ja ne kannattaa korvata ammattikuvilla.
-Brändimateriaalin somekuvia ei käytetty, koska niissä on tekstiä ja ne ovat liian pienikokoisia.
+**Nykytila (2026-12):** Johannan omat kuvat ovat käytössä näissä paikoissa:
+
+| Avain | Kuva | Missä | Alkuperäinen |
+| --- | --- | --- | --- |
+| `hero` | `studio-sivuvenytys` | Etusivun pääkuva | 1068 × 738 |
+| `physio` | `studio-tasapaino` | Fysioterapia ja toimintakyky: pääkuva; etusivun ja palvelusivun palvelukortit | 1068 × 735 |
+| `movement` | `studio-venytys` | Liike ja hyvinvointi: pääkuva; etusivun ja palvelusivun palvelukortit | 1068 × 711 |
+| `expert` | `johanna-muotokuva` | UraDynamo-sivun muotokuva | 876 × 838 |
+| `expertActive` | `johanna-koysi` | Etusivun asiantuntijaosio | 1068 × 1210 |
+
+Muissa paikoissa (ura, opetus, keskustelu ja palvelusivujen toiset kuvat) on vielä
+väliaikaiset Unsplash-stock-kuvat.
+
+**Liian pienet kuvat (pyydä kuvaajalta suuremmat):** saadut kuvat ovat todennäköisesti
+pienennettyjä kopioita, alle 1100 px leveitä. Palvelusivujen leveä pääkuva (enintään 1312 px
+leveä, 21:9) on suurempi kuin `studio-tasapaino` ja `studio-venytys`, joten ne näkyvät
+pehmeinä jo tavallisella näytöllä. `studio-sivuvenytys` riittää etusivun pääkuvaksi
+tavallisella näytöllä, mutta ei tarkkuusnäytöillä. `johanna-muotokuva` riittää vain
+juuri ja juuri tarkkuusnäytöille. Tarvitaan vähintään 2400 px leveät alkuperäiset.
 
 ## Vahvistettavat tiedot
 

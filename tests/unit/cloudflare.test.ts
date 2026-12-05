@@ -244,12 +244,12 @@ describe('CMS and media',() => {
     await expect(uploadImage(env,new Uint8Array(4 * 1024 * 1024 + 1),'x.png','image/png','')).rejects.toMatchObject({code:'too_large'});
   });
   it('stores an accepted image in R2',async () => {
-    const bytes = new Uint8Array(readFileSync(new URL('../../public/images/johanna-muotokuva.jpg',import.meta.url)));
+    const bytes = new Uint8Array(readFileSync(new URL('../../public/images/johanna-muotokuva-640.jpg',import.meta.url)));
     const item = await uploadImage(env,bytes,'portrait.jpg','image/jpeg','Portrait');
     expect(item.width).toBeGreaterThan(199); expect(await env.MEDIA.get(item.url.slice('/media/'.length))).toBeTruthy();
   });
   it('rejects spoofed MIME and prevents referenced media deletion in D1',async () => {
-    const bytes = new Uint8Array(readFileSync(new URL('../../public/images/johanna-muotokuva.jpg',import.meta.url)));
+    const bytes = new Uint8Array(readFileSync(new URL('../../public/images/johanna-muotokuva-640.jpg',import.meta.url)));
     await expect(uploadImage(env,bytes,'portrait.png','image/png','Portrait')).rejects.toMatchObject({code:'invalid_image'});
     const item = await uploadImage(env,bytes,'portrait.jpg','image/jpeg','Portrait');
     await env.DB.prepare('INSERT INTO content_entries(key,draft,updated_at,updated_by) VALUES(?,?,?,?)').bind('test',JSON.stringify({image:`media:${item.id}`}),now,'owner').run();
