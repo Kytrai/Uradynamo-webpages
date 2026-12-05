@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { headerNav, serviceNav } from "@/content/site";
+import type { SiteNavigation } from "@/lib/cms/navigation";
 import { InstagramIcon } from "@/components/brand/InstagramIcon";
 import { buttonClass } from "@/components/ui/ButtonLink";
 import { Logo } from "./Logo";
@@ -11,7 +11,8 @@ import { Logo } from "./Logo";
 const isActive = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`);
 
-export function SiteHeader({ instagram }: { instagram?: string | null }) {
+export function SiteHeader({ instagram, nav }: { instagram?: string | null; nav: SiteNavigation }) {
+  const { serviceNav, headerNav, labels } = nav;
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
   const [servicesOpen, setServicesOpen] = useState(false);
@@ -93,7 +94,7 @@ export function SiteHeader({ instagram }: { instagram?: string | null }) {
                 onClick={() => setServicesOpen((o) => !o)}
                 className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-[0.975rem] transition-colors hover:text-pine ${servicesActive ? "text-pine" : ""}`}
               >
-                Palvelut
+                {labels.services}
                 <svg
                   aria-hidden="true"
                   viewBox="0 0 12 12"
@@ -127,7 +128,7 @@ export function SiteHeader({ instagram }: { instagram?: string | null }) {
                       aria-current={isActive(pathname, "/palvelut") ? "page" : undefined}
                       className="block rounded-xl px-4 py-3 text-[0.975rem] font-semibold text-pine transition-colors hover:bg-paper-deep"
                     >
-                      Kaikki palvelut
+                      {labels.allServices}
                     </Link>
                   </li>
                 </ul>
@@ -161,7 +162,7 @@ export function SiteHeader({ instagram }: { instagram?: string | null }) {
             </a>
           )}
           <Link href="/ajanvaraus" className={buttonClass("primary", "min-h-11 max-sm:hidden")}>
-            Varaa aika
+            {labels.book}
           </Link>
           <button
             ref={menuButtonRef}
@@ -194,9 +195,9 @@ export function SiteHeader({ instagram }: { instagram?: string | null }) {
         <nav aria-label="Mobiilivalikko" className="container-site flex min-h-full flex-col pb-10 pt-6">
           {/* From sm up the header shows "Varaa aika"; below it the button leads the menu. */}
           <Link href="/ajanvaraus" className={buttonClass("primary", "mb-8 w-full sm:hidden")}>
-            Varaa aika
+            {labels.book}
           </Link>
-          <p className="eyebrow mb-2">Palvelut</p>
+          <p className="eyebrow mb-2">{labels.services}</p>
           <ul className="mb-8 border-t border-line">
             {serviceNav.map((link) => (
               <li key={link.href} className="border-b border-line">
@@ -215,7 +216,7 @@ export function SiteHeader({ instagram }: { instagram?: string | null }) {
                 aria-current={isActive(pathname, "/palvelut") ? "page" : undefined}
                 className="flex min-h-14 items-center text-[1.125rem] font-semibold text-pine"
               >
-                Kaikki palvelut
+                {labels.allServices}
               </Link>
             </li>
           </ul>

@@ -1,10 +1,12 @@
 import Link from "next/link";
-import { legalNav, mainNav, serviceNav, site } from "@/content/site";
+import { legalNav, site } from "@/content/site";
+import type { SiteNavigation } from "@/lib/cms/navigation";
 import type { SettingsContent } from "@/lib/cms/pages";
 import { InstagramIcon } from "@/components/brand/InstagramIcon";
 import { LogoSeal } from "./Logo";
 
-export function SiteFooter({ settings }: { settings: SettingsContent }) {
+export function SiteFooter({ settings, nav }: { settings: SettingsContent; nav: SiteNavigation }) {
+  const { serviceNav, mainNav, labels } = nav;
   const phone = settings.company.phone;
   const instagram = settings.social.instagram;
   const year = new Date().getFullYear();
@@ -19,8 +21,8 @@ export function SiteFooter({ settings }: { settings: SettingsContent }) {
           />
         </div>
 
-        <nav aria-label="Palvelut" className="lg:col-span-3">
-          <h2 className="eyebrow mb-4 font-sans">Palvelut</h2>
+        <nav aria-label={labels.footerServices} className="lg:col-span-3">
+          <h2 className="eyebrow mb-4 font-sans">{labels.footerServices}</h2>
           <ul className="space-y-2.5">
             {serviceNav.map((l) => (
               <li key={l.href}>
@@ -33,7 +35,7 @@ export function SiteFooter({ settings }: { settings: SettingsContent }) {
         </nav>
 
         <nav aria-label="Sivusto" className="lg:col-span-2">
-          <h2 className="eyebrow mb-4 font-sans">UraDynamo</h2>
+          <h2 className="eyebrow mb-4 font-sans">{labels.footerSite}</h2>
           <ul className="space-y-2.5">
             {mainNav.map((l) => (
               <li key={l.href}>
@@ -46,11 +48,11 @@ export function SiteFooter({ settings }: { settings: SettingsContent }) {
         </nav>
 
         <div className="lg:col-span-2">
-          <h2 className="eyebrow mb-4 font-sans">Yhteys</h2>
+          <h2 className="eyebrow mb-4 font-sans">{labels.footerContact}</h2>
           <ul className="space-y-2.5">
             <li>
               <Link href="/yhteystiedot" className="hover:text-rose-text">
-                Ota yhteyttä
+                {labels.footerContactLink}
               </Link>
             </li>
             {phone && (
