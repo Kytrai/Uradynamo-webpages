@@ -14,8 +14,8 @@ export function HomeView({ data }: { data: Awaited<ReturnType<typeof loadHome>> 
   return (
     <>
       <Hero hero={home.hero} image={img(home.hero.image)} />
-      <ServiceAreas heading={home.areasHeading} areas={areas} img={img} />
-      <ExpertTeaser heading={home.expertHeading} expert={about.expert} img={img} />
+      <ServiceAreas heading={home.areasHeading} eyebrow={home.areasEyebrow} link={home.areasLink} areas={areas} img={img} />
+      <ExpertTeaser heading={home.expertHeading} link={home.expertLink} expert={about.expert} img={img} />
       <GallerySection gallery={home.gallery} img={img} id="home-gallery" />
       <VideoSection videos={home.videos} img={img} vid={vid} id="home-videos" />
       <CtaBand

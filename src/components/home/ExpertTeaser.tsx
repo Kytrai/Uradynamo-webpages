@@ -12,10 +12,12 @@ import type { AboutContent } from "@/lib/cms/pages";
  */
 export function ExpertTeaser({
   heading,
+  link,
   expert,
   img,
 }: {
   heading: string;
+  link: string;
   expert: AboutContent["expert"];
   img: ImageResolver;
 }) {
@@ -39,10 +41,12 @@ export function ExpertTeaser({
         <div className="col-span-2 lg:col-span-8 lg:col-start-5 lg:self-start">
           <p className="max-w-xl text-lead text-ink-soft lg:mt-6">{expert.teaser}</p>
           {expert.quote && <p className="script mt-6 text-[1.75rem] text-pine sm:text-[2rem]">{expert.quote}</p>}
-          <Link href="/uradynamo" className="group mt-4 inline-flex min-h-11 items-center gap-2 font-semibold text-pine">
-            <span className="link-underline">Lue lisää UraDynamosta</span>
-            <Arrow className="group-hover:translate-x-1" />
-          </Link>
+          {link && (
+            <Link href="/uradynamo" className="group mt-4 inline-flex min-h-11 items-center gap-2 font-semibold text-pine">
+              <span className="link-underline">{link}</span>
+              <Arrow className="group-hover:translate-x-1" />
+            </Link>
+          )}
         </div>
       </div>
     </section>

@@ -14,7 +14,7 @@ import { serviceSchema } from "@/lib/seo";
 import { isAvailable, isListed, serviceAnchor } from "@/lib/services/status";
 
 export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadService>> }) {
-  const { area: route, content: area, others, bookable, pricing, img, vid } = data;
+  const { area: route, content: area, others, bookable, pricing, labels, img, vid } = data;
   const items = area.items.filter(isListed);
   const prices = pricingForArea(pricing, route.slug);
   return (
@@ -88,7 +88,7 @@ export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadServ
                     href={`/ajanvaraus?palvelu=${encodeURIComponent(item.booking)}`}
                     className="group inline-flex min-h-11 items-center gap-2 justify-self-start font-semibold text-pine sm:col-span-11 sm:col-start-2"
                   >
-                    <span className="link-underline">Varaa aika</span>
+                    <span className="link-underline">{labels.book}</span>
                     <Arrow className="group-hover:translate-x-1" />
                     <span className="sr-only">: {item.title}</span>
                   </Link>
@@ -131,15 +131,17 @@ export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadServ
           <div className="container-site">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <p className="eyebrow">Hinnasto</p>
+                {pricing.serviceSection.eyebrow && <p className="eyebrow">{pricing.serviceSection.eyebrow}</p>}
                 <h2 id="prices-title" className="mt-4 text-headline">
-                  Hinnat
+                  {pricing.serviceSection.heading}
                 </h2>
               </div>
-              <Link href="/hinnasto" className="group inline-flex min-h-11 items-center gap-2 font-semibold text-pine">
-                <span className="link-underline">Koko hinnasto</span>
-                <Arrow className="group-hover:translate-x-1" />
-              </Link>
+              {pricing.serviceSection.link && (
+                <Link href="/hinnasto" className="group inline-flex min-h-11 items-center gap-2 font-semibold text-pine">
+                  <span className="link-underline">{pricing.serviceSection.link}</span>
+                  <Arrow className="group-hover:translate-x-1" />
+                </Link>
+              )}
             </div>
             <div className="mt-10 grid gap-6 md:grid-cols-2 lg:gap-8">
               {prices.map((group) => (
@@ -167,7 +169,7 @@ export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadServ
       <nav aria-labelledby="others-title" className="border-t border-line">
         <div className="container-site py-16 sm:py-20">
           <h2 id="others-title" className="eyebrow">
-            Muut palvelut
+            {labels.others}
           </h2>
           <ul className="mt-6 grid gap-px overflow-hidden border-y border-line md:grid-cols-3 md:border-x md:border-y-0">
             {others.map((o) => (

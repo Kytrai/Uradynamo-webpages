@@ -98,6 +98,8 @@ export const homeFields = {
     help: "Palveluiden nimet, kuvaukset ja kuvat muokataan kunkin palvelun omalla sivulla.",
     max: 120,
   },
+  areasEyebrow: { type: "text", label: "Palveluosion pieni yläotsikko", max: 60 },
+  areasLink: { type: "text", label: "Palveluosion linkki kaikkiin palveluihin", help: "Tyhjä = ei linkkiä.", max: 80 },
   idea: {
     type: "group",
     label: "UraDynamo-ajatus (näkyy UraDynamo-sivulla)",
@@ -114,6 +116,7 @@ export const homeFields = {
     help: "Asiantuntijan nimi, lyhyt esittely, koulutusrivit ja etusivun kuva muokataan UraDynamo-sivulla.",
     max: 60,
   },
+  expertLink: { type: "text", label: "Asiantuntijaosion linkki UraDynamo-sivulle", help: "Tyhjä = ei linkkiä.", max: 60 },
   gallery: galleryFields("asiantuntijaesittelyn jälkeen"),
   videos: videoFields(),
   bookingCta: ctaFields("Ajanvarauskehotus"),
@@ -135,6 +138,8 @@ const homeDefaults: HomeContent = {
     image: "builtin:hero",
   },
   areasHeading: home.areas.heading,
+  areasEyebrow: "Palvelut",
+  areasLink: "Kaikki palvelut yhdellä silmäyksellä",
   idea: {
     eyebrow: home.idea.eyebrow,
     heading: home.idea.heading,
@@ -142,6 +147,7 @@ const homeDefaults: HomeContent = {
     image: "builtin:conversation",
   },
   expertHeading: "Kuka olen?",
+  expertLink: "Lue lisää UraDynamosta",
   gallery: emptyGallery,
   videos: emptyVideos,
   bookingCta: { heading: home.bookingCta.heading, text: home.bookingCta.text, label: home.bookingCta.label },
@@ -264,6 +270,25 @@ export const servicesIndexFields = {
     max: 120,
   },
   lead: { type: "textarea", label: "Ingressi", max: 300, rows: 2 },
+  helpBox: {
+    type: "group",
+    label: "Laatikko sivun lopussa",
+    help: "Tyhjä teksti = laatikko ei näy.",
+    fields: {
+      text: { type: "text", label: "Teksti", max: 160 },
+      bookingLabel: { type: "text", label: "Painike: tutustumiskeskustelun varaus", max: 40 },
+      contactLabel: { type: "text", label: "Painike: yhteydenotto", max: 40 },
+    },
+  },
+  servicePages: {
+    type: "group",
+    label: "Palvelusivujen yhteiset tekstit",
+    help: "Näkyvät kaikilla neljällä palvelusivulla.",
+    fields: {
+      bookLabel: { type: "text", label: "Palvelun varauslinkki", help: "Näkyy varattavien palveluiden kohdalla.", max: 40 },
+      othersHeading: { type: "text", label: "Muut palvelualueet -otsikko sivun lopussa", max: 60 },
+    },
+  },
   seo: seoFields,
 } as const satisfies Fields;
 
@@ -273,6 +298,8 @@ const servicesIndexDefaults: ServicesIndexContent = {
   eyebrow: "Palvelut",
   heading: "Kaikki palvelut yhdellä silmäyksellä.",
   lead: "Valitse palvelu, niin pääset lukemaan lisää ja varaamaan ajan. Tulossa olevat palvelut on merkitty erikseen.",
+  helpBox: { text: "Etkö ole varma, mistä aloittaa?", bookingLabel: "Varaa tutustumiskeskustelu", contactLabel: "Ota yhteyttä" },
+  servicePages: { bookLabel: "Varaa aika", othersHeading: "Muut palvelut" },
   seo: {
     title: "Palvelut – ohjaus, koulutus, fysioterapia ja liikunta",
     description:
