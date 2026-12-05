@@ -5,6 +5,7 @@ import { site } from "@/content/site";
 import { BOOKING_LINKS, SERVICE_STATUSES } from "@/lib/services/status";
 import type { ContentOf, Fields } from "./fields";
 import { bookingPageDefaults, bookingPageFields } from "./booking-page";
+import { navigationDefaults, navigationFields } from "./navigation";
 import { pricingDefaults, pricingFields } from "./pricing";
 
 /**
@@ -472,6 +473,7 @@ export const settingsFields = {
       instagram: { type: "text", label: "Instagram-osoite", format: "url", max: 200 },
     },
   },
+  navigation: navigationFields,
 } as const satisfies Fields;
 
 export type SettingsContent = ContentOf<typeof settingsFields>;
@@ -492,6 +494,7 @@ const settingsDefaults: SettingsContent = {
     privacyEmail: site.contact.privacyEmail ?? "",
   },
   social: { instagram: site.social.instagram ?? "" },
+  navigation: navigationDefaults,
 };
 
 // ---------------------------------------------------------------------------

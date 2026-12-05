@@ -192,7 +192,12 @@ Kaikki ajat ovat Suomen aikaa.
 Näyttää tämän päivän ja viikon varaukset, uudet varaukset, julkaisemattomat sivut sekä
 mahdolliset lähettämättä jääneet viestit. Varaukset ovat voimassa, vaikka viesti olisi jäänyt lähettämättä.
 
-## Asetukset → Perustiedot ja some
+## Asetukset → Perustiedot, valikot ja some
 
 Iskulause, motto, alatunnisteen käsinkirjoitettu rivi, Y-tunnus, osoite, julkinen puhelinnumero,
 tietosuoja-asioiden sähköposti ja Instagram-osoite. Julkaise muutokset kuten sivut.
+
+**Valikot ja alatunniste**: linkkien nimet ylävalikossa, mobiilivalikossa ja alatunnisteessa
+(Palvelut-valikko, palvelusivut, UraDynamo, Hinnasto, Ajanvaraus, Yhteystiedot, *Varaa aika* -painike)
+sekä alatunnisteen sarakeotsikot. Linkkien osoitteet ovat kiinteät. Tyhjä kenttä palauttaa
+oletusnimen. Tietosuoja- ja Ajanvarausehdot-linkit pysyvät koodissa sivujen tavoin.
