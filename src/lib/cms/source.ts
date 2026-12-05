@@ -10,6 +10,8 @@ import { getPublished, imageResolver, videoResolver, type ImageResolver } from "
 import type { AboutContent, ContactContent, HomeContent, ServiceContent, ServicesIndexContent, SettingsContent } from "./pages";
 import { toPricingData, type PricingContent } from "./pricing";
 import { bookingFlowTexts, type BookingPageContent } from "./booking-page";
+import type { EmailContent } from "./emails";
+import { bookingCancellationEmail, bookingConfirmationEmail, bookingGroupConfirmationEmail } from "@/lib/email/templates";
 
 /**
  * Where page content comes from: the published version (public site) or, for
@@ -142,4 +144,38 @@ export async function loadContact(mode: ContentMode = {}) {
     loadSettings(mode),
   ]);
   return { contact, settings };
+}
+
+/** Sample customer emails with the given texts, for the admin preview. */
+export async function loadEmailPreview(mode: ContentMode = {}) {
+  const content = await load<EmailContent>("sahkopostit", mode);
+  const siteUrl = "https://uradynamo.fi";
+  const sample = {
+    bookingId: "esimerkki",
+    serviceName: "Fysioterapia",
+    date: "2027-03-08",
+    startTime: "10:00",
+    endTime: "11:00",
+    name: "Maija Meikäläinen",
+    email: "maija@example.com",
+    siteUrl,
+  };
+  return [
+    { label: "Varausvahvistus", mail: bookingConfirmationEmail(sample, content) },
+    {
+      label: "Varausvahvistus, useampi aika",
+      mail: bookingGroupConfirmationEmail(
+        {
+          ...sample,
+          groupId: "esimerkki",
+          occurrences: [
+            { date: "2027-03-08", startTime: "10:00", endTime: "11:00" },
+            { date: "2027-03-15", startTime: "10:00", endTime: "11:00" },
+          ],
+        },
+        content,
+      ),
+    },
+    { label: "Peruutusilmoitus", mail: bookingCancellationEmail({ ...sample, cancelReason: "Esimerkki lisätiedosta." }, content) },
+  ].map(({ label, mail }) => ({ label, subject: mail.subject, html: mail.html }));
 }

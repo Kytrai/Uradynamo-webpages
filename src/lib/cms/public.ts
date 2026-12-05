@@ -10,6 +10,7 @@ import { images, type SiteImage } from "@/content/images";
 import { getPageDefinition } from "./pages";
 import type { AboutContent, ContactContent, HomeContent, ServiceContent, ServicesIndexContent, SettingsContent } from "./pages";
 import type { BookingPageContent } from "./booking-page";
+import type { EmailContent } from "./emails";
 import type { PricingContent } from "./pricing";
 
 /**
@@ -30,6 +31,7 @@ type ContentByKey = {
   uradynamo: AboutContent;
   yhteystiedot: ContactContent;
   asetukset: SettingsContent;
+  sahkopostit: EmailContent;
 };
 
 // Metadata, layout and page may request the same content during one render.

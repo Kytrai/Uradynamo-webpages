@@ -201,3 +201,13 @@ tietosuoja-asioiden sähköposti ja Instagram-osoite. Julkaise muutokset kuten s
 (Palvelut-valikko, palvelusivut, UraDynamo, Hinnasto, Ajanvaraus, Yhteystiedot, *Varaa aika* -painike)
 sekä alatunnisteen sarakeotsikot. Linkkien osoitteet ovat kiinteät. Tyhjä kenttä palauttaa
 oletusnimen. Tietosuoja- ja Ajanvarausehdot-linkit pysyvät koodissa sivujen tavoin.
+
+## Asetukset → Asiakkaan sähköpostit
+
+Asiakkaalle lähtevän **varausvahvistuksen** ja **peruutusilmoituksen** tekstit: aiheen alku, otsikko,
+tervehdys ja lopetus. Paikkamerkit: `{nimi}` (asiakkaan nimi), `{aikoja}` (varattujen aikojen määrä),
+`{ajanvaraus}` ja `{yhteystiedot}` (sivujen osoitteet). Tyhjä kenttä palauttaa oletustekstin.
+
+Varauksen tiedot, peruutusohje (ajanvarausehdoista) ja ylläpidon omat ilmoitukset pysyvät koodissa.
+Viesti muodostetaan varaus- tai peruutushetkellä, joten muutos koskee julkaisun jälkeen lähteviä
+viestejä. **Esikatsele** näyttää esimerkkiviestit luonnoksen teksteillä.

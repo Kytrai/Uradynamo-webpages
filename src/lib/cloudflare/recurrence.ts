@@ -4,6 +4,7 @@ import {
   type BookingGroupInput, type BookingSeriesInput,
 } from '@/lib/validation';
 import { bookingGroupConfirmationEmail, bookingGroupNotificationEmail, escapeHtml } from '@/lib/email/templates';
+import { loadEmailContent } from './content';
 import { ApiError, first, OWNER_RECIPIENT, query, sha256, type CloudflareEnv } from './types';
 import { availableTimes, enqueueEntity, outboxStatement, requireBookableService, type Service, type Settings } from './booking';
 import { addLocalDays, localInstant, localParts, TIMEZONE, weekday } from './time';
@@ -409,7 +410,7 @@ async function createBookingGroupAttempt(
     phone: input.phone, notes: input.notes, siteUrl: env.APP_BASE_URL };
   statements.push(
     outboxStatement(env.DB, 'booking-group-confirmation', 'booking_group', groupId, input.email,
-      { ...bookingGroupConfirmationEmail(emailData), replyTo: env.EMAIL_REPLY_TO }, now),
+      { ...bookingGroupConfirmationEmail(emailData, await loadEmailContent(env.DB)), replyTo: env.EMAIL_REPLY_TO }, now),
     outboxStatement(env.DB, 'booking-group-admin', 'booking_group', groupId, OWNER_RECIPIENT,
       { ...bookingGroupNotificationEmail(emailData), replyTo: input.email }, now),
     env.DB.prepare('INSERT INTO audit_log(action,entity_id,actor,created_at) VALUES(?,?,?,?)').bind('booking_group.created', groupId, source, now),

@@ -1,5 +1,6 @@
 import { bookingSchema, idempotencyKeySchema, type BookingInput } from '@/lib/validation';
 import { bookingConfirmationEmail, bookingNotificationEmail } from '@/lib/email/templates';
+import { loadEmailContent } from './content';
 import { ApiError, first, OWNER_RECIPIENT, query, sha256, type CloudflareEnv } from './types';
 import { addLocalDays, localInstant, localParts, TIMEZONE, weekday } from './time';
 import { getPageDefinition, serviceKeys } from '@/lib/cms/pages';
@@ -223,7 +224,7 @@ export async function createD1Booking(env: CloudflareEnv, raw: unknown, key: str
   const id = crypto.randomUUID(), endTime = localParts(ends).time;
   const data = { bookingId: id, serviceName: service.name, date, startTime: time, endTime,
     name: input.name, email: input.email, phone: input.phone, notes: input.notes, siteUrl: env.APP_BASE_URL };
-  const customer = bookingConfirmationEmail(data), notification = bookingNotificationEmail(data);
+  const customer = bookingConfirmationEmail(data, await loadEmailContent(env.DB)), notification = bookingNotificationEmail(data);
   // Use the canonical instants for ICS too, including an end time that falls
   // in the repeated autumn hour. Never re-infer an ambiguous local end time.
   const utcStamp = (value:number) => new Date(value).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
