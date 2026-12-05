@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Arrow, ButtonLink } from "@/components/ui/ButtonLink";
-import { pricing, type PriceGroup } from "@/content/pricing";
+import type { PriceGroup } from "@/content/pricing";
+import type { BookingCard, IntroOffer } from "@/lib/cms/pricing";
 
 /** One price group as a card: a styled price table, a status line or a CTA. */
 export function PriceCard({
@@ -101,9 +102,8 @@ export function PriceCard({
 }
 
 /** Free introductory conversation, highlighted in deep green. */
-export function IntroOfferCard({ headingLevel = "h3" }: { headingLevel?: "h2" | "h3" }) {
+export function IntroOfferCard({ intro, headingLevel = "h3" }: { intro: IntroOffer; headingLevel?: "h2" | "h3" }) {
   const Heading = headingLevel;
-  const { intro } = pricing;
   return (
     <section
       aria-labelledby="hinta-tutustuminen"
@@ -114,35 +114,38 @@ export function IntroOfferCard({ headingLevel = "h3" }: { headingLevel?: "h2" | 
       <Heading id="hinta-tutustuminen" className="text-title text-paper">
         {intro.title}
       </Heading>
-      <p className="mt-2 font-semibold text-rose-light">{intro.subtitle}</p>
-      <table className="price-table intro-offer-table mt-6">
-        <caption className="sr-only">{intro.title}: hinnat</caption>
-        <thead>
-          <tr>
-            <th scope="col">{intro.columns[0]}</th>
-            <th scope="col">{intro.columns[1]}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {intro.rows.map((row) => (
-            <tr key={row.label}>
-              <th scope="row">{row.label}</th>
-              <td>{row.price}</td>
+      {intro.subtitle && <p className="mt-2 font-semibold text-rose-light">{intro.subtitle}</p>}
+      {intro.rows.length > 0 && (
+        <table className="price-table intro-offer-table mt-6">
+          <caption className="sr-only">{intro.title}: hinnat</caption>
+          <thead>
+            <tr>
+              <th scope="col">{intro.columns[0]}</th>
+              <th scope="col">{intro.columns[1]}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="mt-5 text-paper/85">{intro.text}</p>
-      <ButtonLink href={intro.cta.href} variant="light" className="mt-7 self-start">
-        {intro.cta.label}
-      </ButtonLink>
+          </thead>
+          <tbody>
+            {intro.rows.map((row) => (
+              <tr key={row.label}>
+                <th scope="row">{row.label}</th>
+                <td>{row.price}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {intro.text && <p className="mt-5 text-paper/85">{intro.text}</p>}
+      {intro.cta && (
+        <ButtonLink href={intro.cta.href} variant="light" className="mt-7 self-start">
+          {intro.cta.label}
+        </ButtonLink>
+      )}
     </section>
   );
 }
 
-export function BookingContactCard({ headingLevel = "h2" }: { headingLevel?: "h2" | "h3" }) {
+export function BookingContactCard({ booking, headingLevel = "h2" }: { booking: BookingCard; headingLevel?: "h2" | "h3" }) {
   const Heading = headingLevel;
-  const { booking } = pricing;
   return (
     <section
       aria-labelledby="hinta-ajanvaraus"
@@ -153,16 +156,16 @@ export function BookingContactCard({ headingLevel = "h2" }: { headingLevel?: "h2
       <Heading id="hinta-ajanvaraus" className="text-title">
         {booking.title}
       </Heading>
-      <p className="mt-2 font-semibold text-pine">{booking.subtitle}</p>
+      {booking.subtitle && <p className="mt-2 font-semibold text-pine">{booking.subtitle}</p>}
       {booking.paragraphs.map((paragraph) => (
         <p key={paragraph} className="mt-4 text-ink-soft">
           {paragraph}
         </p>
       ))}
       <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-        <ButtonLink href={booking.bookingCta.href}>{booking.bookingCta.label}</ButtonLink>
-        <ButtonLink href={booking.contactCta.href} variant="secondary">
-          {booking.contactCta.label}
+        <ButtonLink href="/ajanvaraus">{booking.bookingLabel}</ButtonLink>
+        <ButtonLink href="/yhteystiedot" variant="secondary">
+          {booking.contactLabel}
         </ButtonLink>
       </div>
     </section>
@@ -170,11 +173,12 @@ export function BookingContactCard({ headingLevel = "h2" }: { headingLevel?: "h2
 }
 
 /** "Preliminary price list" notice. */
-export function PricingDisclaimer({ className = "" }: { className?: string }) {
+export function PricingDisclaimer({ text, className = "" }: { text: string; className?: string }) {
+  if (!text) return null;
   return (
     <p className={`rounded-2xl border border-rose/40 bg-rose-soft/60 px-5 py-4 text-sm text-ink ${className}`}>
       <strong className="font-semibold">Huomio: </strong>
-      {pricing.disclaimer}
+      {text}
     </p>
   );
 }

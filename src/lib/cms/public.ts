@@ -9,6 +9,7 @@ import { listVideos } from "@/lib/cloudflare/videos";
 import { images, type SiteImage } from "@/content/images";
 import { getPageDefinition } from "./pages";
 import type { AboutContent, ContactContent, HomeContent, ServiceContent, ServicesIndexContent, SettingsContent } from "./pages";
+import type { PricingContent } from "./pricing";
 
 /**
  * Published content for the public site, read from D1 through the Worker's
@@ -23,6 +24,7 @@ type ContentByKey = {
   "fysioterapia-ja-toimintakyky": ServiceContent;
   "liike-ja-hyvinvointi": ServiceContent;
   palvelut: ServicesIndexContent;
+  hinnasto: PricingContent;
   uradynamo: AboutContent;
   yhteystiedot: ContactContent;
   asetukset: SettingsContent;

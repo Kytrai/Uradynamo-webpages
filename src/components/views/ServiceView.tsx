@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { IntroOfferCard, PriceCard, PricingDisclaimer } from "@/components/pricing/PriceCards";
 import { JsonLd } from "@/components/seo/JsonLd";
-import { priceGroupsForArea } from "@/content/pricing";
 import { Arrow, ButtonLink } from "@/components/ui/ButtonLink";
 import { CtaBand } from "@/components/ui/CtaBand";
 import { GallerySection } from "@/components/ui/GallerySection";
@@ -9,14 +8,15 @@ import { Photo } from "@/components/ui/Photo";
 import { RichText } from "@/components/ui/RichText";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { VideoSection } from "@/components/ui/VideoSection";
+import { pricingForArea } from "@/lib/cms/pricing";
 import type { loadService } from "@/lib/cms/source";
 import { serviceSchema } from "@/lib/seo";
 import { isAvailable, isListed, serviceAnchor } from "@/lib/services/status";
 
 export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadService>> }) {
-  const { area: route, content: area, others, bookable, img, vid } = data;
+  const { area: route, content: area, others, bookable, pricing, img, vid } = data;
   const items = area.items.filter(isListed);
-  const prices = priceGroupsForArea(route.slug);
+  const prices = pricingForArea(pricing, route.slug);
   return (
     <>
       <section aria-labelledby="page-title">
@@ -145,9 +145,9 @@ export function ServiceView({ data }: { data: Awaited<ReturnType<typeof loadServ
               {prices.map((group) => (
                 <PriceCard key={group.id} group={group} />
               ))}
-              <IntroOfferCard />
+              <IntroOfferCard intro={pricing.intro} />
             </div>
-            <PricingDisclaimer className="mt-8 max-w-3xl" />
+            <PricingDisclaimer text={pricing.disclaimer} className="mt-8 max-w-3xl" />
           </div>
         </section>
       )}

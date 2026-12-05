@@ -6,6 +6,7 @@ import { serviceAreas } from "@/content/services";
 import { getPageDefinition } from "./pages";
 import { getPublished, imageResolver, videoResolver, type ImageResolver } from "./public";
 import type { AboutContent, ContactContent, HomeContent, ServiceContent, ServicesIndexContent, SettingsContent } from "./pages";
+import { toPricingData, type PricingContent } from "./pricing";
 
 /**
  * Where page content comes from: the published version (public site) or, for
@@ -62,10 +63,17 @@ async function bookableSlugs(): Promise<Set<string>> {
   }
 }
 
+/** The price list (/hinnasto), also used for the price boxes on service pages. */
+export async function loadPricing(mode: ContentMode = {}) {
+  const [content, img] = await Promise.all([load<PricingContent>("hinnasto", mode), imageResolver()]);
+  return { pricing: toPricingData(content), img };
+}
+
 export async function loadService(slug: string, mode: ContentMode = {}) {
-  const [contents, bookable] = await Promise.all([
+  const [contents, bookable, { pricing }] = await Promise.all([
     Promise.all(serviceAreas.map((a) => load<ServiceContent>(a.slug, mode))),
     bookableSlugs(),
+    loadPricing(mode),
   ]);
   const index = serviceAreas.findIndex((a) => a.slug === slug);
   const content = contents[index];
@@ -73,7 +81,7 @@ export async function loadService(slug: string, mode: ContentMode = {}) {
     .map((a, i) => ({ slug: a.slug, href: a.href, title: contents[i].title }))
     .filter((o) => o.slug !== slug);
   const [img, vid] = await Promise.all([imageResolver(), videoResolver()]);
-  return { area: serviceAreas[index], content, others, bookable, img: img as ImageResolver, vid };
+  return { area: serviceAreas[index], content, others, bookable, pricing, img: img as ImageResolver, vid };
 }
 
 /** The services directory (/palvelut): every service area with its services. */

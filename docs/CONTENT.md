@@ -17,8 +17,9 @@ ylläpidosta, ja se toimii varmistuksena virhetilanteissa:
 | `images.ts` | kaikki kuvat yhdessä paikassa |
 
 Bookattavat palvelut ja aukioloajat ovat tietokannassa (ks. `docs/DEPLOYMENT.md`).
-Tietokannan ajanvarauspalveluissa ei ole hintakenttää: hinnat ylläpidetään tiedostossa
-`src/content/pricing.ts`. Migraatio `0007_pricing_service_updates.sql` asettaa
+Tietokannan ajanvarauspalveluissa ei ole hintakenttää: hinnasto muokataan ylläpidossa
+(Sisältö → Hinnasto, ks. `docs/ADMIN.md`). `src/content/pricing.ts` sisältää oletukset, jotka
+näkyvät, kunnes ylläpidosta julkaistaan jotain. Migraatio `0007_pricing_service_updates.sql` asettaa
 tutustumiskeskustelun kestoksi 15 minuuttia ja pitää uraohjauksen ajanvarauksen suljettuna.
 Ennen julkaisua tarkista ylläpidossa myös mahdollinen julkaistu Ura & osaaminen -CMS-sisältö:
 vanha julkaistu sisältö voi ohittaa `src/content/services.ts`-oletukset.
@@ -97,4 +98,4 @@ UraDynamo-sivu) tai `src/content/`-tiedostoihin:
       brändimateriaalista, joten vahvista nimi ja tittelit
 - [ ] Varausten ja yhteydenottojen säilytysajat (`legal.ts`)
 - [ ] Palveluiden kestot ja nimet (tietokanta `services`)
-- [ ] Alustavan hinnaston lopulliset hinnat, arvonlisäverokäsittely, saatavuus ja varausehdot (`src/content/pricing.ts`)
+- [ ] Alustavan hinnaston lopulliset hinnat, arvonlisäverokäsittely, saatavuus ja varausehdot (ylläpito: Sisältö → Hinnasto)

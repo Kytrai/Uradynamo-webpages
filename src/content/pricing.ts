@@ -1,7 +1,8 @@
 /**
- * Preliminary price list (hinnasto). Shown in full on /hinnasto and, per
- * service area, on the area pages (`areas` lists the area slugs a group
- * belongs to).
+ * Price list (hinnasto) defaults. The live content is edited in the admin
+ * panel (page "Hinnasto", src/lib/cms/pricing.ts); these values are shown
+ * until something is published there. `areas` lists the service area pages
+ * that also show a group.
  */
 
 export type PriceRow = { label: string; price: string };
@@ -207,7 +208,3 @@ export const priceGroups: PriceGroup[] = [
     areas: ["opetus-ja-koulutus"],
   },
 ];
-
-export function priceGroupsForArea(slug: string): PriceGroup[] {
-  return priceGroups.filter((g) => g.areas.includes(slug));
-}
