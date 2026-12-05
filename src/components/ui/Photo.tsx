@@ -15,19 +15,49 @@ type PhotoProps = {
   imgClassName?: string;
 };
 
+const srcSet = ({ base, widths }: NonNullable<SiteImage["responsive"]>, ext: string) =>
+  widths.map((w) => `${base}-${w}.${ext} ${w}w`).join(", ");
+
 /**
- * Photo that fills its (relatively positioned) frame. If the image cannot be
- * loaded, a branded placeholder (cream–rose with the logo mark) is shown
- * instead of a broken-image icon.
+ * Photo that fills its (relatively positioned) frame with object-fit: cover,
+ * so it is cropped, never stretched. If the image cannot be loaded, a branded
+ * placeholder (cream–rose with the logo mark) is shown instead of a
+ * broken-image icon.
+ *
+ * Own photos with responsive variants render as <picture> (AVIF, WebP, JPEG
+ * fallback) with a width-based srcset; the browser picks the smallest file
+ * that covers `sizes`. Other images go through next/image.
  */
 export function Photo({ image, sizes, priority, className = "", imgClassName = "" }: PhotoProps) {
   const [failed, setFailed] = useState(false);
+  const show = !failed && image.src;
   return (
     <div className={`relative overflow-hidden bg-gradient-to-br from-paper-deep via-rose-soft to-paper-deep ${className}`}>
       <div aria-hidden="true" className="absolute inset-0 flex items-center justify-center">
         <BrandMark className="h-1/3 max-h-40 w-auto opacity-25" knockout="transparent" />
       </div>
-      {!failed && image.src && (
+      {show && image.responsive && (
+        <picture>
+          <source type="image/avif" srcSet={srcSet(image.responsive, "avif")} sizes={sizes} />
+          <source type="image/webp" srcSet={srcSet(image.responsive, "webp")} sizes={sizes} />
+          <img
+            src={image.src}
+            srcSet={srcSet(image.responsive, "jpg")}
+            sizes={sizes}
+            alt={image.alt}
+            width={image.width}
+            height={image.height}
+            // LCP image: fetch first and eagerly; everything else lazily.
+            fetchPriority={priority ? "high" : undefined}
+            loading={priority ? "eager" : "lazy"}
+            decoding="async"
+            onError={() => setFailed(true)}
+            className={`absolute inset-0 h-full w-full object-cover ${imgClassName}`}
+            style={{ objectPosition: image.position }}
+          />
+        </picture>
+      )}
+      {show && !image.responsive && (
         <Image
           src={image.src}
           alt={image.alt}
