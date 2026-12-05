@@ -17,6 +17,11 @@ ylläpidosta, ja se toimii varmistuksena virhetilanteissa:
 | `images.ts` | kaikki kuvat yhdessä paikassa |
 
 Bookattavat palvelut ja aukioloajat ovat tietokannassa (ks. `docs/DEPLOYMENT.md`).
+Tietokannan ajanvarauspalveluissa ei ole hintakenttää: hinnat ylläpidetään tiedostossa
+`src/content/pricing.ts`. Migraatio `0007_pricing_service_updates.sql` asettaa
+tutustumiskeskustelun kestoksi 15 minuuttia ja pitää uraohjauksen ajanvarauksen suljettuna.
+Ennen julkaisua tarkista ylläpidossa myös mahdollinen julkaistu Ura & osaaminen -CMS-sisältö:
+vanha julkaistu sisältö voi ohittaa `src/content/services.ts`-oletukset.
 
 ## Brändi
 
@@ -77,7 +82,7 @@ juuri ja juuri tarkkuusnäytöille. Tarvitaan vähintään 2400 px leveät alkup
 
 Palvelut (asiakaspalaute 2026-10), vahvistettava asiakkaalta ennen julkaisua:
 
-- [ ] Opinto-ohjaus näkyy varattavana – onko siihen tarvittava pätevyys vai siirretäänkö *Tulossa*-tilaan?
+- [ ] Uraohjauspalvelut (myös opinto-ohjaus) tulossa kesällä 2027; vahvista palveluiden lopullinen saatavuus ennen julkaisua.
 - [ ] Ryhmäohjauksen sijoitus (Ura & osaaminen) ja kuvaus
 - [ ] Hieronta / urheiluhieronta: milloin ajanvaraus avataan ja millä ammattinimikkeellä
 - [ ] Asiantuntijan "Ohjaus"-rivi (UraDynamo-sivu): "Opinto- ja työelämäohjauksen kokemus"
@@ -92,4 +97,4 @@ UraDynamo-sivu) tai `src/content/`-tiedostoihin:
       brändimateriaalista, joten vahvista nimi ja tittelit
 - [ ] Varausten ja yhteydenottojen säilytysajat (`legal.ts`)
 - [ ] Palveluiden kestot ja nimet (tietokanta `services`)
-- [ ] Hinnat (ei vielä sivustolla)
+- [ ] Alustavan hinnaston lopulliset hinnat, arvonlisäverokäsittely, saatavuus ja varausehdot (`src/content/pricing.ts`)

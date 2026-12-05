@@ -40,7 +40,7 @@ export type ServiceItemState = { title: string; status: string; availableFrom: s
 export const isListed = (item: Pick<ServiceItemState, "status">) => item.status !== "hidden";
 export const isAvailable = (item: Pick<ServiceItemState, "status">) => item.status === "available";
 
-/** Badge text for a service that is not yet available, e.g. "Tulossa keväällä 2027". */
+/** Badge text for a service that is not yet available, e.g. "Tulossa kesällä 2027". */
 export function comingLabel(item: Pick<ServiceItemState, "status" | "availableFrom">): string | null {
   if (item.status !== "coming") return null;
   const when = item.availableFrom.trim();

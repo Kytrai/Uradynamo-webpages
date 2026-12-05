@@ -1,13 +1,12 @@
 import Link from "next/link";
-import { IntroOfferCard, PriceCard, PricingDisclaimer } from "@/components/pricing/PriceCards";
-import { CtaBand } from "@/components/ui/CtaBand";
+import { BookingContactCard, IntroOfferCard, PriceCard, PricingDisclaimer } from "@/components/pricing/PriceCards";
 import { priceGroups, pricing } from "@/content/pricing";
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata = pageMetadata({
   title: pricing.title,
   description:
-    "UraDynamon alustava hinnasto: hieronta ja urheiluhieronta, personal training, kuntosaliohjelmat, fysioterapia sekä liikunta- ja hyvinvointiohjaus.",
+    "UraDynamon palvelut ja alustava hinnasto: hieronta, valmennus, kuntosaliohjelmat, fysioterapia, hyvinvointiohjaus ja yrityspalvelut.",
   path: "/hinnasto",
 });
 
@@ -31,7 +30,7 @@ export default function PricingPage() {
           </nav>
           <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
             <div className="lg:col-span-7">
-              <p className="eyebrow animate-rise">Palvelut ja hinnat</p>
+              <p className="eyebrow animate-rise">UraDynamo</p>
               <h1 id="page-title" className="animate-rise mt-5 text-display [animation-delay:80ms]">
                 {pricing.title}
               </h1>
@@ -40,34 +39,24 @@ export default function PricingPage() {
               <p className="animate-rise text-lead text-ink-soft [animation-delay:160ms]">{pricing.lead}</p>
             </div>
           </div>
-          <PricingDisclaimer className="animate-rise mt-10 max-w-3xl [animation-delay:240ms]" />
+          <div className="animate-rise mt-8 max-w-3xl space-y-4 text-ink-soft [animation-delay:240ms]">
+            {pricing.overview.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+          </div>
         </div>
       </section>
 
       <section aria-label="Hinnat" className="py-16 sm:py-20 lg:py-24">
         <div className="container-site grid gap-6 md:grid-cols-2 lg:gap-8">
           {priceGroups.map((group) => (
-            <PriceCard key={group.id} group={group} headingLevel="h2" />
+            <PriceCard key={group.id} group={group} headingLevel="h2" wide={Boolean(group.listGroups)} />
           ))}
           <IntroOfferCard headingLevel="h2" />
+          <BookingContactCard />
+          <PricingDisclaimer className="md:col-span-2" />
         </div>
       </section>
-
-      <CtaBand
-        id="hinnasto-cta"
-        primary={{
-          heading: "Valmis ottamaan ensimmäisen askeleen?",
-          text: "Varaa aika verkossa. Jos et ole varma, mistä aloittaa, valitse maksuton tutustumiskeskustelu.",
-          label: "Varaa aika",
-          href: "/ajanvaraus",
-        }}
-        secondary={{
-          heading: "Yritys tai organisaatio?",
-          text: "Kerro tarpeestanne, niin laadimme tarjouksen.",
-          label: "Pyydä tarjous",
-          href: "/yhteystiedot",
-        }}
-      />
     </>
   );
 }
