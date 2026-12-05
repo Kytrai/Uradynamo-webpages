@@ -1,12 +1,15 @@
 import "server-only";
 import { cloudflareEnv } from "@/lib/cloudflare/context";
 import { loadContent } from "@/lib/cloudflare/content";
-import { bookableServices } from "@/lib/cloudflare/booking";
+import { bookableServices, services as d1Services } from "@/lib/cloudflare/booking";
+import { emailConfigured } from "@/lib/cloudflare/types";
+import type { BookingServiceOption } from "@/components/booking/BookingFlow";
 import { serviceAreas } from "@/content/services";
 import { getPageDefinition } from "./pages";
 import { getPublished, imageResolver, videoResolver, type ImageResolver } from "./public";
 import type { AboutContent, ContactContent, HomeContent, ServiceContent, ServicesIndexContent, SettingsContent } from "./pages";
 import { toPricingData, type PricingContent } from "./pricing";
+import { bookingFlowTexts, type BookingPageContent } from "./booking-page";
 
 /**
  * Where page content comes from: the published version (public site) or, for
@@ -60,6 +63,33 @@ async function bookableSlugs(): Promise<Set<string>> {
     return new Set((await bookableServices(cf.DB)).map((s) => s.slug));
   } catch {
     return new Set();
+  }
+}
+
+/**
+ * Booking page texts. Falls back to the defaults if the database is
+ * unreachable, so the page can still show its own "not available" state.
+ */
+export async function loadBookingPage(mode: ContentMode = {}) {
+  let page: BookingPageContent;
+  try {
+    page = await load<BookingPageContent>("ajanvaraus", mode);
+  } catch {
+    page = structuredClone(getPageDefinition("ajanvaraus")!.defaults) as BookingPageContent;
+  }
+  const img = await imageResolver().catch(() => undefined);
+  return { page, texts: bookingFlowTexts(page), img };
+}
+
+/** Services offered on /ajanvaraus, or null when online booking is unavailable. */
+export async function loadBookingServices(): Promise<BookingServiceOption[] | null> {
+  const cf = cloudflareEnv();
+  // Closed until email works: see the public booking gate in cloudflare/api.ts.
+  if (!cf || !emailConfigured(cf)) return null;
+  try {
+    return (await d1Services(cf.DB)).map((s) => ({ slug: s.slug, name: s.name, description: s.description, duration: s.duration_minutes }));
+  } catch {
+    return null;
   }
 }
 

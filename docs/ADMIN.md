@@ -27,7 +27,7 @@ Ylläpito löytyy osoitteesta **/admin** (esim. https://uradynamo.fi/admin).
 
 ## Sisällön muokkaus
 
-Valikosta **Sisältö** → valitse sivu (Etusivu, palvelusivut, Kaikki palvelut, Hinnasto, UraDynamo, Yhteystiedot).
+Valikosta **Sisältö** → valitse sivu (Etusivu, palvelusivut, Kaikki palvelut, Hinnasto, Ajanvaraus, UraDynamo, Yhteystiedot).
 
 - Muokkaa tekstejä kentissä. Muotoilupalkissa: Teksti, Otsikko, Väliotsikko, lihavointi (B),
   kursiivi (K), Linkki, luettelot, Lainaus ja Erotin.
@@ -55,6 +55,17 @@ Valikosta **Sisältö** → valitse sivu (Etusivu, palvelusivut, Kaikki palvelut
   hinnaston lopun **huomautus** muokataan omista ryhmistään.
 - Tarkista **Esikatsele**-painikkeella ja julkaise **Julkaise**-painikkeella. Hinnat eivät vaikuta
   ajanvaraukseen: varattavien palveluiden kestot muokataan kohdassa Ajanvaraus → Palvelut.
+
+## Ajanvaraussivun tekstit
+
+**Sisältö → Ajanvaraus** muokkaa sivun /ajanvaraus tekstejä: yläotsikko, otsikko, ingressi,
+vaiheiden nimet, palvelulistan alla oleva huomautus ja sen linkki, ilmoitukset (ajanvaraus ei
+käytettävissä, aika juuri varattu) ja hakukoneasetukset. Tyhjäksi jätetty pakollinen teksti
+(esim. vaiheen nimi) näyttää oletuksen.
+
+Palvelut, kestot ja aukioloajat muokataan kohdassa **Ajanvaraus**. Peruutusohje (24 tuntia) on
+osa ajanvarausehtoja ja muutetaan ehtojen kanssa koodissa, jotta sivu, sähköpostit ja ehdot
+pysyvät samoina.
 
 ## Kuvat
 

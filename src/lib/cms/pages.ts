@@ -4,6 +4,7 @@ import { serviceAreas, type ServiceArea } from "@/content/services";
 import { site } from "@/content/site";
 import { BOOKING_LINKS, SERVICE_STATUSES } from "@/lib/services/status";
 import type { ContentOf, Fields } from "./fields";
+import { bookingPageDefaults, bookingPageFields } from "./booking-page";
 import { pricingDefaults, pricingFields } from "./pricing";
 
 /**
@@ -505,6 +506,14 @@ export const pageDefinitions: PageDefinition[] = [
     group: "content",
     fields: pricingFields,
     defaults: pricingDefaults as unknown as Record<string, unknown>,
+  },
+  {
+    key: "ajanvaraus",
+    label: "Ajanvaraus",
+    path: "/ajanvaraus",
+    group: "content",
+    fields: bookingPageFields,
+    defaults: bookingPageDefaults as unknown as Record<string, unknown>,
   },
   { key: "uradynamo", label: "UraDynamo", path: "/uradynamo", group: "content", fields: aboutFields, defaults: aboutDefaults },
   {
