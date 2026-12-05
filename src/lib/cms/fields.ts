@@ -15,7 +15,8 @@ export type TextField = {
   label: string;
   help?: string;
   max?: number;
-  format?: "url" | "email" | "phone";
+  /** url: https only; link: a site path ("/yhteystiedot") or https. */
+  format?: "url" | "link" | "email" | "phone";
 };
 export type TextareaField = { type: "textarea"; label: string; help?: string; max?: number; rows?: number };
 export type RichTextField = { type: "richtext"; label: string; help?: string };
@@ -86,6 +87,12 @@ function fieldSchema(field: Field, richText: (html: string) => string): z.ZodTyp
         .refine((v) => noControl(v) && !/[\r\n]/.test(v), "Kentässä on kiellettyjä merkkejä.");
       if (field.format === "url") {
         return base.refine((v) => v === "" || /^https:\/\/[^\s<>"]+$/.test(v), "Anna osoite muodossa https://…");
+      }
+      if (field.format === "link") {
+        return base.refine(
+          (v) => v === "" || /^\/(?!\/)[^\s<>"]*$/.test(v) || /^https:\/\/[^\s<>"]+$/.test(v),
+          "Anna polku muodossa /sivu tai osoite muodossa https://…",
+        );
       }
       if (field.format === "email") {
         return base.refine((v) => v === "" || z.email().safeParse(v).success, "Tarkista sähköpostiosoite.");

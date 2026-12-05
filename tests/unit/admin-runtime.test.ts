@@ -472,6 +472,22 @@ describe('admin features over the API', () => {
     expect((await as('/api/admin/content',{body:{key:'ei-sivua',version:0,content:{}}})).status).toBe(422);
     expect((await as('/api/admin/content?key=ei-sivua')).status).toBe(404);
   });
+  it('content: the price list (Hinnasto) can be edited, reordered and published', async () => {
+    const loaded = await as('/api/admin/content?key=hinnasto');
+    expect(loaded.status).toBe(200);
+    type Group = {title:string;rows:{label:string;price:string}[];ctaHref:string};
+    const content = loaded.json.content as {groups:Group[]};
+    expect(content.groups[0].rows[0]).toEqual({label:'30 min',price:'42 €'});
+    const groups = [...content.groups].reverse();
+    groups[0] = {...groups[0],rows:[...groups[0].rows,{label:'Uusi palvelu 30 min',price:'40 €'}]};
+    const published = await as('/api/admin/content',{body:{key:'hinnasto',version:loaded.json.version,publish:true,content:{...content,groups}}});
+    expect(published.status).toBe(200);
+    const stored = JSON.parse((await db.prepare("SELECT published_value FROM content_entries WHERE key = 'hinnasto'").first<string>('published_value'))!) as {groups:Group[]};
+    expect(stored.groups[0].title).toBe(content.groups.at(-1)!.title);
+    expect(stored.groups[0].rows.at(-1)).toEqual({label:'Uusi palvelu 30 min',price:'40 €'});
+    const bad = [{...groups[0],ctaHref:'javascript:alert(1)'},...groups.slice(1)];
+    expect((await as('/api/admin/content',{body:{key:'hinnasto',version:published.json.version,content:{...content,groups:bad}}})).status).toBe(422);
+  });
   it('content: rich text is sanitised on save', async () => {
     const loaded = await as('/api/admin/content?key=etusivu');
     const content = loaded.json.content as {idea:{body:string}};

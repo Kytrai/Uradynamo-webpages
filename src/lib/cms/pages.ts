@@ -4,6 +4,7 @@ import { serviceAreas, type ServiceArea } from "@/content/services";
 import { site } from "@/content/site";
 import { BOOKING_LINKS, SERVICE_STATUSES } from "@/lib/services/status";
 import type { ContentOf, Fields } from "./fields";
+import { pricingDefaults, pricingFields } from "./pricing";
 
 /**
  * Editable pages. The texts in src/content/* are the defaults: they are shown
@@ -496,6 +497,14 @@ export const pageDefinitions: PageDefinition[] = [
     group: "content",
     fields: servicesIndexFields,
     defaults: servicesIndexDefaults,
+  },
+  {
+    key: "hinnasto",
+    label: "Hinnasto",
+    path: "/hinnasto",
+    group: "content",
+    fields: pricingFields,
+    defaults: pricingDefaults as unknown as Record<string, unknown>,
   },
   { key: "uradynamo", label: "UraDynamo", path: "/uradynamo", group: "content", fields: aboutFields, defaults: aboutDefaults },
   {

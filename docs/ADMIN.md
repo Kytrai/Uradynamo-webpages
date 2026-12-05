@@ -27,7 +27,7 @@ Ylläpito löytyy osoitteesta **/admin** (esim. https://uradynamo.fi/admin).
 
 ## Sisällön muokkaus
 
-Valikosta **Sisältö** → valitse sivu (Etusivu, palvelusivut, UraDynamo, Yhteystiedot).
+Valikosta **Sisältö** → valitse sivu (Etusivu, palvelusivut, Kaikki palvelut, Hinnasto, UraDynamo, Yhteystiedot).
 
 - Muokkaa tekstejä kentissä. Muotoilupalkissa: Teksti, Otsikko, Väliotsikko, lihavointi (B),
   kursiivi (K), Linkki, luettelot, Lainaus ja Erotin.
@@ -39,6 +39,22 @@ Valikosta **Sisältö** → valitse sivu (Etusivu, palvelusivut, UraDynamo, Yhte
 - **Versiohistoria** (oikealla tai alhaalla): *Palauta tämä versio* tuo vanhan version luonnokseksi.
   Tarkista ja julkaise sen jälkeen.
 - **Hakukoneasetukset** (sivun lopussa, suljettuna): otsikko ja kuvaus hakutuloksiin sekä jakokuva.
+
+## Hinnasto
+
+**Sisältö → Hinnasto** muokkaa sivua /hinnasto ja palvelusivujen hintaosioita.
+
+- **Hinnaston osiot**: jokaisella osiolla on otsikko, alaotsikko, esittelyteksti, hintarivit
+  (palvelu tai kesto + hinta), lisätiedot, palvelulistat, huomautukset, korostettu merkintä
+  (esim. *Tulossa kesällä 2027* tai *Hinta sopimuksen mukaan*) ja linkki (esim. *Pyydä tarjous*
+  → /yhteystiedot). Tyhjäksi jätetty kenttä ei näy sivulla.
+- Osioita ja rivejä lisätään **+ Lisää**-painikkeella, poistetaan **Poista**-painikkeella ja
+  järjestetään nuolilla **↑ ↓**.
+- **Näytä myös palvelusivulla**: osio näkyy hinnaston lisäksi valitun palvelualueen sivulla.
+- Vihreä **Maksuton tutustumiskeskustelu** -kortti, **Ajanvaraus ja yhteydenotto** -kortti ja
+  hinnaston lopun **huomautus** muokataan omista ryhmistään.
+- Tarkista **Esikatsele**-painikkeella ja julkaise **Julkaise**-painikkeella. Hinnat eivät vaikuta
+  ajanvaraukseen: varattavien palveluiden kestot muokataan kohdassa Ajanvaraus → Palvelut.
 
 ## Kuvat
 
