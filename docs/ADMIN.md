@@ -118,13 +118,13 @@ asetusta:
   - *Tulossa*: näkyy merkinnällä "Tulossa …". **Ei voi varata** – ei sivustolta eikä suoraan
     ajanvarausjärjestelmän kautta.
   - *Piilotettu*: ei näy sivustolla eikä hakukoneille. Ei voi varata.
-- **Arvioitu aloitus**: esim. "keväällä 2027" → merkintä *Tulossa keväällä 2027*. Tyhjä → *Tulossa pian*.
+- **Arvioitu aloitus**: esim. "kesällä 2027" → merkintä *Tulossa kesällä 2027*. Tyhjä → *Tulossa pian*.
 - **Ajanvaraus**: mihin ajanvarauspalveluun palvelun *Varaa aika* -linkki vie. "Ei ajanvarausta" =
   palvelusta kysytään yhteydenottolomakkeella.
 
 Nimen ja kuvauksen voi muokata samassa kohdassa. Muutokset näkyvät, kun painat **Julkaise**.
 
-### Tulossa olevan palvelun käyttöönotto (esim. uraohjaus keväällä 2027)
+### Tulossa olevan palvelun käyttöönotto (esim. uraohjaus kesällä 2027)
 
 1. **Sisältö → Ura & osaaminen** → palvelu *Uraohjaus*: vaihda **Tila** → *Saatavilla*,
    tarkista nimi ja kuvaus, paina **Julkaise**.

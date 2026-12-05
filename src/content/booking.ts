@@ -10,7 +10,7 @@ export const BOOKING_TIME_ZONE = "Europe/Helsinki";
 export const bookingTexts = {
   meta: {
     title: "Ajanvaraus",
-    description: "Varaa aika opinto-ohjaukseen, fysioterapiaan, yksilövalmennukseen tai maksuttomaan tutustumiskeskusteluun.",
+    description: "Varaa aika fysioterapiaan, yksilövalmennukseen tai maksuttomaan tutustumiskeskusteluun.",
   },
   heading: "Varaa aika",
   lead: "Valitse palvelu ja sinulle sopiva aika. Vahvistus tulee sähköpostiisi heti.",

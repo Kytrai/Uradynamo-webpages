@@ -542,13 +542,13 @@ describe('admin features over the API', () => {
     expect(await count("SELECT count(*) AS n FROM audit_log WHERE action = 'availability.updated'")).toBe(4);
   });
   it('services and booking rules are updated and validated', async () => {
-    const service = ((await as('/api/admin/services')).json.services as {id:string;name:string;description:string;duration_minutes:number}[])[0];
+    const service = ((await as('/api/admin/services')).json.services as {id:string;name:string;description:string;duration_minutes:number;active:number}[])[0];
     const updated = await as('/api/admin/services',{body:{id:service.id,name:'Uusi nimi',description:'Kuvaus',duration:45,active:true}});
     expect(updated.status).toBe(200);
     expect(((await as('/api/admin/services')).json.services as {id:string;name:string}[]).find(x => x.id === service.id)?.name).toBe('Uusi nimi');
     expect((await as('/api/admin/services',{body:{id:service.id,name:'',description:'',duration:45,active:true}})).status).toBe(422);
     expect((await as('/api/admin/services',{body:{id:service.id,name:'X',description:'',duration:2,active:true}})).status).toBe(422);
-    await as('/api/admin/services',{body:{id:service.id,name:service.name,description:service.description,duration:service.duration_minutes,active:true}});
+    await as('/api/admin/services',{body:{id:service.id,name:service.name,description:service.description,duration:service.duration_minutes,active:Boolean(service.active)}});
 
     expect((await as('/api/admin/settings',{body:{step:15,notice:120,horizon:90}})).status).toBe(200);
     expect((await as('/api/admin/settings')).json).toMatchObject({slot_step_minutes:15,min_notice_minutes:120,max_days_ahead:90});
@@ -558,8 +558,10 @@ describe('admin features over the API', () => {
   });
   it('bookings: create as admin, list, search, cancel once, outbox shows the emails', async () => {
     const services = (await as('/api/admin/services')).json.services as {slug:string;active:number;heldBack:boolean}[];
-    // Services that are "coming" on the site are reported as held back and cannot be booked, even by the admin.
-    expect(services.find(x => x.slug === 'uraohjaus')?.heldBack).toBe(true);
+    // Future career bookings stay inactive; linked upcoming services are held back separately.
+    expect(services.find(x => x.slug === 'uraohjaus')).toMatchObject({active:0,heldBack:false});
+    expect(services.find(x => x.slug === 'opinto-ohjaus')).toMatchObject({active:0,heldBack:false});
+    expect(services.find(x => x.slug === 'hieronta')?.heldBack).toBe(true);
     const slug = services.find(x => x.active && !x.heldBack)!.slug;
     const availability = await call(`/api/booking/availability?service=${slug}`);
     const day = (availability.json.days as {date:string;slots:string[]}[]).find(d => d.slots.length)!;

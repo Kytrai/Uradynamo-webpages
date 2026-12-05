@@ -203,6 +203,29 @@
   .price-table tbody tr:last-child > * {
     border-bottom: 0;
   }
+  .intro-offer-table th,
+  .intro-offer-table td {
+    border-bottom-color: rgb(255 255 255 / 0.24);
+  }
+  .intro-offer-table thead th {
+    color: var(--color-rose-light);
+  }
+  .intro-offer-table tbody th,
+  .intro-offer-table td {
+    color: var(--color-paper);
+  }
+  @media (max-width: 39.999rem) {
+    .price-table {
+      table-layout: fixed;
+    }
+    .price-table th:first-child {
+      width: 58%;
+      overflow-wrap: anywhere;
+    }
+    .price-table th:last-child {
+      width: 42%;
+    }
+  }
 
   .container-site {
     width: 100%;

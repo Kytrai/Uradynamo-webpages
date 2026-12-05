@@ -177,7 +177,7 @@ export const serviceFields = {
       availableFrom: {
         type: "text",
         label: "Arvioitu aloitus (Tulossa-tilassa)",
-        help: "Esim. \"keväällä 2027\" → merkintä \"Tulossa keväällä 2027\". Tyhjä = \"Tulossa pian\".",
+        help: "Esim. \"kesällä 2027\" → merkintä \"Tulossa kesällä 2027\". Tyhjä = \"Tulossa pian\".",
         max: 40,
       },
       booking: {

@@ -65,22 +65,21 @@ test("service cards are keyboard reachable and touch-sized", async ({ page, brow
 
 test("coming services are marked and never offered for booking", async ({ page }) => {
   await page.goto("/ura-ja-osaaminen");
-  for (const name of ["Uraohjaus", "Erityinen tuki"]) {
+  for (const name of ["Uraohjaus opintojen tueksi", "Työnhaku", "Osaamisen tunnistaminen", "Ryhmäohjaus", "Uraohjaus", "Erityinen tuki"]) {
     const item = page.locator("li", { has: page.getByRole("heading", { name, exact: true }) });
-    await expect(item.getByText("Tulossa keväällä 2027")).toBeVisible();
+    await expect(item.getByText("Tulossa kesällä 2027")).toBeVisible();
     await expect(item.getByRole("link", { name: /Varaa aika/ })).toHaveCount(0);
   }
-  // Primary call to action points at an available service.
-  const cta = page.locator("main").getByRole("link", { name: "Varaa aika" }).first();
-  expect(await cta.getAttribute("href")).not.toContain("uraohjaus");
+  const cta = page.locator("main").getByRole("link", { name: "Ota yhteyttä" }).first();
+  await expect(cta).toHaveAttribute("href", "/yhteystiedot");
   // JSON-LD offers only available services (the description may say what is coming).
   const offered = (await page.locator('script[type="application/ld+json"]').allTextContents())
     .map((text) => JSON.parse(text) as { "@type": string; hasOfferCatalog?: { itemListElement: { itemOffered: { name: string } }[] } })
     .filter((schema) => schema["@type"] === "Service")
     .flatMap((schema) => schema.hasOfferCatalog?.itemListElement.map((o) => o.itemOffered.name) ?? []);
-  expect(offered).toContain("Uraohjaus opintojen tueksi");
-  expect(offered).not.toContain("Uraohjaus");
-  expect(offered).not.toContain("Erityinen tuki");
+  for (const name of ["Uraohjaus opintojen tueksi", "Työnhaku", "Osaamisen tunnistaminen", "Ryhmäohjaus", "Uraohjaus", "Erityinen tuki"]) {
+    expect(offered).not.toContain(name);
+  }
 
   await page.goto("/fysioterapia-ja-toimintakyky");
   for (const name of ["Hieronta", "Urheiluhieronta"]) {

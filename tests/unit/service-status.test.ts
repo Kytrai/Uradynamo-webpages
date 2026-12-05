@@ -23,9 +23,9 @@ const item = (title: string) => allDefaultItems().find(i => i.title === title)!;
 
 describe('service status rules', () => {
   it('labels coming services, with and without an estimated start', () => {
-    expect(comingLabel({ status: 'coming', availableFrom: 'keväällä 2027' })).toBe('Tulossa keväällä 2027');
+    expect(comingLabel({ status: 'coming', availableFrom: 'kesällä 2027' })).toBe('Tulossa kesällä 2027');
     expect(comingLabel({ status: 'coming', availableFrom: '  ' })).toBe('Tulossa pian');
-    expect(comingLabel({ status: 'available', availableFrom: 'keväällä 2027' })).toBeNull();
+    expect(comingLabel({ status: 'available', availableFrom: 'kesällä 2027' })).toBeNull();
     expect(comingLabel({ status: 'hidden', availableFrom: '' })).toBeNull();
   });
   it('holds back booking services linked from coming or hidden services', () => {
@@ -60,16 +60,18 @@ describe('service status rules', () => {
 });
 
 describe('default service content (client feedback 2026-10)', () => {
-  it('marks uraohjaus and erityinen tuki as coming in spring 2027, linked to their booking services', () => {
-    expect(item('Uraohjaus')).toMatchObject({ status: 'coming', availableFrom: 'keväällä 2027', booking: 'uraohjaus' });
-    expect(item('Erityinen tuki')).toMatchObject({ status: 'coming', availableFrom: 'keväällä 2027', booking: 'erityinen-tuki' });
+  it('marks career guidance services as coming in summer 2027 without booking links', () => {
+    for (const service of defaults('ura-ja-osaaminen').items) {
+      expect(service).toMatchObject({ status: 'coming', availableFrom: 'kesällä 2027' });
+      expect(service.booking).toBe('');
+    }
   });
   it('lists hieronta and urheiluhieronta without booking (availability not confirmed)', () => {
     for (const title of ['Hieronta', 'Urheiluhieronta']) expect(item(title).status).toBe('coming');
     expect(defaults('fysioterapia-ja-toimintakyky').items.map(i => i.title)).toEqual(expect.arrayContaining(['Hieronta', 'Urheiluhieronta']));
   });
-  it('shows ryhmäohjaus and ryhmäliikunta as available services in their areas', () => {
-    expect(defaults('ura-ja-osaaminen').items.find(i => i.title === 'Ryhmäohjaus')?.status).toBe('available');
+  it('shows ryhmäohjaus as coming and ryhmäliikunta as available in their areas', () => {
+    expect(defaults('ura-ja-osaaminen').items.find(i => i.title === 'Ryhmäohjaus')?.status).toBe('coming');
     expect(defaults('liike-ja-hyvinvointi').items.find(i => i.title === 'Ryhmäliikunta')?.status).toBe('available');
     expect(defaults('liike-ja-hyvinvointi').keywords).toContain('Ryhmäliikunta');
   });
@@ -117,7 +119,7 @@ describe('content model: service status fields', () => {
   });
   it('announces only available services to search engines (JSON-LD)', () => {
     const names = serviceSchema('/ura-ja-osaaminen', defaults('ura-ja-osaaminen') as unknown as StoredService).hasOfferCatalog.itemListElement.map(o => o.itemOffered.name);
-    expect(names).toContain('Uraohjaus opintojen tueksi');
+    expect(names).not.toContain('Uraohjaus opintojen tueksi');
     expect(names).not.toContain('Uraohjaus');
     expect(names).not.toContain('Erityinen tuki');
   });
@@ -168,61 +170,70 @@ describe('booking API refuses services that are not released (workerd D1)', () =
     await env.DB.prepare('DELETE FROM availability_rules').run();
     for (let d = 1; d <= 7; d++) await env.DB.prepare('INSERT INTO availability_rules(id,weekday,start_time,end_time) VALUES(?,?,?,?)')
       .bind(crypto.randomUUID(), d, '09:00', '17:00').run();
-    await env.DB.prepare("UPDATE services SET active = CASE WHEN slug IN ('uraohjaus','erityinen-tuki','hieronta','urheiluhieronta') THEN 0 ELSE 1 END").run();
+    await env.DB.prepare("UPDATE services SET active = CASE WHEN slug IN ('uraohjaus','opinto-ohjaus','erityinen-tuki','hieronta','urheiluhieronta') THEN 0 ELSE 1 END").run();
   });
 
-  it('migration 0006 adds the new booking services switched off', async () => {
+  it('keeps new services disabled and aligns introductory booking duration', async () => {
     const rows = (await env.DB.prepare("SELECT slug, active FROM services WHERE slug IN ('uraohjaus','erityinen-tuki','hieronta','urheiluhieronta') ORDER BY slug").all()).results;
     expect(rows).toHaveLength(4);
+    const career = (await env.DB.prepare("SELECT active FROM services WHERE slug = 'opinto-ohjaus'").first<number>('active'));
+    const introDuration = (await env.DB.prepare("SELECT duration_minutes FROM services WHERE slug = 'tutustumiskeskustelu'").first<number>('duration_minutes'));
+    expect(career).toBe(0);
+    expect(introDuration).toBe(15);
   });
 
   it('lists only bookable services publicly', async () => {
     const res = await handleApi(request('/api/booking/services'), env);
-    const slugs = ((await res.json()) as { services: { slug: string }[] }).services.map(s => s.slug);
-    expect(slugs).toEqual(expect.arrayContaining(['fysioterapia', 'opinto-ohjaus', 'personal-training', 'tutustumiskeskustelu']));
-    for (const s of ['uraohjaus', 'erityinen-tuki', 'hieronta', 'urheiluhieronta']) expect(slugs).not.toContain(s);
+    const services = ((await res.json()) as { services: { slug: string; duration: number }[] }).services;
+    const slugs = services.map(s => s.slug);
+    expect(slugs).toEqual(expect.arrayContaining(['fysioterapia', 'personal-training', 'tutustumiskeskustelu']));
+    for (const s of ['uraohjaus', 'opinto-ohjaus', 'erityinen-tuki', 'hieronta', 'urheiluhieronta']) expect(slugs).not.toContain(s);
+    expect(services.find(s => s.slug === 'tutustumiskeskustelu')?.duration).toBe(15);
   });
 
   it('refuses a coming service through every booking path even when switched on for booking', async () => {
-    await setActive('uraohjaus', 1); // owner ticks "Ajanvarauksessa" too early
-    expect([...await unreleasedServices(env.DB)]).toContain('uraohjaus');
+    await setActive('hieronta', 1); // owner ticks "Ajanvarauksessa" too early
+    expect([...await unreleasedServices(env.DB)]).toContain('hieronta');
     const list = await (await handleApi(request('/api/booking/services'), env)).json() as { services: { slug: string }[] };
-    expect(list.services.map(s => s.slug)).not.toContain('uraohjaus');
-    expect((await handleApi(request(`/api/booking/availability?service=uraohjaus&from=${day}&to=${day}`), env)).status).toBe(404);
+    expect(list.services.map(s => s.slug)).not.toContain('hieronta');
+    expect((await handleApi(request(`/api/booking/availability?service=hieronta&from=${day}&to=${day}`), env)).status).toBe(404);
     // Direct API call bypassing the UI: single booking (same function as POST /api/booking and admin booking).
-    await expect(createD1Booking(env, { service: 'uraohjaus', date: day, time: '10:00', ...customer }, crypto.randomUUID(), 'web', now))
+    await expect(createD1Booking(env, { service: 'hieronta', date: day, time: '10:00', ...customer }, crypto.randomUUID(), 'web', now))
       .rejects.toMatchObject({ code: 'unknown_service', status: 404 });
-    await expect(createD1Booking(env, { service: 'uraohjaus', date: day, time: '10:00', ...customer }, crypto.randomUUID(), 'admin', now))
+    await expect(createD1Booking(env, { service: 'hieronta', date: day, time: '10:00', ...customer }, crypto.randomUUID(), 'admin', now))
       .rejects.toMatchObject({ code: 'unknown_service' });
     // Several times at once (public group booking path).
-    const group = await handleApi(request('/api/booking/group/preview', 'POST', { service: 'uraohjaus', slots: [{ date: day, time: '10:00' }, { date: day, time: '12:00' }] }), env);
+    const group = await handleApi(request('/api/booking/group/preview', 'POST', { service: 'hieronta', slots: [{ date: day, time: '10:00' }, { date: day, time: '12:00' }] }), env);
     expect(group.status).toBe(404);
     expect(await env.DB.prepare('SELECT count(*) AS n FROM bookings').first('n')).toBe(0);
   });
 
   it('still books available services normally', async () => {
-    const result = await createD1Booking(env, { service: 'fysioterapia', date: day, time: '10:00', ...customer }, crypto.randomUUID(), 'web', now);
+    const result = await createD1Booking(env, { service: 'tutustumiskeskustelu', date: day, time: '10:00', ...customer }, crypto.randomUUID(), 'web', now);
     expect(result.booking.status).toBe('confirmed');
-    expect((await handleApi(request(`/api/booking/availability?service=opinto-ohjaus&from=${day}&to=${day}`), env)).status).toBe(200);
+    expect((await handleApi(request(`/api/booking/availability?service=opinto-ohjaus&from=${day}&to=${day}`), env)).status).toBe(404);
   });
 
   it('opens booking only after status → Saatavilla is published AND booking is switched on', async () => {
-    await publishItems('ura-ja-osaaminen', items => { items.find(i => i.booking === 'uraohjaus')!.status = 'available'; });
+    await publishItems('fysioterapia-ja-toimintakyky', items => {
+      const massage = items.find(i => i.title === 'Hieronta')!;
+      massage.status = 'available';
+    });
     // Released on the site, but booking still off in Ajanvaraus → Palvelut.
-    await expect(createD1Booking(env, { service: 'uraohjaus', date: day, time: '10:00', ...customer }, crypto.randomUUID(), 'web', now))
+    await expect(createD1Booking(env, { service: 'hieronta', date: day, time: '10:00', ...customer }, crypto.randomUUID(), 'web', now))
       .rejects.toMatchObject({ code: 'unknown_service' });
-    await setActive('uraohjaus', 1);
-    const result = await createD1Booking(env, { service: 'uraohjaus', date: day, time: '10:00', ...customer }, crypto.randomUUID(), 'web', now);
+    await setActive('hieronta', 1);
+    const result = await createD1Booking(env, { service: 'hieronta', date: day, time: '10:00', ...customer }, crypto.randomUUID(), 'web', now);
     expect(result.booking.status).toBe('confirmed');
   });
 
   it('a draft (unpublished) status change does not open booking', async () => {
-    const current = await loadContent(env.DB, 'ura-ja-osaaminen', true);
+    const current = await loadContent(env.DB, 'fysioterapia-ja-toimintakyky', true);
     const content = current.content as unknown as ServiceContent;
-    content.items.find(i => i.booking === 'uraohjaus')!.status = 'available';
-    await saveContent(env, 'ura-ja-osaaminen', content, current.version, false);
-    await setActive('uraohjaus', 1);
-    await expect(createD1Booking(env, { service: 'uraohjaus', date: day, time: '10:00', ...customer }, crypto.randomUUID(), 'web', now))
+    content.items.find(i => i.title === 'Hieronta')!.status = 'available';
+    await saveContent(env, 'fysioterapia-ja-toimintakyky', content, current.version, false);
+    await setActive('hieronta', 1);
+    await expect(createD1Booking(env, { service: 'hieronta', date: day, time: '10:00', ...customer }, crypto.randomUUID(), 'web', now))
       .rejects.toMatchObject({ code: 'unknown_service' });
   });
 

@@ -1,6 +1,6 @@
 import { comingLabel } from "@/lib/services/status";
 
-/** "Tulossa keväällä 2027" marker for a service that cannot be booked yet. Renders nothing otherwise. */
+/** "Tulossa kesällä 2027" marker for a service that cannot be booked yet. Renders nothing otherwise. */
 export function StatusBadge({ item, className = "" }: { item: { status: string; availableFrom: string }; className?: string }) {
   const label = comingLabel(item);
   if (!label) return null;

@@ -6,7 +6,7 @@ export type ServiceItem = {
   text: string;
   /** Defaults to "available". See src/lib/services/status.ts. */
   status?: ServiceStatus;
-  /** Estimated start for a "coming" service, e.g. "keväällä 2027". */
+  /** Estimated start for a "coming" service, e.g. "kesällä 2027". */
   availableFrom?: string;
   /** Booking service slug (D1 services.slug) for the "Varaa aika" link. */
   booking?: BookingLink;
@@ -60,33 +60,38 @@ export const serviceAreas: ServiceArea[] = [
       {
         title: "Uraohjaus opintojen tueksi",
         text: "Alan valinta, jatko-opinnot, aikuiskoulutus ja hakeminen. Tuki myös silloin, kun opinnot ovat jumissa.",
-        booking: "opinto-ohjaus",
+        status: "coming",
+        availableFrom: "kesällä 2027",
       },
       {
         title: "Työnhaku",
         text: "CV, hakemus, LinkedIn-profiili ja haastatteluun valmistautuminen niin, että osaamisesi näkyy.",
+        status: "coming",
+        availableFrom: "kesällä 2027",
       },
       {
         title: "Osaamisen tunnistaminen",
         text: "Työssä, opinnoissa ja elämässä kertynyt osaaminen näkyväksi ja sanoiksi, joita työnantaja ymmärtää.",
+        status: "coming",
+        availableFrom: "kesällä 2027",
       },
       {
         title: "Ryhmäohjaus",
         text: "Ohjattuja pienryhmiä opintojen, työnhaun ja oman osaamisen teemoista. Sisältö sovitaan ryhmän tarpeiden mukaan.",
+        status: "coming",
+        availableFrom: "kesällä 2027",
       },
       {
         title: "Uraohjaus",
         text: "Tukea oman osaamisen tunnistamiseen, opintojen suunnitteluun ja työelämän uusiin mahdollisuuksiin.",
         status: "coming",
-        availableFrom: "keväällä 2027",
-        booking: "uraohjaus",
+        availableFrom: "kesällä 2027",
       },
       {
         title: "Erityinen tuki",
         text: "Yksilöllistä tukea opintoihin silloin, kun oppiminen vaatii lisätukea tai erityisiä järjestelyjä.",
         status: "coming",
-        availableFrom: "keväällä 2027",
-        booking: "erityinen-tuki",
+        availableFrom: "kesällä 2027",
       },
     ],
     forWhom: [
@@ -97,10 +102,10 @@ export const serviceAreas: ServiceArea[] = [
     approach:
       "Tapaamiset ovat luottamuksellisia keskusteluja paikan päällä tai etänä. Yksi tapaaminen voi riittää selkiyttämään tilanteen; pidempi prosessi sopii isompiin muutoksiin.",
     cta: {
-      heading: "Aloitetaan keskustelulla.",
-      text: "Varaa uraohjaus opintojen tueksi tai maksuton tutustumiskeskustelu.",
-      label: "Varaa aika",
-      href: "/ajanvaraus?palvelu=opinto-ohjaus",
+      heading: "Uraohjauspalvelut tulossa kesällä 2027.",
+      text: "Palveluiden tarkemmat sisällöt, hinnat ja ajanvaraus julkaistaan myöhemmin.",
+      label: "Ota yhteyttä",
+      href: "/yhteystiedot",
     },
     secondaryCta: {
       heading: "Ohjausta ryhmälle?",
@@ -111,7 +116,7 @@ export const serviceAreas: ServiceArea[] = [
     meta: {
       title: "Ura & osaaminen – uraohjaus, työnhaku ja ryhmäohjaus",
       description:
-        "Uraohjausta opintojen tueksi, työnhaun tukea, osaamisen tunnistamista ja ryhmäohjausta. Uraohjaus ja erityinen tuki tulossa keväällä 2027.",
+        "Uraohjausta opintojen tueksi, työnhaun tukea, osaamisen tunnistamista ja ryhmäohjausta. Uraohjauspalvelut tulossa kesällä 2027.",
     },
   },
   {
