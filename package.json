@@ -39,11 +39,11 @@
   },
   "dependencies": {
     "@js-temporal/polyfill": "^0.5.1",
-    "@opennextjs/cloudflare": "1.20.13",
+    "@opennextjs/cloudflare": "1.20.20",
     "@tiptap/pm": "^3.31.4",
     "@tiptap/react": "^3.31.4",
     "@tiptap/starter-kit": "^3.31.4",
-    "next": "16.4.3",
+    "next": "16.5.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "sanitize-html": "2.18.1",
@@ -62,12 +62,12 @@
     "@types/sanitize-html": "^2.16.2",
     "esbuild": "0.28.1",
     "eslint": "^9",
-    "eslint-config-next": "16.4.3",
-    "miniflare": "5.20261023.0-beta",
+    "eslint-config-next": "16.5.0",
+    "miniflare": "5.20261201.0-beta",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^5.0.3",
-    "wrangler": "4.153.0"
+    "wrangler": "4.171.0"
   },
   "overrides": {
     "sharp": "^0.35.5",

@@ -14,7 +14,11 @@
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/media/*"]
+    "run_worker_first": ["/api/*", "/media/*"],
+    // Required by OpenNext: assets only at their exact path, so no
+    // html/trailing-slash rewrite can route around the Next.js middleware.
+    "html_handling": "none",
+    "not_found_handling": "none"
   },
   "services": [
     {
