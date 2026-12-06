@@ -6,7 +6,7 @@ import type { ExecutionContext, MessageBatch, ScheduledController } from '@cloud
 import { handleApi } from './src/lib/cloudflare/api';
 import { deliverOutbox, recoverOutbox } from './src/lib/cloudflare/outbox';
 import type { CloudflareEnv } from './src/lib/cloudflare/types';
-import { SECURITY_CSP } from './src/lib/cloudflare/headers';
+import { SECURITY_CSP, withNoTransform } from './src/lib/cloudflare/headers';
 import { serveMedia } from './src/lib/cloudflare/media-route';
 import { hostPolicy } from './src/lib/cloudflare/host-policy';
 
@@ -33,6 +33,7 @@ const worker = {
     result.headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');
     result.headers.set('X-Frame-Options','DENY');
     result.headers.set('Content-Security-Policy',SECURITY_CSP);
+    withNoTransform(result.headers);
     if (!indexable) result.headers.set('X-Robots-Tag','noindex, nofollow');
     return result;
   },
