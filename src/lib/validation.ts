@@ -56,6 +56,7 @@ export const bookingSchema = object({
   name: nameSchema,
   email: emailSchema,
   phone: phoneSchema,
+  meetingMethodId: uuid().optional(),
   notes: string()
     .trim()
     .max(1000, "Lisätieto on liian pitkä (enintään 1000 merkkiä).")
@@ -72,7 +73,7 @@ const dateSchema = string().refine(isValidDateString, "Valitse päivä.");
 const timeSchema = string().refine(isValidTimeString, "Valitse aika.");
 const hhmmSchema = string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Kellonaika muotoa HH:MM.");
 const weekdaySchema = number().int().min(1).max(7);
-const customerFields = { name: nameSchema, email: emailSchema, phone: phoneSchema };
+const customerFields = { name: nameSchema, email: emailSchema, phone: phoneSchema, meetingMethodId: uuid().optional() };
 
 /** Recurring series: weekly / every N weeks on selected weekdays. */
 export const bookingSeriesSchema = object({

@@ -99,7 +99,8 @@ const freshSchema = schemaOf(fresh);
 const byType = (t) => freshSchema.filter((o) => o.type === t).map((o) => o.name);
 evidence.freshSchema = { tables: byType('table'), indexes: byType('index'), triggers: byType('trigger') };
 for (const t of ['bookings', 'booking_slot_locks', 'booking_series', 'booking_groups', 'booking_series_exceptions',
-  'availability_blocks', 'availability_block_series', 'availability_block_exceptions', 'email_outbox', 'admin_users', 'admin_sessions']) {
+  'availability_blocks', 'availability_block_series', 'availability_block_exceptions', 'email_outbox', 'admin_users', 'admin_sessions',
+  'meeting_methods', 'meeting_method_services']) {
   check(`table ${t} exists`, byType('table').includes(t));
 }
 for (const t of ['booking_no_overlap', 'booking_no_block_overlap', 'booking_no_recurring_block_overlap', 'block_no_booking_overlap',
@@ -107,13 +108,21 @@ for (const t of ['booking_no_overlap', 'booking_no_block_overlap', 'booking_no_r
   'booking_series_insert', 'booking_groups_insert', 'blocks_insert', 'block_series_insert']) {
   check(`trigger ${t} exists`, byType('trigger').includes(t));
 }
-for (const i of ['bookings_time', 'booking_locks_owner', 'bookings_series', 'bookings_group', 'availability_blocks_date', 'outbox_due', 'admin_sessions_user']) {
+for (const i of ['bookings_time', 'booking_locks_owner', 'bookings_series', 'bookings_group', 'availability_blocks_date', 'outbox_due', 'admin_sessions_user',
+  'meeting_methods_order', 'meeting_method_services_service', 'bookings_meeting_method']) {
   check(`index ${i} exists`, byType('index').includes(i));
 }
 const lockPk = sql(fresh, "SELECT sql FROM sqlite_master WHERE name = 'booking_slot_locks'")[0].sql;
 check('slot locks keyed by (resource, minute): one owner per minute', /PRIMARY KEY\(resource, slot_start_utc\)/.test(lockPk));
 check('bookings has nullable series_id/occurrence_index/group_id',
   ['series_id', 'occurrence_index', 'group_id'].every((c) => sql(fresh, 'PRAGMA table_info(bookings)').some((r) => r.name === c && r.notnull === 0)));
+check('five default meeting methods seeded in display order',
+  JSON.stringify(sql(fresh, 'SELECT name FROM meeting_methods ORDER BY sort_order').map((r) => r.name)) ===
+    JSON.stringify(['Puhelu', 'Teams', 'Zoom', 'WhatsApp-videopuhelu', 'Paikan päällä']));
+check('every service offers at least one meeting method',
+  sql(fresh, 'SELECT count(*) AS n FROM services s WHERE NOT EXISTS (SELECT 1 FROM meeting_method_services ms WHERE ms.service_id = s.id)')[0].n === 0);
+check('the introductory discussion offers every meeting method',
+  sql(fresh, "SELECT count(*) AS n FROM meeting_method_services ms JOIN services s ON s.id = ms.service_id WHERE s.slug = 'tutustumiskeskustelu'")[0].n === 5);
 check('fresh DB quick_check ok (D1 forbids integrity_check)', sql(fresh, 'PRAGMA quick_check')[0].quick_check === 'ok');
 check('fresh DB has no foreign key violations', sql(fresh, 'PRAGMA foreign_key_check').length === 0);
 const reapply = migrate(fresh, { allowFail: true });
@@ -204,29 +213,41 @@ const upRun = migrate(upgrade, { allowFail: true });
 check('remaining migrations apply on the populated old DB', upRun.status === 0, (upRun.stdout.match(/0\d{3}_[a-z_]+\.sql/g) ?? []).join(', '));
 check('d1_migrations now lists all canonical migrations', JSON.stringify(sql(upgrade, 'SELECT name FROM d1_migrations ORDER BY id').map((r) => r.name)) === JSON.stringify(canonical));
 const after = snapshot(upgrade);
-const NEWCOLS = ['series_id', 'occurrence_index', 'group_id'];
+const NEWCOLS = ['series_id', 'occurrence_index', 'group_id', 'meeting_method_id'];
 const strip = (row) => Object.fromEntries(Object.entries(row).filter(([k]) => !NEWCOLS.includes(k)));
 for (const t of TABLES) {
   if (t === 'services' && canonical.includes('0006_upcoming_services.sql')) {
     const existing = after.services.filter(row => before.services.some(old => old.id === row.id));
-    const expected = before.services.map(row => row.slug === 'uraohjaus'
-      ? { ...row, active: 0, updated_at: existing.find(current => current.id === row.id).updated_at } : row);
-    check('0006 changes only uraohjaus active/timestamp among existing services', JSON.stringify(existing) === JSON.stringify(expected));
+    // 0006 closes uraohjaus; 0007 shortens the introductory discussion to 15
+    // minutes and keeps uraohjaus and opinto-ohjaus closed until 2027.
+    const touched = ['uraohjaus', 'opinto-ohjaus', 'tutustumiskeskustelu'];
+    const expected = before.services.map(row => touched.includes(row.slug)
+      ? {
+          ...row,
+          active: ['uraohjaus', 'opinto-ohjaus'].includes(row.slug) ? 0 : row.active,
+          duration_minutes: row.slug === 'tutustumiskeskustelu' ? 15 : row.duration_minutes,
+          updated_at: existing.find(current => current.id === row.id).updated_at,
+        }
+      : row);
+    check('0006 and 0007 change only the intended service fields', JSON.stringify(existing) === JSON.stringify(expected));
     const added = after.services.filter(row => !before.services.some(old => old.id === row.id));
     check('0006 adds exactly three inactive services', added.length === 3
       && added.every(row => ['erityinen-tuki', 'hieronta', 'urheiluhieronta'].includes(row.slug) && row.active === 0));
     continue;
   }
   if (t === 'booking_settings' && canonical.includes('0006_upcoming_services.sql')) {
-    check('0006 invalidates in-flight availability exactly once', JSON.stringify(after[t]) === JSON.stringify(
-      before[t].map(row => ({ ...row, revision: row.revision + 1 }))));
+    // Each service update bumps the availability revision: once in 0006 and
+    // once in 0007.
+    check('0006 and 0007 invalidate in-flight availability', JSON.stringify(after[t]) === JSON.stringify(
+      before[t].map(row => ({ ...row, revision: row.revision + 2 }))));
     continue;
   }
   const a = JSON.stringify(after[t].map(strip)), b = JSON.stringify(before[t]);
   check(`${t}: every legacy row unchanged (${before[t].length} rows)`, a === b);
 }
-check('no legacy booking received a series_id / occurrence_index / group_id',
-  after.bookings.every((b) => b.series_id === null && b.occurrence_index === null && b.group_id === null));
+check('no legacy booking received a series_id / occurrence_index / group_id / meeting_method_id',
+  after.bookings.every((b) => b.series_id === null && b.occurrence_index === null && b.group_id === null
+    && b.meeting_method_id === null));
 check('legacy IDs, statuses, customer details, timestamps preserved (spot check)', (() => {
   const d = after.bookings.find((b) => b.id === 'b0000001-0000-4000-8000-000000000004');
   const c = after.bookings.find((b) => b.id === 'b0000001-0000-4000-8000-000000000009');

@@ -179,6 +179,9 @@ muokataan kohdassa Sisältö → *Kaikki palvelut*.
 - **Palvelut**: palvelun nimi, kuvaus ja kesto. Muutos koskee vain uusia varauksia. Ota palvelu
   ajanvaraukseen tai pois rastilla **Ajanvarauksessa**. Tulossa- tai Piilotettu-tilassa olevaa palvelua
   ei voi varata, vaikka rasti olisi päällä (ks. *Palveluiden tila* yllä).
+  - **Sallitut tapaamistavat**: rastita palvelulle ne tavat, joita asiakas voi valita. Yhdellä
+    tavalla varaus etenee suoraan; usealla tavalla asiakas valitsee tavan varatessaan.
+    Puhelu ja WhatsApp edellyttävät asiakkaan puhelinnumeroa.
 - **Aukioloajat**: viikoittaiset ajat. Lounastauon saat lisäämällä samalle päivälle kaksi aikaa (esim. 9–12 ja 13–17).
 - **Poikkeuspäivät**: lomat ja estetyt päivät sekä *poikkeusaukiolot* (esim. lauantain erityisaika).
   Poikkeusaukiolo korvaa kyseisen päivän normaalit aukioloajat.
@@ -202,11 +205,29 @@ tietosuoja-asioiden sähköposti ja Instagram-osoite. Julkaise muutokset kuten s
 sekä alatunnisteen sarakeotsikot. Linkkien osoitteet ovat kiinteät. Tyhjä kenttä palauttaa
 oletusnimen. Tietosuoja- ja Ajanvarausehdot-linkit pysyvät koodissa sivujen tavoin.
 
+## Asetukset → Tapaamistavat
+
+Tapaamistavat, joita asiakas voi valita: nimi, tyyppi (Puhelu, WhatsApp, Videopuhelu,
+Paikan päällä tai Muu), järjestys ja *Käytössä*-rasti. Jokaiselle tavalle voi kirjoittaa ohjeet
+asiakkaalle, osoitteen (Paikan päällä) ja pysyvän linkin (Videopuhelu) sekä valita, soittaako
+asiakas teille vai te asiakkaalle.
+
+- Linkki-kenttä tyhjänä: viestissä lukee "Kokouslinkki lähetetään erikseen".
+- Uuden tavan voi lisätä ilman koodimuutoksia, esimerkiksi *Google Meet* (tyyppi Videopuhelu).
+- **Palveluiden sallitut tapaamistavat**: valitse jokaiselle palvelulle vähintään yksi tapa.
+  Usealla tavalla asiakas valitsee tavan varatessaan; yhdellä tavalla tapa valitaan
+  automaattisesti ja näytetään asiakkaalle tietona.
+- Valittu tapa ja sen ohjeet näkyvät varausvahvistuksessa, muistutuksessa, ylläpidon
+  ilmoituksessa ja varausten listassa. Tapaamistapoja ei poisteta, jotta vanhojen varausten
+  tiedot säilyvät; voit piilottaa tavan poistamalla *Käytössä*-rastin.
+
 ## Asetukset → Asiakkaan sähköpostit
 
-Asiakkaalle lähtevän **varausvahvistuksen** ja **peruutusilmoituksen** tekstit: aiheen alku, otsikko,
-tervehdys ja lopetus. Paikkamerkit: `{nimi}` (asiakkaan nimi), `{aikoja}` (varattujen aikojen määrä),
-`{ajanvaraus}` ja `{yhteystiedot}` (sivujen osoitteet). Tyhjä kenttä palauttaa oletustekstin.
+Asiakkaalle lähtevän **varausvahvistuksen**, **muistutuksen** (noin vuorokausi ennen varausta)
+ja **peruutusilmoituksen** tekstit: aiheen alku, otsikko, tervehdys ja lopetus. Paikkamerkit:
+`{nimi}` (asiakkaan nimi), `{tapa}` (valittu tapaamistapa), `{tapaohjeet}` (tapaamisen ohjeet),
+`{aikoja}` (varattujen aikojen määrä), `{ajanvaraus}` ja `{yhteystiedot}` (sivujen osoitteet).
+Tyhjä kenttä palauttaa oletustekstin.
 
 Varauksen tiedot, peruutusohje (ajanvarausehdoista) ja ylläpidon omat ilmoitukset pysyvät koodissa.
 Viesti muodostetaan varaus- tai peruutushetkellä, joten muutos koskee julkaisun jälkeen lähteviä

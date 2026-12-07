@@ -4,7 +4,7 @@
 import nextWorker from './.open-next/worker.js';
 import type { ExecutionContext, MessageBatch, ScheduledController } from '@cloudflare/workers-types';
 import { handleApi } from './src/lib/cloudflare/api';
-import { deliverOutbox, recoverOutbox } from './src/lib/cloudflare/outbox';
+import { deliverOutbox, recoverOutbox, scheduleReminders } from './src/lib/cloudflare/outbox';
 import type { CloudflareEnv } from './src/lib/cloudflare/types';
 import { SECURITY_CSP, withNoTransform } from './src/lib/cloudflare/headers';
 import { serveMedia } from './src/lib/cloudflare/media-route';
@@ -44,7 +44,8 @@ const worker = {
     }
   },
   async scheduled(_controller: ScheduledController,env: CloudflareEnv,ctx: ExecutionContext) {
-    ctx.waitUntil(recoverOutbox(env));
+    // A reminder problem must never stop the outbox from recovering.
+    ctx.waitUntil(scheduleReminders(env).catch(() => 0).then(() => recoverOutbox(env)));
   },
 };
 export default worker;

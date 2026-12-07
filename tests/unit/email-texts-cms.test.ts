@@ -65,6 +65,8 @@ describe("customer email texts as an admin settings page", () => {
     expect(emailTexts({ cancellation: { subject: "Peruttu" } })).toEqual({
       confirmation: emailDefaults.confirmation,
       cancellation: { ...emailDefaults.cancellation, subject: "Peruttu" },
+      reminder: emailDefaults.reminder,
+      meeting: emailDefaults.meeting,
     });
   });
 });

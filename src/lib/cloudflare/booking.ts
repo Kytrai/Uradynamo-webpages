@@ -5,6 +5,8 @@ import { ApiError, first, OWNER_RECIPIENT, query, sha256, type CloudflareEnv } f
 import { addLocalDays, localInstant, localParts, TIMEZONE, weekday } from './time';
 import { getPageDefinition, serviceKeys } from '@/lib/cms/pages';
 import { bookingStatesOf, isBookable, unreleasedBookingSlugs } from '@/lib/services/status';
+import { meetingInstructions, type MeetingMethodOption } from '@/lib/booking/meeting';
+import { methodsByService, meetingMethodOption, resolveMeetingMethod } from './meeting-methods';
 
 export type Service = {
   id: string; slug: string; name: string; description: string; duration_minutes: number;
@@ -21,13 +23,16 @@ export type RecurringBlock = {
 export type BlockException = { series_id: string; exception_date: string };
 export type Booking = {
   id: string; service: string; date: string; startTime: string; endTime: string; status: string; request_hash: string;
+  meetingMethodId: string | null; meetingMethod: string | null;
 };
 const publicColumns = `b.id, s.name AS service, b.booking_date AS date, b.start_time AS startTime,
- b.end_time AS endTime, b.status, b.request_hash`;
+ b.end_time AS endTime, b.status, b.request_hash, b.meeting_method_id AS meetingMethodId, m.name AS meetingMethod`;
 export const lookupBooking = (db: D1Database, key: string) => first<Booking>(db,
-  `SELECT ${publicColumns} FROM bookings b JOIN services s ON s.id = b.service_id WHERE idempotency_key = ?`, key);
+  `SELECT ${publicColumns} FROM bookings b JOIN services s ON s.id = b.service_id
+   LEFT JOIN meeting_methods m ON m.id = b.meeting_method_id WHERE idempotency_key = ?`, key);
 export function publicBooking(b: Booking) {
-  return { id: b.id, service: b.service, date: b.date, startTime: b.startTime, endTime: b.endTime, status: b.status };
+  return { id: b.id, service: b.service, date: b.date, startTime: b.startTime, endTime: b.endTime, status: b.status,
+    meetingMethod: b.meetingMethod };
 }
 export const services = (db: D1Database) => query<Service>(db, 'SELECT * FROM services WHERE active = 1 ORDER BY sort_order, name');
 
@@ -48,6 +53,13 @@ export async function unreleasedServices(db: D1Database): Promise<Set<string>> {
 export async function bookableServices(db: D1Database): Promise<Service[]> {
   const [rows, unreleased] = await Promise.all([services(db), unreleasedServices(db)]);
   return rows.filter(s => isBookable(s, unreleased));
+}
+
+/** Public booking services with the meeting methods the customer may choose. */
+export async function bookableServiceOptions(db: D1Database): Promise<(Service & { methods: MeetingMethodOption[] })[]> {
+  const list = await bookableServices(db);
+  const methods = await methodsByService(db, list.map(s => s.id));
+  return list.map(s => ({ ...s, methods: (methods.get(s.id) ?? []).map(meetingMethodOption) }));
 }
 
 /**
@@ -206,7 +218,7 @@ export async function createD1Booking(env: CloudflareEnv, raw: unknown, key: str
   const parsed = bookingSchema.safeParse(raw);
   if (!parsed.success || !idempotencyKeySchema.safeParse(key).success) throw new ApiError('validation', 422);
   const input: BookingInput = parsed.data;
-  const hash = await sha256(JSON.stringify([input.service,input.date,input.time.slice(0,5),input.name,input.email,input.phone ?? null,input.notes ?? null]));
+  const hash = await sha256(JSON.stringify([input.service,input.date,input.time.slice(0,5),input.name,input.email,input.phone ?? null,input.notes ?? null,input.meetingMethodId ?? null]));
   const replay = async () => {
     const b = await lookupBooking(env.DB, key);
     if (b && b.request_hash !== hash) throw new ApiError('idempotency_mismatch', 409);
@@ -215,6 +227,7 @@ export async function createD1Booking(env: CloudflareEnv, raw: unknown, key: str
   const existing = await replay();
   if (existing) return existing;
   const requestedService = await requireBookableService(env.DB, input.service);
+  const meetingMethod = await resolveMeetingMethod(env.DB, requestedService.id, input.meetingMethodId, input.phone);
   const date = input.date, time = input.time.slice(0, 5);
   const availability = await availableTimes(env.DB, requestedService.id, date, now);
   if (!availability.times.includes(time)) throw new ApiError('slot_not_open', 409);
@@ -222,8 +235,11 @@ export async function createD1Booking(env: CloudflareEnv, raw: unknown, key: str
   const starts = localInstant(date, time), ends = starts + service.duration_minutes * 60_000;
   const occupiedStart = starts - service.buffer_before * 60_000, occupiedEnd = ends + service.buffer_after * 60_000;
   const id = crypto.randomUUID(), endTime = localParts(ends).time;
+  const meetingMethodDetails = meetingMethod ? meetingInstructions(meetingMethod, input.phone) : undefined;
   const data = { bookingId: id, serviceName: service.name, date, startTime: time, endTime,
-    name: input.name, email: input.email, phone: input.phone, notes: input.notes, siteUrl: env.APP_BASE_URL };
+    name: input.name, email: input.email, phone: input.phone, notes: input.notes, siteUrl: env.APP_BASE_URL,
+    meetingMethod: meetingMethod?.name, meetingMethodDetails, meetingLocation: meetingMethod?.kind === 'in_person' ? meetingMethod.location : undefined,
+    meetingUrl: meetingMethod?.kind === 'video' ? meetingMethod.link : undefined };
   const customer = bookingConfirmationEmail(data, await loadEmailContent(env.DB)), notification = bookingNotificationEmail(data);
   // Use the canonical instants for ICS too, including an end time that falls
   // in the repeated autumn hour. Never re-infer an ambiguous local end time.
@@ -233,9 +249,9 @@ export async function createD1Booking(env: CloudflareEnv, raw: unknown, key: str
   const calendarAttachment = {filename:'varaus.ics',content:btoa(String.fromCharCode(...new TextEncoder().encode(calendarFile))),content_type:'text/calendar'};
   const statements = [env.DB.prepare(`INSERT INTO bookings(id,public_reference,service_id,customer_name,customer_email,customer_phone,
     starts_at,ends_at,occupied_start,occupied_end,timezone,booking_date,start_time,end_time,status,source,notes,
-    idempotency_key,request_hash,calendar_revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    idempotency_key,request_hash,calendar_revision,created_at,updated_at,meeting_method_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .bind(id,id,service.id,input.name,input.email,input.phone ?? null,starts,ends,occupiedStart,occupiedEnd,TIMEZONE,date,time,endTime,
-      'confirmed',source,input.notes ?? null,key,hash,availability.settings.revision,now,now)];
+      'confirmed',source,input.notes ?? null,key,hash,availability.settings.revision,now,now,meetingMethod?.id ?? null)];
   // Fixed UTC minute locks are independent of editable display granularity.
   statements.push(env.DB.prepare(`INSERT INTO booking_slot_locks(slot_start_utc,booking_id)
     WITH RECURSIVE slots(slot) AS (SELECT ? UNION ALL SELECT slot + 60000 FROM slots WHERE slot + 60000 < ?)
@@ -255,5 +271,5 @@ export async function createD1Booking(env: CloudflareEnv, raw: unknown, key: str
     throw new ApiError('unavailable', 503);
   }
   await enqueueEntity(env, id);
-  return { booking: { id, service: service.name, date, startTime: time, endTime, status: 'confirmed' }, replayed: false };
+  return { booking: { id, service: service.name, date, startTime: time, endTime, status: 'confirmed', meetingMethod: meetingMethod?.name }, replayed: false };
 }

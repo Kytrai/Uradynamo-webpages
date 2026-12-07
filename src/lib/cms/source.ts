@@ -1,7 +1,7 @@
 import "server-only";
 import { cloudflareEnv } from "@/lib/cloudflare/context";
 import { loadContent } from "@/lib/cloudflare/content";
-import { bookableServices } from "@/lib/cloudflare/booking";
+import { bookableServices, bookableServiceOptions } from "@/lib/cloudflare/booking";
 import { emailConfigured } from "@/lib/cloudflare/types";
 import type { BookingServiceOption } from "@/components/booking/BookingFlow";
 import { serviceAreas } from "@/content/services";
@@ -11,7 +11,7 @@ import type { AboutContent, ContactContent, HomeContent, ServiceContent, Service
 import { toPricingData, type PricingContent } from "./pricing";
 import { bookingFlowTexts, type BookingPageContent } from "./booking-page";
 import type { EmailContent } from "./emails";
-import { bookingCancellationEmail, bookingConfirmationEmail, bookingGroupConfirmationEmail } from "@/lib/email/templates";
+import { bookingCancellationEmail, bookingConfirmationEmail, bookingGroupConfirmationEmail, bookingReminderEmail } from "@/lib/email/templates";
 
 /**
  * Where page content comes from: the published version (public site) or, for
@@ -91,7 +91,7 @@ export async function loadBookingServices(): Promise<BookingServiceOption[] | nu
   try {
     // The same list the booking API accepts: services marked Tulossa or
     // Piilotettu on their service page are not offered for booking.
-    return (await bookableServices(cf.DB)).map((s) => ({ slug: s.slug, name: s.name, description: s.description, duration: s.duration_minutes }));
+    return (await bookableServiceOptions(cf.DB)).map((s) => ({ slug: s.slug, name: s.name, description: s.description, duration: s.duration_minutes, methods: s.methods }));
   } catch {
     return null;
   }
@@ -161,6 +161,8 @@ export async function loadEmailPreview(mode: ContentMode = {}) {
     name: "Maija Meikäläinen",
     email: "maija@example.com",
     siteUrl,
+    meetingMethod: "Teams",
+    meetingMethodDetails: "Kokouslinkki lähetetään erikseen.",
   };
   return [
     { label: "Varausvahvistus", mail: bookingConfirmationEmail(sample, content) },
@@ -179,5 +181,6 @@ export async function loadEmailPreview(mode: ContentMode = {}) {
       ),
     },
     { label: "Peruutusilmoitus", mail: bookingCancellationEmail({ ...sample, cancelReason: "Esimerkki lisätiedosta." }, content) },
+    { label: "Muistutusviesti", mail: bookingReminderEmail(sample, content) },
   ].map(({ label, mail }) => ({ label, subject: mail.subject, html: mail.html }));
 }
