@@ -426,7 +426,7 @@ const contactDefaults: ContactContent = {
   successTitle: "Kiitos viestistäsi!",
   successText: "Viesti on vastaanotettu. Palaamme sinulle mahdollisimman pian.",
   privacyNote:
-    "Lähettämällä viestin hyväksyt, että tietojasi käsitellään yhteydenottoon vastaamiseksi tietosuojaselosteen mukaisesti.",
+    "Henkilötietojasi käsitellään yhteydenottosi hoitamiseksi. Lue lisää tietosuojaselosteestamme.",
   seo: {
     title: "Yhteystiedot",
     description: "Ota yhteyttä UraDynamoon: kysymykset, koulutustarjouspyynnöt ja yhteistyö.",

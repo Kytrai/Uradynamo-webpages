@@ -178,6 +178,8 @@ test("single booking flow is unchanged: one time, details, confirm, one email", 
   await fillDetails(page, "Yksi Asiakas", email);
   await expect(page.getByText(`${formatDateFi(date)} klo 9.00`)).toBeVisible();
   await expect(confirmButton(page)).toHaveText("Vahvista varaus");
+  await expect(page.getByText("Henkilötietojasi käsitellään yhteydenottosi tai ajanvarauksesi hoitamiseksi.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "tietosuojaselosteestamme" })).toHaveAttribute("href", "/tietosuoja");
   await confirm(page);
   await expect(page.getByRole("heading", { name: "Varaus vahvistettu" })).toBeVisible();
   await expect(page.getByText(`${formatDateFi(date)} klo 9.00–10.00`)).toBeVisible();

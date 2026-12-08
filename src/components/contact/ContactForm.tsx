@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { buttonClass } from "@/components/ui/ButtonLink";
 import { Field } from "@/components/ui/Field";
 import { Turnstile } from "@/components/ui/Turnstile";
+import { PrivacyNotice } from "@/components/ui/PrivacyNotice";
 import { contactSchema, fieldErrors } from "@/lib/validation";
 
 type Status = "idle" | "sending" | "sent" | "error";
@@ -157,6 +158,7 @@ export function ContactForm({ topic, texts }: { topic?: Topic; texts: Texts }) {
         >
           {status === "sending" ? "Lähetetään…" : "Lähetä viesti"}
         </button>
+        <PrivacyNotice />
       </div>
     </form>
   );

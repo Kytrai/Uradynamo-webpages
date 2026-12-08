@@ -55,12 +55,6 @@ export function ContactView({ data, topic }: { data: Awaited<ReturnType<typeof l
               texts={{ formNote: contact.formNote, successTitle: contact.successTitle, successText: contact.successText }}
             />
           </div>
-          <p className="mt-5 text-sm text-ink-soft">
-            {contact.privacyNote}{" "}
-            <Link href="/tietosuoja" className="link-underline">
-              Tietosuojaseloste
-            </Link>
-          </p>
         </div>
       </div>
     </div>

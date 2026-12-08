@@ -4,12 +4,12 @@
  */
 export const legal = {
   /** Date shown as "Päivitetty". Update whenever the texts change. */
-  privacyUpdated: "6.10.2026",
+  privacyUpdated: "28.10.2026",
   termsUpdated: "5.10.2026",
-  /** Booking data retention after the appointment date. */
-  bookingRetention: "24 kuukautta varatun ajan jälkeen",
-  /** Contact message retention. */
-  contactRetention: "enintään 24 kuukautta viimeisestä yhteydenpidosta",
+  /** Booking retention criterion; an exact period requires controller approval. */
+  bookingRetention: "varauksen toteuttamisen sekä siihen liittyvien mahdollisten selvitys- ja lakisääteisten velvoitteiden edellyttämän ajan",
+  /** Contact retention criterion; an exact period requires controller approval. */
+  contactRetention: "yhteydenoton käsittelyn ja siihen liittyvän perustellun jatkoyhteydenpidon edellyttämän ajan",
   /** Cloudflare D1 database and R2 storage are created in the EU jurisdiction. */
   databaseRegion: "EU (Cloudflaren EU-lainkäyttöalue)",
   /** Cancellation notice required, in hours. */
