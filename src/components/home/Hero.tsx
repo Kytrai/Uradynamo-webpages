@@ -41,7 +41,11 @@ export function Hero({ hero, image }: { hero: HomeContent["hero"]; image: SiteIm
         </div>
         <div className="lg:col-span-5">
           <div className="relative">
-            <Crescent className="pointer-events-none absolute -right-10 -top-8 w-[78%] max-w-[26rem] sm:-right-14 lg:-right-16 lg:-top-12 lg:w-[88%]" />
+            {/* Below sm the page gutter is only 1.25rem: an offset past it puts
+                the crescent's outer edge against the screen edge, where it reads
+                as a stray grey strip beside the photo. Keep it inside the photo
+                there, so it shows only where the arch curves away. */}
+            <Crescent className="pointer-events-none absolute right-0 -top-8 w-[78%] max-w-[26rem] sm:-right-14 lg:-right-16 lg:-top-12 lg:w-[88%]" />
             <Photo
               image={image}
               sizes="(min-width: 1024px) 40vw, 100vw"
