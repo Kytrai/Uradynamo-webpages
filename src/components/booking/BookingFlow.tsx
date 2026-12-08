@@ -72,8 +72,9 @@ const bySlot = (a: Slot, b: Slot) => (slotKey(a) < slotKey(b) ? -1 : 1);
 const MAX_SLOTS_TEXT = `Voit valita enintään ${MAX_GROUP_SLOTS} aikaa kerralla.`;
 
 type RejectedData = {
-  error?: string; message?: string; fields?: Record<string, string>;
-  details?: { conflicts?: { date: string; time: string; reason: string }[] };
+  error?: string; message?: string;
+  /** Server-side field errors travel in details (see ApiError in api.ts). */
+  details?: { fields?: Record<string, string>; conflicts?: { date: string; time: string; reason: string }[] };
 };
 type SubmitOutcome<T> =
   | { kind: "confirmed"; result: T }
@@ -531,8 +532,8 @@ export function BookingFlow({
       await goBackToTimes(data.error === "slot_taken" ? texts.slotTaken : texts.slotNotOpen);
       return;
     }
-    if (status === 422 && data.fields) {
-      setErrors(data.fields);
+    if (status === 422 && data.details?.fields) {
+      setErrors(data.details.fields);
       idempotencyKey.current = null;
       setStep(3);
       return;
@@ -618,8 +619,8 @@ export function BookingFlow({
       await backToSelection(reported.length ? reported : slots);
       return;
     }
-    if (status === 422 && data.fields) {
-      setErrors(data.fields);
+    if (status === 422 && data.details?.fields) {
+      setErrors(data.details.fields);
       idempotencyKey.current = null;
       setStep(3);
       return;
