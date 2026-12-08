@@ -3,7 +3,8 @@
 Ajanvaraus on sivuston kriittisin toiminto. Tämä dokumentti kuvaa, miten se on rakennettu
 fail-safe-periaatteella ja miten sen toiminta varmistetaan. Koodi: `src/lib/cloudflare/booking.ts`
 (yksittäiset varaukset ja saatavuuslaskenta), `src/lib/cloudflare/recurrence.ts` (sarjat, ryhmät, estot),
-skeema: `migrations/0001_cloudflare.sql` + `migrations/0005_recurring_calendar.sql`.
+skeema: `migrations/0001_cloudflare.sql` + `migrations/0005_recurring_calendar.sql`
++ `migrations/0008_meeting_methods.sql` (tapaamistavat).
 
 ## Periaatteet
 

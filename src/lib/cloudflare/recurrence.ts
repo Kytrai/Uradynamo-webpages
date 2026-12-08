@@ -8,6 +8,9 @@ import { loadEmailContent } from './content';
 import { ApiError, first, OWNER_RECIPIENT, query, sha256, type CloudflareEnv } from './types';
 import { availableTimes, enqueueEntity, outboxStatement, requireBookableService, type Service, type Settings } from './booking';
 import { addLocalDays, localInstant, localParts, TIMEZONE, weekday } from './time';
+import { meetingInstructions } from '@/lib/booking/meeting';
+import { resolveMeetingMethod } from './meeting-methods';
+import { cancelReminders } from './outbox';
 
 /** Hard caps: a D1 batch is one atomic transaction, so series must fit in it. */
 export const MAX_SERIES_OCCURRENCES = 40;
@@ -130,25 +133,30 @@ function occurrenceInserts(db: D1Database, o: {
   starts: number; ends: number; occupiedStart: number; occupiedEnd: number;
   date: string; time: string; endTime: string; key: string; hash: string; revision: number; now: number;
   seriesId: string | null; occurrenceIndex: number | null; groupId: string | null; source: string;
+  meetingMethodId: string | null;
 }) {
   return [
     db.prepare(`INSERT INTO bookings(id,public_reference,service_id,customer_name,customer_email,customer_phone,
       starts_at,ends_at,occupied_start,occupied_end,timezone,booking_date,start_time,end_time,status,source,notes,
-      idempotency_key,request_hash,calendar_revision,created_at,updated_at,series_id,occurrence_index,group_id)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      idempotency_key,request_hash,calendar_revision,created_at,updated_at,series_id,occurrence_index,group_id,meeting_method_id)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .bind(o.id, o.id, o.serviceId, o.name, o.email, o.phone, o.starts, o.ends, o.occupiedStart, o.occupiedEnd,
         TIMEZONE, o.date, o.time, o.endTime, 'confirmed', o.source, o.notes, o.key, o.hash, o.revision, o.now, o.now,
-        o.seriesId, o.occurrenceIndex, o.groupId),
+        o.seriesId, o.occurrenceIndex, o.groupId, o.meetingMethodId),
     lockInsert(db, o.occupiedStart, o.occupiedEnd, o.id),
   ];
 }
 
-function summaryEmail(kind: 'series', serviceName: string, lines: string[], name: string, siteUrl: string) {
+function summaryEmail(
+  kind: 'series', serviceName: string, lines: string[], name: string, siteUrl: string,
+  meeting?: { name: string; details: string },
+) {
   const subject = kind === 'series'
     ? `Varausvahvistus: ${serviceName} (${lines.length} kertaa)`
     : `Varausvahvistus: ${serviceName} (${lines.length} aikaa)`;
-  const text = `Hei ${name}, kiitos varauksesta! Varaamasi ajat (${serviceName}):\n\n${lines.join('\n')}\n\nTervetuloa! Lisätiedot: ${siteUrl}/ajanvaraus`;
-  const html = `<p>Hei ${escapeHtml(name)}, kiitos varauksesta! Varaamasi ajat (${escapeHtml(serviceName)}):</p><ul>${lines.map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`;
+  const meetingLines = meeting ? `\n\nTapaamistapa: ${meeting.name}${meeting.details ? `\nTapaamisen ohjeet: ${meeting.details}` : ''}` : '';
+  const text = `Hei ${name}, kiitos varauksesta! Varaamasi ajat (${serviceName}):\n\n${lines.join('\n')}${meetingLines}\n\nTervetuloa! Lisätiedot: ${siteUrl}/ajanvaraus`;
+  const html = `<p>Hei ${escapeHtml(name)}, kiitos varauksesta! Varaamasi ajat (${escapeHtml(serviceName)}):</p><ul>${lines.map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ul>${meeting ? `<p>Tapaamistapa: ${escapeHtml(meeting.name)}${meeting.details ? `<br>Tapaamisen ohjeet: ${escapeHtml(meeting.details)}` : ''}</p>` : ''}`;
   return { subject, text, html };
 }
 
@@ -227,9 +235,10 @@ async function createBookingSeriesAttempt(
 ): Promise<SeriesResult> {
   if (!idempotencyKeySchema.safeParse(key).success) throw new ApiError('validation', 422);
   const { input, weekdays, service, settings, dates, slots } = await resolveSeriesPlan(env.DB, raw);
+  const meetingMethod = await resolveMeetingMethod(env.DB, service.id, input.meetingMethodId, input.phone);
   const hash = await seriesHash(['series', input.service, input.startDate, input.time, weekdays,
     input.intervalWeeks, input.endDate ?? null, input.occurrences ?? null,
-    input.name, input.email, input.phone ?? null, input.notes ?? null]);
+    input.name, input.email, input.phone ?? null, input.notes ?? null, input.meetingMethodId ?? null]);
   const replayed = await replaySeries(env.DB, key, hash);
   if (replayed) return replayed;
 
@@ -260,14 +269,19 @@ async function createBookingSeriesAttempt(
       starts: inst.starts, ends: inst.ends, occupiedStart: inst.occupiedStart, occupiedEnd: inst.occupiedEnd,
       date: dates[i], time: input.time, endTime: inst.endTime, key: crypto.randomUUID(), hash,
       revision: occurrenceRevision, now, seriesId, occurrenceIndex: i, groupId: null, source,
+      meetingMethodId: meetingMethod?.id ?? null,
     }));
   }
   const lines = created.map(o => `${o.date} klo ${o.startTime}–${o.endTime}`);
-  const customer = summaryEmail('series', service.name, lines, input.name, env.APP_BASE_URL);
+  const meeting = meetingMethod ? { name: meetingMethod.name, details: meetingInstructions(meetingMethod, input.phone) } : undefined;
+  const ownerMeeting = meeting
+    ? `<p>Tapaamistapa: ${escapeHtml(meeting.name)}${meeting.details ? `<br>Tapaamisen ohjeet: ${escapeHtml(meeting.details)}` : ''}</p>`
+    : '';
+  const customer = summaryEmail('series', service.name, lines, input.name, env.APP_BASE_URL, meeting);
   const owner: typeof customer & { replyTo?: string } = {
     subject: `Uusi sarjavaraus: ${service.name} (${created.length} kertaa) – ${input.name}`,
-    text: `Sarjavaraus (${service.name}) asiakkaalle ${input.name} <${input.email}>:\n\n${lines.join('\n')}`,
-    html: `<p>Sarjavaraus (${escapeHtml(service.name)}) asiakkaalle ${escapeHtml(input.name)}.</p><ul>${lines.map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`,
+    text: `Sarjavaraus (${service.name}) asiakkaalle ${input.name} <${input.email}>:\n\n${lines.join('\n')}${meeting ? `\n\nTapaamistapa: ${meeting.name}${meeting.details ? `\nTapaamisen ohjeet: ${meeting.details}` : ''}` : ''}`,
+    html: `<p>Sarjavaraus (${escapeHtml(service.name)}) asiakkaalle ${escapeHtml(input.name)}.</p><ul>${lines.map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ul>${ownerMeeting}`,
   };
   statements.push(
     outboxStatement(env.DB, 'booking-series-confirmation', 'booking_series', seriesId, input.email, { ...customer, replyTo: env.EMAIL_REPLY_TO }, now),
@@ -377,7 +391,8 @@ async function createBookingGroupAttempt(
 ): Promise<GroupResult> {
   if (!idempotencyKeySchema.safeParse(key).success) throw new ApiError('validation', 422);
   const { input, normalized, service, settings } = await resolveGroupPlan(env.DB, raw);
-  const hash = await seriesHash(['group', input.service, normalized, input.name, input.email, input.phone ?? null, input.notes ?? null]);
+  const meetingMethod = await resolveMeetingMethod(env.DB, service.id, input.meetingMethodId, input.phone);
+  const hash = await seriesHash(['group', input.service, normalized, input.name, input.email, input.phone ?? null, input.notes ?? null, input.meetingMethodId ?? null]);
   const replayed = await replayGroup(env.DB, key, hash);
   if (replayed) return replayed;
 
@@ -401,13 +416,18 @@ async function createBookingGroupAttempt(
       starts: inst.starts, ends: inst.ends, occupiedStart: inst.occupiedStart, occupiedEnd: inst.occupiedEnd,
       date: normalized[i].date, time: normalized[i].time, endTime: inst.endTime, key: crypto.randomUUID(), hash,
       revision: occurrenceRevision, now, seriesId: null, occurrenceIndex: i, groupId, source,
+      meetingMethodId: meetingMethod?.id ?? null,
     }));
   }
   // One confirmation lists every appointment; one owner notification. Both are
   // committed in the same batch as the bookings, so delivery problems can
   // never undo the booking and a replay never creates a second message.
   const emailData = { groupId, serviceName: service.name, occurrences: created, name: input.name, email: input.email,
-    phone: input.phone, notes: input.notes, siteUrl: env.APP_BASE_URL };
+    phone: input.phone, notes: input.notes, siteUrl: env.APP_BASE_URL,
+    meetingMethod: meetingMethod?.name,
+    meetingMethodDetails: meetingMethod ? meetingInstructions(meetingMethod, input.phone) : undefined,
+    meetingLocation: meetingMethod?.kind === 'in_person' ? meetingMethod.location : undefined,
+    meetingUrl: meetingMethod?.kind === 'video' ? meetingMethod.link : undefined };
   statements.push(
     outboxStatement(env.DB, 'booking-group-confirmation', 'booking_group', groupId, input.email,
       { ...bookingGroupConfirmationEmail(emailData, await loadEmailContent(env.DB)), replyTo: env.EMAIL_REPLY_TO }, now),
@@ -481,9 +501,13 @@ export async function cancelSeries(
   }
 
   const statements: ReturnType<D1Database['prepare']>[] = [];
+  const updateIndexes: number[] = [];
   for (const t of targets) {
+    updateIndexes.push(statements.length);
     statements.push(env.DB.prepare(`UPDATE bookings SET status = 'cancelled',cancelled_at = ?,updated_at = ?
       WHERE id = ? AND status = 'confirmed' AND starts_at > ?`).bind(now, now, t.id, now));
+    // A reminder already queued for this appointment must not be sent.
+    statements.push(cancelReminders(env.DB, t.id));
     statements.push(env.DB.prepare(`INSERT OR IGNORE INTO booking_series_exceptions(id,series_id,exception_date,action,booking_id,reason,created_at)
       VALUES(?,?,?,?,?,?,?)`).bind(crypto.randomUUID(), seriesId, t.booking_date, 'cancelled', t.id, reason ?? '', now));
   }
@@ -527,9 +551,10 @@ export async function cancelSeries(
     env.DB.prepare('INSERT INTO audit_log(action,entity_id,actor,created_at) VALUES(?,?,?,?)').bind(`booking_series.cancelled:${mode}`, seriesId, actor, now),
   );
   const results = await env.DB.batch(statements);
-  // Statements alternate UPDATE bookings / INSERT exception; sum the UPDATEs.
+  // Sum the UPDATE statements; they are no longer at a fixed stride because
+  // each target also deletes a queued reminder.
   let changed = 0;
-  for (let i = 0; i < targets.length * 2; i += 2) {
+  for (const i of updateIndexes) {
     changed += (results[i].meta as unknown as { changes: number }).changes ?? 0;
   }
   if (!changed) throw new ApiError('cannot_cancel', 409);

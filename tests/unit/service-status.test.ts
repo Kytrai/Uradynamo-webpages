@@ -209,7 +209,9 @@ describe('booking API refuses services that are not released (workerd D1)', () =
   });
 
   it('still books available services normally', async () => {
-    const result = await createD1Booking(env, { service: 'tutustumiskeskustelu', date: day, time: '10:00', ...customer }, crypto.randomUUID(), 'web', now);
+    // The introductory discussion offers every method, so the choice is explicit.
+    const methodId = await env.DB.prepare("SELECT id FROM meeting_methods WHERE name = 'Paikan päällä'").first<string>('id');
+    const result = await createD1Booking(env, { service: 'tutustumiskeskustelu', date: day, time: '10:00', ...customer, meetingMethodId: methodId! }, crypto.randomUUID(), 'web', now);
     expect(result.booking.status).toBe('confirmed');
     expect((await handleApi(request(`/api/booking/availability?service=opinto-ohjaus&from=${day}&to=${day}`), env)).status).toBe(404);
   });

@@ -1,5 +1,8 @@
 import { emailConfigured, first, OWNER_RECIPIENT, query, randomToken, type CloudflareEnv } from './types';
 import { resendApiUrl } from './security';
+import { bookingReminderEmail } from '@/lib/email/templates';
+import { meetingInstructions, type MeetingMethodKind } from '@/lib/booking/meeting';
+import { loadEmailContent } from './content';
 
 type Job = { id: string; event_type: string; entity_id: string; recipient: string; payload: string;
   attempts: number; first_attempt_at: number; created_at: number };
@@ -58,6 +61,63 @@ export async function deliverOutbox(env: CloudflareEnv, id: string, now = Date.n
     lease_token = NULL, lease_until = NULL WHERE id = ? AND lease_token = ?`)
     .bind(permanent || job.attempts >= 10 ? 'failed' : 'pending',error,now + delay,id,lease).run();
 }
+
+type ReminderRow = {
+  id: string; service_name: string; booking_date: string; start_time: string; end_time: string;
+  customer_name: string; customer_email: string; customer_phone: string | null; notes: string | null;
+  method_name: string | null; method_kind: MeetingMethodKind | null; method_details: string | null;
+  location: string | null; link: string | null; caller: "us" | "customer" | null;
+};
+
+/**
+ * Queue one reminder per confirmed appointment about a day ahead. Deduplicated
+ * on the booking id, so a retry or a late cron run never sends two reminders.
+ * Runs in the same scheduled tick as recoverOutbox, which then delivers the
+ * new pending rows.
+ */
+export async function scheduleReminders(env: CloudflareEnv, now = Date.now()) {
+  if (!emailConfigured(env)) return 0;
+  const rows = await query<ReminderRow>(env.DB, `SELECT b.id, s.name AS service_name, b.booking_date,
+      b.start_time, b.end_time, b.customer_name, b.customer_email, b.customer_phone, b.notes,
+      m.name AS method_name, m.kind AS method_kind, m.details AS method_details, m.location, m.link, m.caller
+    FROM bookings b JOIN services s ON s.id = b.service_id
+    LEFT JOIN meeting_methods m ON m.id = b.meeting_method_id
+    WHERE b.status = 'confirmed' AND b.starts_at > ? AND b.starts_at <= ?
+      AND NOT EXISTS (SELECT 1 FROM email_outbox e WHERE e.entity_id = b.id AND e.event_type = 'booking-reminder')
+    ORDER BY b.starts_at LIMIT 50`, now + 23 * 60 * 60_000, now + 25 * 60 * 60_000);
+  if (!rows.length) return 0;
+  const content = await loadEmailContent(env.DB);
+  const statements = rows.map((row) => {
+    const method = row.method_name
+      ? meetingInstructions({
+          id: "", name: row.method_name, kind: row.method_kind ?? "other",
+          details: row.method_details ?? "", location: row.location ?? "", link: row.link ?? "",
+          caller: row.caller ?? "us",
+        }, row.customer_phone ?? undefined)
+      : undefined;
+    const message = bookingReminderEmail({
+      bookingId: row.id, serviceName: row.service_name, date: row.booking_date,
+      startTime: row.start_time, endTime: row.end_time, name: row.customer_name,
+      email: row.customer_email, phone: row.customer_phone ?? undefined, notes: row.notes ?? undefined,
+      siteUrl: env.APP_BASE_URL, meetingMethod: row.method_name ?? undefined, meetingMethodDetails: method,
+    }, content);
+    return env.DB.prepare(`INSERT INTO email_outbox(id,event_type,entity_type,entity_id,recipient,payload,next_attempt_at,created_at)
+      VALUES(?,?,?,?,?,?,?,?)`).bind(crypto.randomUUID(), "booking-reminder", "booking", row.id,
+      row.customer_email, JSON.stringify({ ...message, replyTo: env.EMAIL_REPLY_TO }), now, now);
+  });
+  await env.DB.batch(statements);
+  return rows.length;
+}
+
+/**
+ * Drop a reminder that has not been delivered yet, e.g. when the booking is
+ * cancelled: a customer must never get "your appointment is coming" after
+ * cancelling it. Reminders already sent are left untouched.
+ */
+export const cancelReminders = (db: D1Database, bookingId: string) =>
+  db.prepare(`DELETE FROM email_outbox
+    WHERE event_type = 'booking-reminder' AND entity_id = ? AND status IN ('pending','failed')`)
+    .bind(bookingId);
 
 export async function recoverOutbox(env: CloudflareEnv, now = Date.now()) {
   const jobs = !emailConfigured(env) ? [] : await query<{ id: string }>(env.DB, `SELECT id FROM email_outbox

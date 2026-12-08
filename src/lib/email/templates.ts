@@ -59,17 +59,31 @@ export type BookingEmailData = {
   notes?: string;
   cancelReason?: string;
   siteUrl: string;
+  /** Chosen meeting method (Tapaamistavat) and its resolved instructions. */
+  meetingMethod?: string;
+  meetingMethodDetails?: string;
+  meetingLocation?: string;
+  meetingUrl?: string;
 };
+
+/** Rows shared by the confirmation, reminder and owner notification. */
+function meetingRows(t: EmailContent, b: { meetingMethod?: string; meetingMethodDetails?: string }): Row[] {
+  return [
+    [t.meeting.label, b.meetingMethod],
+    [t.meeting.detailsLabel, b.meetingMethodDetails],
+  ];
+}
 
 /** Customer texts come from Asetukset → Asiakkaan sähköpostit (defaults when not given). */
 export function bookingConfirmationEmail(b: BookingEmailData, content: EmailContent = emailDefaults) {
   const t = emailTexts(content).confirmation;
   const when = `${formatDateFi(b.date)} klo ${formatTimeFi(b.startTime)}–${formatTimeFi(b.endTime)}`;
   const title = t.title;
-  const intro = fill(t.intro, { nimi: b.name });
+  const intro = fill(t.intro, { nimi: b.name, tapa: b.meetingMethod ?? "", tapaohjeet: b.meetingMethodDetails ?? "" });
   const rows: Row[] = [
     ["Palvelu", b.serviceName],
     ["Aika", when],
+    ...meetingRows(emailTexts(content), b),
     ["Nimi", b.name],
     ["Sähköposti", b.email],
     ["Puhelin", b.phone],
@@ -88,6 +102,27 @@ export function bookingConfirmationEmail(b: BookingEmailData, content: EmailCont
   };
 }
 
+/** Reminder sent about a day before the appointment; texts are editable in the admin. */
+export function bookingReminderEmail(b: BookingEmailData, content: EmailContent = emailDefaults) {
+  const t = emailTexts(content).reminder;
+  const when = `${formatDateFi(b.date)} klo ${formatTimeFi(b.startTime)}–${formatTimeFi(b.endTime)}`;
+  const title = t.title;
+  const intro = fill(t.intro, { nimi: b.name, tapa: b.meetingMethod ?? "", tapaohjeet: b.meetingMethodDetails ?? "" });
+  const rows: Row[] = [
+    ["Palvelu", b.serviceName],
+    ["Aika", when],
+    ...meetingRows(emailTexts(content), b),
+    ["Nimi", b.name],
+  ];
+  const outro = [fill(t.closing, { ajanvaraus: `${b.siteUrl}/ajanvaraus` })];
+  return {
+    subject: `${t.subject}: ${b.serviceName} ${formatDateFi(b.date)} klo ${formatTimeFi(b.startTime)}`,
+    text: plain(title, intro, rows, outro),
+    html: layout(title, intro, rows, outro),
+    ics: bookingIcs(b),
+  };
+}
+
 export function bookingNotificationEmail(b: BookingEmailData) {
   const when = `${formatDateFi(b.date)} klo ${formatTimeFi(b.startTime)}–${formatTimeFi(b.endTime)}`;
   const title = "Uusi ajanvaraus";
@@ -95,6 +130,8 @@ export function bookingNotificationEmail(b: BookingEmailData) {
   const rows: Row[] = [
     ["Palvelu", b.serviceName],
     ["Aika", when],
+    ["Tapaaminen", b.meetingMethod],
+    ["Tapaamisen ohjeet", b.meetingMethodDetails],
     ["Asiakas", b.name],
     ["Sähköposti", b.email],
     ["Puhelin", b.phone],
@@ -118,6 +155,10 @@ export type BookingGroupEmailData = {
   phone?: string;
   notes?: string;
   siteUrl: string;
+  meetingMethod?: string;
+  meetingMethodDetails?: string;
+  meetingLocation?: string;
+  meetingUrl?: string;
 };
 
 /** "torstai 15.10.2026 klo 12.00–13.00", one line per appointment. */
@@ -132,10 +173,11 @@ export function bookingGroupConfirmationEmail(g: BookingGroupEmailData, content:
   const t = emailTexts(content).confirmation;
   const count = g.occurrences.length;
   const title = t.title;
-  const intro = fill(t.groupIntro, { nimi: g.name, aikoja: String(count) });
+  const intro = fill(t.groupIntro, { nimi: g.name, aikoja: String(count), tapa: g.meetingMethod ?? "", tapaohjeet: g.meetingMethodDetails ?? "" });
   const rows: Row[] = [
     ["Palvelu", g.serviceName],
     [`Ajat (${count})`, groupLines(g)],
+    ...meetingRows(emailTexts(content), g),
     ["Nimi", g.name],
     ["Sähköposti", g.email],
     ["Puhelin", g.phone],
@@ -160,6 +202,8 @@ export function bookingGroupNotificationEmail(g: BookingGroupEmailData) {
   const rows: Row[] = [
     ["Palvelu", g.serviceName],
     [`Ajat (${count})`, groupLines(g)],
+    ["Tapaaminen", g.meetingMethod],
+    ["Tapaamisen ohjeet", g.meetingMethodDetails],
     ["Asiakas", g.name],
     ["Sähköposti", g.email],
     ["Puhelin", g.phone],
@@ -265,7 +309,7 @@ export function bookingIcs(b: BookingEmailData): string {
     `DTSTART:${icsDate(start)}`,
     `DTEND:${icsDate(end)}`,
     `SUMMARY:${icsEscape(`${b.serviceName} – ${site.name}`)}`,
-    `DESCRIPTION:${icsEscape(bookingTexts.cancellation)}`,
+    `DESCRIPTION:${icsEscape([bookingTexts.cancellation, b.meetingMethod ? `Tapaamistapa: ${b.meetingMethod}` : "", b.meetingMethodDetails ? `Tapaamisen ohjeet: ${b.meetingMethodDetails}` : ""].filter(Boolean).join("\n"))}`,
     "END:VEVENT",
     "END:VCALENDAR",
     "",

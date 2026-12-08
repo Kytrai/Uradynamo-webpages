@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { idempotencyKeySchema, emailSchema } from '@/lib/validation';
 import { bookingCancellationEmail, bookingCancellationNotificationEmail } from '@/lib/email/templates';
 import { ApiError, emailConfigured, first, OWNER_RECIPIENT, query, type CloudflareEnv } from './types';
-import { availabilityRange, bookableServices, createD1Booking, enqueueEntity, lookupBooking, publicBooking, unreleasedServices, type Settings } from './booking';
+import { availabilityRange, bookableServiceOptions, bookableServices, createD1Booking, enqueueEntity, lookupBooking, publicBooking, unreleasedServices, type Settings } from './booking';
 import { blockSeriesDetail, calendarRange, cancelRecurringBlock, cancelSeries, createAvailabilityBlock, createBookingGroup, createBookingSeries,
   createRecurringBlock, lookupBookingGroup, previewBlockSeries, previewBookingGroup, previewBookingSeries, seriesDetail, skipRecurringBlockDate } from './recurrence';
 import { getContact, listContacts } from './contact';
@@ -13,6 +13,8 @@ import { createContact } from './contact';
 import { loadContent, loadEmailContent, saveContent } from './content';
 import { deleteImage, mediaItem, uploadImage, type MediaRow } from './media';
 import { startVideo,putVideo,completeVideo,deleteVideo,listVideos,videoItem } from './videos';
+import { adminMeetingMethods, assignServiceMeetingMethods, saveMeetingMethod, type MeetingMethodInput } from './meeting-methods';
+import { cancelReminders } from './outbox';
 
 const json = (value: unknown,status = 200,headers: Record<string,string> = {}) => Response.json(value,{status,headers:{'Cache-Control':'no-store',...headers}});
 const uuid = (value: unknown) => { const result = idempotencyKeySchema.safeParse(value); if (!result.success) throw new ApiError('validation',422); return result.data; };
@@ -25,7 +27,7 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
     await first(env.DB,'SELECT id FROM booking_settings WHERE id = 1');
     return json({ok:true});
   }
-  if (path === '/api/booking/services' && get) return json({services:(await bookableServices(env.DB)).map(s => ({...s,duration:s.duration_minutes}))});
+  if (path === '/api/booking/services' && get) return json({services:(await bookableServiceOptions(env.DB)).map(s => ({...s,duration:s.duration_minutes}))});
   if (path === '/api/booking/availability' && get) {
     await rateLimit(env,request,'availability',120,1);
     const service = (await bookableServices(env.DB)).find(s => s.slug === url.searchParams.get('service'));
@@ -147,7 +149,8 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
   if (path === '/api/admin/bookings' && get) {
     const filter = url.searchParams.get('filter') ?? 'upcoming', search = (url.searchParams.get('search') ?? '').slice(0,120);
     const condition = filter === 'past' ? 'b.ends_at < ?' : filter === 'all' ? '? IS NOT NULL' : 'b.ends_at >= ?';
-    return json({bookings:await query(env.DB,`SELECT b.*,s.name AS service_name FROM bookings b JOIN services s ON s.id = b.service_id
+    return json({bookings:await query(env.DB,`SELECT b.*,s.name AS service_name,m.name AS meeting_method FROM bookings b
+      JOIN services s ON s.id = b.service_id LEFT JOIN meeting_methods m ON m.id = b.meeting_method_id
       WHERE ${condition} AND (b.customer_name LIKE ? OR b.customer_email LIKE ? OR b.public_reference LIKE ?) ORDER BY b.starts_at LIMIT 200`,
       Date.now(),`%${search}%`,`%${search}%`,`%${search}%`)});
   }
@@ -172,6 +175,7 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
       env.DB.prepare(`INSERT INTO email_outbox(id,event_type,entity_type,entity_id,recipient,payload,next_attempt_at,created_at)
         SELECT ?,'booking-cancellation-admin','booking',?,?,?,?,? WHERE changes() = 1`)
         .bind(crypto.randomUUID(),id,OWNER_RECIPIENT,JSON.stringify({...notification,replyTo:booking.customer_email}),now,now),
+      cancelReminders(env.DB,id),
     ]);
     if (!results[0].meta.changes) throw new ApiError('cannot_cancel',409);
     await enqueueEntity(env,id); return json({ok:true});
@@ -304,17 +308,38 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
   if (path === '/api/admin/services' && get) {
     // heldBack: switched on for booking, but a published service linking to it
     // is still "coming"/"hidden" on the site, so it cannot be booked yet.
-    const [rows,unreleased] = await Promise.all([query<{slug:string}>(env.DB,'SELECT * FROM services ORDER BY sort_order,name'),unreleasedServices(env.DB)]);
-    return json({services:rows.map(s => ({...s,heldBack:unreleased.has(s.slug)}))});
+    const [rows,unreleased,methods] = await Promise.all([query<{id:string;slug:string}>(env.DB,'SELECT * FROM services ORDER BY sort_order,name'),unreleasedServices(env.DB),adminMeetingMethods(env.DB)]);
+    return json({services:rows.map(s => ({...s,heldBack:unreleased.has(s.slug),
+      meetingMethodIds: methods.services.find(service => service.id === s.id)?.meetingMethodIds ?? []}))});
   }
   if (path === '/api/admin/services' && request.method === 'POST') {
     const body = await jsonBody(request);
-    const parsed = z.object({id:z.uuid(),name:z.string().min(1).max(120),description:z.string().max(1000),duration:z.number().int().min(5).max(480),active:z.boolean()}).parse(body);
+    const parsed = z.object({id:z.uuid(),name:z.string().min(1).max(120),description:z.string().max(1000),duration:z.number().int().min(5).max(480),active:z.boolean(),
+      meetingMethodIds:z.array(z.uuid()).min(1).max(20).optional()}).parse(body);
     await env.DB.batch([
       env.DB.prepare('UPDATE services SET name = ?,description = ?,duration_minutes = ?,active = ?,updated_at = ? WHERE id = ?')
         .bind(parsed.name,parsed.description,parsed.duration,parsed.active ? 1 : 0,Date.now(),parsed.id),
       env.DB.prepare('INSERT INTO audit_log(action,entity_id,actor,created_at) VALUES(?,?,?,?)').bind('service.updated',parsed.id,'owner',Date.now()),
-    ]); return json({ok:true});
+    ]);
+    if (parsed.meetingMethodIds) await assignServiceMeetingMethods(env,parsed.id,parsed.meetingMethodIds);
+    return json({ok:true});
+  }
+  if (path === '/api/admin/meeting-methods' && get) return json(await adminMeetingMethods(env.DB));
+  if (path === '/api/admin/meeting-methods' && request.method === 'POST') {
+    const body = z.object({
+      id:z.uuid().optional(), name:z.string().trim().min(1).max(80),
+      kind:z.enum(['phone','whatsapp','video','in_person','other']),
+      active:z.boolean(), sortOrder:z.number().int().min(0).max(10000),
+      details:z.string().trim().max(600), location:z.string().trim().max(200),
+      link:z.string().trim().max(500).refine(v => v === '' || /^https:\/\/[^\s<>"]+$/.test(v), 'Anna linkki muodossa https://…'),
+      caller:z.enum(['us','customer']),
+    }).parse(await jsonBody(request)) satisfies MeetingMethodInput;
+    return json(await saveMeetingMethod(env,body),201);
+  }
+  const meetingMethodServices = /^\/api\/admin\/meeting-methods\/([^/]+)\/services$/.exec(path);
+  if (meetingMethodServices && request.method === 'POST') {
+    const body = z.object({ meetingMethodIds: z.array(z.uuid()).min(1).max(20) }).parse(await jsonBody(request));
+    return json(await assignServiceMeetingMethods(env,uuid(meetingMethodServices[1]),body.meetingMethodIds));
   }
   if (path === '/api/admin/settings' && get) return json(await first(env.DB,'SELECT * FROM booking_settings WHERE id = 1'));
   if (path === '/api/admin/settings' && request.method === 'POST') {

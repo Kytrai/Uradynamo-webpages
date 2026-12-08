@@ -8,6 +8,7 @@ import type { ContentOf, Fields } from "./fields";
  * applies to messages sent after publishing.
  */
 const placeholders = "Paikkamerkit: {nimi} = asiakkaan nimi";
+const meetingPlaceholders = "Paikkamerkit: {nimi} = asiakkaan nimi, {tapa} = valittu tapaamistapa, {tapaohjeet} = tapaamisen ohjeet.";
 
 export const emailFields = {
   confirmation: {
@@ -22,11 +23,11 @@ export const emailFields = {
         max: 60,
       },
       title: { type: "text", label: "Otsikko", max: 100 },
-      intro: { type: "textarea", label: "Tervehdys (yksi aika)", help: `${placeholders}.`, max: 300, rows: 2 },
+      intro: { type: "textarea", label: "Tervehdys (yksi aika)", help: meetingPlaceholders, max: 300, rows: 2 },
       groupIntro: {
         type: "textarea",
         label: "Tervehdys (useampi aika kerralla)",
-        help: `${placeholders}, {aikoja} = varattujen aikojen määrä.`,
+        help: `${meetingPlaceholders} {aikoja} = varattujen aikojen määrä.`,
         max: 300,
         rows: 2,
       },
@@ -50,6 +51,32 @@ export const emailFields = {
       },
     },
   },
+  reminder: {
+    type: "group",
+    label: "Muistutusviesti",
+    help: "Lähtee asiakkaalle noin vuorokautta ennen varausta. Viestissä ovat aina myös palvelu, aika ja valittu tapaamistapa.",
+    fields: {
+      subject: { type: "text", label: "Aiheen alku", help: "Perään tulee palvelu ja aika.", max: 60 },
+      title: { type: "text", label: "Otsikko", max: 100 },
+      intro: { type: "textarea", label: "Tervehdys", help: meetingPlaceholders, max: 300, rows: 2 },
+      closing: {
+        type: "textarea",
+        label: "Lopetus",
+        help: "Paikkamerkit: {ajanvaraus} = ajanvaraussivun osoite.",
+        max: 400,
+        rows: 2,
+      },
+    },
+  },
+  meeting: {
+    type: "group",
+    label: "Tapaamistapa viesteissä",
+    help: "Nämä otsikot näkyvät varausvahvistuksessa, muistutuksessa ja ylläpidon ilmoituksessa valitun tapaamistavan yläpuolella.",
+    fields: {
+      label: { type: "text", label: "Tapaamistavan otsikko", max: 60 },
+      detailsLabel: { type: "text", label: "Ohjeiden otsikko", max: 60 },
+    },
+  },
 } as const satisfies Fields;
 
 export type EmailContent = ContentOf<typeof emailFields>;
@@ -68,16 +95,40 @@ export const emailDefaults: EmailContent = {
     intro: "Hei {nimi}, alla oleva varaus on peruttu.",
     closing: "Voit varata uuden ajan osoitteessa {ajanvaraus} tai ottaa yhteyttä: {yhteystiedot}",
   },
+  reminder: {
+    subject: "Muistutus tulevasta ajastasi",
+    title: "Tapaamisesi on tulossa",
+    intro: "Hei {nimi}, muistutus tulevasta ajastasi. Tässä tapaamisen tiedot.",
+    closing: "Voit muuttaa tai perua varauksen ottamalla meihin yhteyttä. Ajanvaraus: {ajanvaraus}",
+  },
+  meeting: {
+    label: "Tapaamistapa",
+    detailsLabel: "Tapaamisen ohjeet",
+  },
 };
 
 /** Empty or missing texts use the defaults; required texts can never go blank. */
-export function emailTexts(c: { confirmation?: Partial<EmailContent["confirmation"]>; cancellation?: Partial<EmailContent["cancellation"]> } | undefined): EmailContent {
+export function emailTexts(
+  c:
+    | {
+        confirmation?: Partial<EmailContent["confirmation"]>;
+        cancellation?: Partial<EmailContent["cancellation"]>;
+        reminder?: Partial<EmailContent["reminder"]>;
+        meeting?: Partial<EmailContent["meeting"]>;
+      }
+    | undefined,
+): EmailContent {
   const pick = <G extends keyof EmailContent>(group: G): EmailContent[G] => {
     const d = emailDefaults[group] as Record<string, string>;
     const v = (c?.[group] ?? {}) as Record<string, string | undefined>;
     return Object.fromEntries(Object.keys(d).map((k) => [k, v[k]?.trim() || d[k]])) as EmailContent[G];
   };
-  return { confirmation: pick("confirmation"), cancellation: pick("cancellation") };
+  return {
+    confirmation: pick("confirmation"),
+    cancellation: pick("cancellation"),
+    reminder: pick("reminder"),
+    meeting: pick("meeting"),
+  };
 }
 
 /** Replaces {name} placeholders; unknown ones are left as typed. */

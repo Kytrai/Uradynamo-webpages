@@ -8,20 +8,23 @@ import { Field } from "@/components/ui/Field";
 import type { BookingFlowTexts } from "@/lib/cms/booking-page";
 import { addDays, addMinutesToTime, formatDateFi, formatDayShortFi, formatTimeFi, isoWeekday, toMinutes } from "@/lib/booking/time";
 import { bookingSchema, fieldErrors, MAX_GROUP_SLOTS } from "@/lib/validation";
+import { meetingInstructions, needsPhone, type MeetingMethodOption } from "@/lib/booking/meeting";
 
 export type BookingServiceOption = {
   slug: string;
   name: string;
   description: string;
   duration: number;
+  /** Meeting methods the customer may choose; one is picked automatically. */
+  methods?: MeetingMethodOption[];
 };
 
 type Day = { date: string; slots: string[] };
 type Details = { name: string; email: string; phone: string; notes: string };
-type Confirmed = { id: string; service: string; date: string; startTime: string; endTime: string };
+type Confirmed = { id: string; service: string; date: string; startTime: string; endTime: string; meetingMethod?: string | null };
 type Pending = { key: string; service: string; date?: string; time?: string; kind?: "group" };
 type Slot = { date: string; time: string };
-type ConfirmedGroup = { groupId: string; service: string; occurrences: { date: string; startTime: string; endTime: string }[] };
+type ConfirmedGroup = { groupId: string; service: string; occurrences: { date: string; startTime: string; endTime: string }[]; meetingMethod?: string | null };
 
 const STEP_TITLES = [
   "Valitse palvelu",
@@ -69,8 +72,9 @@ const bySlot = (a: Slot, b: Slot) => (slotKey(a) < slotKey(b) ? -1 : 1);
 const MAX_SLOTS_TEXT = `Voit valita enintään ${MAX_GROUP_SLOTS} aikaa kerralla.`;
 
 type RejectedData = {
-  error?: string; message?: string; fields?: Record<string, string>;
-  details?: { conflicts?: { date: string; time: string; reason: string }[] };
+  error?: string; message?: string;
+  /** Server-side field errors travel in details (see ApiError in api.ts). */
+  details?: { fields?: Record<string, string>; conflicts?: { date: string; time: string; reason: string }[] };
 };
 type SubmitOutcome<T> =
   | { kind: "confirmed"; result: T }
@@ -181,6 +185,12 @@ export function BookingFlow({
   const [month, setMonth] = useState<string | null>(null);
   const [checkingSlot, setCheckingSlot] = useState<string | null>(null);
   const [details, setDetails] = useState<Details>({ name: "", email: "", phone: "", notes: "" });
+  const [meetingMethodId, setMeetingMethodId] = useState<string | null>(
+    () => {
+      const initial = services.find((s) => s.slug === initialService);
+      return initial?.methods?.length === 1 ? initial.methods[0].id : null;
+    },
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -286,6 +296,9 @@ export function BookingFlow({
     setTime(null);
     setMonth(null);
     setNotice(null);
+    // A service with exactly one method shows it as information; several
+    // require an explicit choice on the details step.
+    setMeetingMethodId(s.methods?.length === 1 ? s.methods[0].id : null);
     // Times belong to one service: a new service starts a fresh selection.
     setSelected([]);
     setConflicts([]);
@@ -321,6 +334,10 @@ export function BookingFlow({
   }
 
   const day = days?.find((d) => d.date === date) ?? null;
+  const methods = service?.methods ?? [];
+  const chosenMethod = methods.find((m) => m.id === meetingMethodId) ?? null;
+  const chosenInstructions = chosenMethod ? meetingInstructions(chosenMethod, details.phone || undefined) : "";
+  const phoneRequired = Boolean(chosenMethod && needsPhone(chosenMethod.kind));
   const isGroup = multi && selected.length >= 2;
   const conflictKeys = new Set(conflicts.map(slotKey));
   const selectedKeys = new Set(selected.map(slotKey));
@@ -432,12 +449,15 @@ export function BookingFlow({
   function submitDetails(e: React.FormEvent) {
     e.preventDefault();
     const probe = isGroup ? selected[0] : { date, time };
-    const parsed = bookingSchema.safeParse({ service: service?.slug, date: probe.date, time: probe.time, ...details });
-    if (!parsed.success) {
-      const errs = fieldErrors(parsed.error);
+    const parsed = bookingSchema.safeParse({ service: service?.slug, date: probe.date, time: probe.time, ...details, meetingMethodId: meetingMethodId ?? undefined });
+    const errs = parsed.success ? {} : fieldErrors(parsed.error);
+    if (methods.length > 1 && !meetingMethodId) errs.meetingMethodId = "Valitse tapaamistapa.";
+    if (phoneRequired && !details.phone.trim()) errs.phone = "Lisää puhelinnumero, jotta voimme sopia tapaamisen.";
+    if (!parsed.success || Object.keys(errs).length) {
       setErrors(errs);
-      const first = ["name", "email", "phone", "notes"].find((k) => errs[k]);
-      if (first) document.getElementById(`booking-${first}`)?.focus();
+      const first = ["meetingMethodId", "name", "email", "phone", "notes"].find((k) => errs[k]);
+      const id = first === "meetingMethodId" ? "booking-meeting-method-0" : first ? `booking-${first}` : undefined;
+      if (id) document.getElementById(id)?.focus();
       return;
     }
     setErrors({});
@@ -472,6 +492,7 @@ export function BookingFlow({
       date,
       time,
       ...details,
+      meetingMethodId: meetingMethodId ?? undefined,
       website: honeypot,
       elapsedMs: elapsedSince(startedAt.current),
     }, (data) => data.booking as Confirmed);
@@ -511,8 +532,8 @@ export function BookingFlow({
       await goBackToTimes(data.error === "slot_taken" ? texts.slotTaken : texts.slotNotOpen);
       return;
     }
-    if (status === 422 && data.fields) {
-      setErrors(data.fields);
+    if (status === 422 && data.details?.fields) {
+      setErrors(data.details.fields);
       idempotencyKey.current = null;
       setStep(3);
       return;
@@ -559,6 +580,7 @@ export function BookingFlow({
       service: service.slug,
       slots,
       ...details,
+      meetingMethodId: meetingMethodId ?? undefined,
       website: honeypot,
       elapsedMs: elapsedSince(startedAt.current),
     }, (data) => data as unknown as ConfirmedGroup);
@@ -597,8 +619,8 @@ export function BookingFlow({
       await backToSelection(reported.length ? reported : slots);
       return;
     }
-    if (status === 422 && data.fields) {
-      setErrors(data.fields);
+    if (status === 422 && data.details?.fields) {
+      setErrors(data.details.fields);
       idempotencyKey.current = null;
       setStep(3);
       return;
@@ -841,6 +863,53 @@ export function BookingFlow({
 
           {step === 3 && (
             <form noValidate onSubmit={submitDetails} className="mt-6 grid gap-6">
+              {methods.length > 1 && (
+                <fieldset className="min-w-0" aria-describedby={errors.meetingMethodId ? "booking-method-error" : undefined}>
+                  <legend className="text-[0.95rem] font-medium">
+                    Tapaamistapa <span className="font-normal text-ink-soft">(valitse yksi)</span>
+                  </legend>
+                  <p className="mt-1 text-sm text-ink-soft">Miten haluat pitää tapaamisen?</p>
+                  <ul className="mt-3 grid gap-2">
+                    {methods.map((m, i) => (
+                      <li key={m.id}>
+                        <label
+                          className={`flex cursor-pointer items-start gap-3 rounded-2xl border-2 px-4 py-3 transition-colors ${meetingMethodId === m.id ? "border-pine bg-pine-soft" : "border-ink/15 hover:border-pine/60"}`}
+                        >
+                          <input
+                            id={`booking-meeting-method-${i}`}
+                            type="radio"
+                            name="booking-meeting-method"
+                            value={m.id}
+                            checked={meetingMethodId === m.id}
+                            onChange={() => {
+                              setMeetingMethodId(m.id);
+                              setErrors((prev) => ({ ...prev, meetingMethodId: "", phone: "" }));
+                            }}
+                            className="mt-1 h-5 w-5 shrink-0 accent-pine"
+                          />
+                          <span className="min-w-0">
+                            <span className="block font-medium">{m.name}</span>
+                            {m.instructions && (
+                              <span className="mt-0.5 block whitespace-pre-wrap text-sm text-ink-soft">{m.instructions}</span>
+                            )}
+                          </span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                  {errors.meetingMethodId && (
+                    <p id="booking-method-error" className="mt-2 text-sm text-error">{errors.meetingMethodId}</p>
+                  )}
+                </fieldset>
+              )}
+              {methods.length === 1 && (
+                <div className="rounded-2xl bg-pine-soft px-5 py-4 text-pine-deep">
+                  <p className="font-medium">Tapaamistapa: {methods[0].name}</p>
+                  {methods[0].instructions && (
+                    <p className="mt-1 whitespace-pre-wrap text-sm">{methods[0].instructions}</p>
+                  )}
+                </div>
+              )}
               <Field
                 id="booking-name"
                 label="Nimi"
@@ -866,10 +935,12 @@ export function BookingFlow({
                 id="booking-phone"
                 label="Puhelin"
                 type="tel"
+                required={phoneRequired}
                 autoComplete="tel"
                 inputMode="tel"
                 value={details.phone}
                 error={errors.phone}
+                hint={phoneRequired ? "Tarvitsemme numeron, jotta voimme sopia puhelun tai WhatsApp-yhteyden." : undefined}
                 onChange={(v) => setDetails((d) => ({ ...d, phone: v }))}
               />
               <Field
@@ -911,6 +982,8 @@ export function BookingFlow({
                     <Row label="Aika" value={`${formatDateFi(date)} klo ${formatTimeFi(time)}`} />
                   </>
                 )}
+                {chosenMethod && <Row label="Tapaamistapa" value={chosenMethod.name} />}
+                {chosenInstructions && <Row label="Tapaamisen ohjeet" value={chosenInstructions} />}
                 <Row label="Nimi" value={details.name} />
                 <Row label="Sähköposti" value={details.email} />
                 {details.phone && <Row label="Puhelin" value={details.phone} />}
@@ -978,6 +1051,8 @@ export function BookingFlow({
                     .map((o) => `${formatDayShortFi(o.date)} klo ${formatTimeFi(o.startTime)}–${formatTimeFi(o.endTime)}`)
                     .join("\n")}
                 />
+                {chosenMethod && <Row label="Tapaamistapa" value={chosenMethod.name} />}
+                {chosenInstructions && <Row label="Tapaamisen ohjeet" value={chosenInstructions} />}
               </dl>
               <p className="mt-6 text-ink-soft">{texts.cancellation}</p>
               <Link href="/" className={buttonClass("secondary", "mt-8")}>
@@ -1004,6 +1079,9 @@ export function BookingFlow({
                   label="Aika"
                   value={`${formatDateFi(confirmed.date)} klo ${formatTimeFi(confirmed.startTime)}–${formatTimeFi(confirmed.endTime)}`}
                 />
+                {confirmed.meetingMethod && <Row label="Tapaamistapa" value={confirmed.meetingMethod} />}
+                {chosenMethod && !confirmed.meetingMethod && <Row label="Tapaamistapa" value={chosenMethod.name} />}
+                {chosenInstructions && <Row label="Tapaamisen ohjeet" value={chosenInstructions} />}
               </dl>
               <p className="mt-6 text-ink-soft">{texts.cancellation}</p>
               <Link href="/" className={buttonClass("secondary", "mt-8")}>
