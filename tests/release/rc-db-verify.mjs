@@ -236,10 +236,11 @@ for (const t of TABLES) {
     continue;
   }
   if (t === 'booking_settings' && canonical.includes('0006_upcoming_services.sql')) {
-    // Each service update bumps the availability revision: once in 0006 and
-    // once in 0007.
+    // services_update (0001) fires once per changed service row: 0006 closes
+    // uraohjaus, and 0007's single UPDATE touches three rows (tutustumiskeskustelu,
+    // uraohjaus, opinto-ohjaus). 0008 changes no services.
     check('0006 and 0007 invalidate in-flight availability', JSON.stringify(after[t]) === JSON.stringify(
-      before[t].map(row => ({ ...row, revision: row.revision + 2 }))));
+      before[t].map(row => ({ ...row, revision: row.revision + 4 }))));
     continue;
   }
   const a = JSON.stringify(after[t].map(strip)), b = JSON.stringify(before[t]);
