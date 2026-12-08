@@ -39,17 +39,20 @@ export function Hero({ hero, image }: { hero: HomeContent["hero"]; image: SiteIm
             </p>
           )}
         </div>
-        <div className="relative lg:col-span-5">
-          <Crescent className="pointer-events-none absolute -right-10 -top-8 w-[78%] max-w-[26rem] sm:-right-14 lg:-right-16 lg:-top-12 lg:w-[88%]" />
-          <Photo
-            image={image}
-            sizes="(min-width: 1024px) 40vw, 100vw"
-            priority
-            className="relative aspect-[3/2] rounded-t-[12rem] rounded-b-[1.75rem] sm:aspect-[16/11] lg:aspect-[4/5]"
-          />
-          {/* Full round logo as a large medallion over the photo's corner. */}
-          <div className="animate-rise absolute -bottom-8 -left-2 [animation-delay:200ms] sm:-bottom-10 sm:-left-6 lg:-bottom-12 lg:-left-16">
-            <LogoSeal decorative compact motto={hero.eyebrow} className="w-40 sm:w-52 lg:w-60 xl:w-64" />
+        <div className="lg:col-span-5">
+          <div className="relative">
+            <Crescent className="pointer-events-none absolute -right-10 -top-8 w-[78%] max-w-[26rem] sm:-right-14 lg:-right-16 lg:-top-12 lg:w-[88%]" />
+            <Photo
+              image={image}
+              sizes="(min-width: 1024px) 40vw, 100vw"
+              priority
+              className="relative aspect-[3/2] rounded-t-[12rem] rounded-b-[1.75rem] sm:aspect-[16/11] lg:aspect-[4/5]"
+            />
+          </div>
+          {/* Full round logo in its own space below the photo, so it never
+              covers the image. */}
+          <div className="animate-rise mt-5 flex justify-end [animation-delay:200ms] sm:mt-6">
+            <LogoSeal decorative compact motto={hero.eyebrow} className="w-32 sm:w-36 lg:w-36 xl:w-40" />
           </div>
         </div>
       </div>
