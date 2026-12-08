@@ -1,5 +1,5 @@
 import { Crescent } from "@/components/brand/Crescent";
-import { LogoSeal, Tagline } from "@/components/layout/Logo";
+import { Tagline } from "@/components/layout/Logo";
 import { Photo } from "@/components/ui/Photo";
 import { ButtonLink } from "@/components/ui/ButtonLink";
 import type { SiteImage } from "@/content/images";
@@ -48,11 +48,6 @@ export function Hero({ hero, image }: { hero: HomeContent["hero"]; image: SiteIm
               priority
               className="relative aspect-[3/2] rounded-t-[12rem] rounded-b-[1.75rem] sm:aspect-[16/11] lg:aspect-[4/5]"
             />
-          </div>
-          {/* Full round logo in its own space below the photo, so it never
-              covers the image. */}
-          <div className="animate-rise mt-5 flex justify-end [animation-delay:200ms] sm:mt-6">
-            <LogoSeal decorative compact motto={hero.eyebrow} className="w-32 sm:w-36 lg:w-36 xl:w-40" />
           </div>
         </div>
       </div>
