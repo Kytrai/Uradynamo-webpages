@@ -10,6 +10,7 @@ import { availableTimes, enqueueEntity, outboxStatement, requireBookableService,
 import { addLocalDays, localInstant, localParts, TIMEZONE, weekday } from './time';
 import { meetingInstructions } from '@/lib/booking/meeting';
 import { resolveMeetingMethod } from './meeting-methods';
+import { cancelReminders } from './outbox';
 
 /** Hard caps: a D1 batch is one atomic transaction, so series must fit in it. */
 export const MAX_SERIES_OCCURRENCES = 40;
@@ -272,12 +273,15 @@ async function createBookingSeriesAttempt(
     }));
   }
   const lines = created.map(o => `${o.date} klo ${o.startTime}–${o.endTime}`);
-  const customer = summaryEmail('series', service.name, lines, input.name, env.APP_BASE_URL,
-    meetingMethod ? { name: meetingMethod.name, details: meetingInstructions(meetingMethod, input.phone) } : undefined);
+  const meeting = meetingMethod ? { name: meetingMethod.name, details: meetingInstructions(meetingMethod, input.phone) } : undefined;
+  const ownerMeeting = meeting
+    ? `<p>Tapaamistapa: ${escapeHtml(meeting.name)}${meeting.details ? `<br>Tapaamisen ohjeet: ${escapeHtml(meeting.details)}` : ''}</p>`
+    : '';
+  const customer = summaryEmail('series', service.name, lines, input.name, env.APP_BASE_URL, meeting);
   const owner: typeof customer & { replyTo?: string } = {
     subject: `Uusi sarjavaraus: ${service.name} (${created.length} kertaa) – ${input.name}`,
-    text: `Sarjavaraus (${service.name}) asiakkaalle ${input.name} <${input.email}>:\n\n${lines.join('\n')}`,
-    html: `<p>Sarjavaraus (${escapeHtml(service.name)}) asiakkaalle ${escapeHtml(input.name)}.</p><ul>${lines.map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`,
+    text: `Sarjavaraus (${service.name}) asiakkaalle ${input.name} <${input.email}>:\n\n${lines.join('\n')}${meeting ? `\n\nTapaamistapa: ${meeting.name}${meeting.details ? `\nTapaamisen ohjeet: ${meeting.details}` : ''}` : ''}`,
+    html: `<p>Sarjavaraus (${escapeHtml(service.name)}) asiakkaalle ${escapeHtml(input.name)}.</p><ul>${lines.map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ul>${ownerMeeting}`,
   };
   statements.push(
     outboxStatement(env.DB, 'booking-series-confirmation', 'booking_series', seriesId, input.email, { ...customer, replyTo: env.EMAIL_REPLY_TO }, now),
@@ -497,9 +501,13 @@ export async function cancelSeries(
   }
 
   const statements: ReturnType<D1Database['prepare']>[] = [];
+  const updateIndexes: number[] = [];
   for (const t of targets) {
+    updateIndexes.push(statements.length);
     statements.push(env.DB.prepare(`UPDATE bookings SET status = 'cancelled',cancelled_at = ?,updated_at = ?
       WHERE id = ? AND status = 'confirmed' AND starts_at > ?`).bind(now, now, t.id, now));
+    // A reminder already queued for this appointment must not be sent.
+    statements.push(cancelReminders(env.DB, t.id));
     statements.push(env.DB.prepare(`INSERT OR IGNORE INTO booking_series_exceptions(id,series_id,exception_date,action,booking_id,reason,created_at)
       VALUES(?,?,?,?,?,?,?)`).bind(crypto.randomUUID(), seriesId, t.booking_date, 'cancelled', t.id, reason ?? '', now));
   }
@@ -543,9 +551,10 @@ export async function cancelSeries(
     env.DB.prepare('INSERT INTO audit_log(action,entity_id,actor,created_at) VALUES(?,?,?,?)').bind(`booking_series.cancelled:${mode}`, seriesId, actor, now),
   );
   const results = await env.DB.batch(statements);
-  // Statements alternate UPDATE bookings / INSERT exception; sum the UPDATEs.
+  // Sum the UPDATE statements; they are no longer at a fixed stride because
+  // each target also deletes a queued reminder.
   let changed = 0;
-  for (let i = 0; i < targets.length * 2; i += 2) {
+  for (const i of updateIndexes) {
     changed += (results[i].meta as unknown as { changes: number }).changes ?? 0;
   }
   if (!changed) throw new ApiError('cannot_cancel', 409);

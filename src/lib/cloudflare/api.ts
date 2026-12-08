@@ -14,6 +14,7 @@ import { loadContent, loadEmailContent, saveContent } from './content';
 import { deleteImage, mediaItem, uploadImage, type MediaRow } from './media';
 import { startVideo,putVideo,completeVideo,deleteVideo,listVideos,videoItem } from './videos';
 import { adminMeetingMethods, assignServiceMeetingMethods, saveMeetingMethod, type MeetingMethodInput } from './meeting-methods';
+import { cancelReminders } from './outbox';
 
 const json = (value: unknown,status = 200,headers: Record<string,string> = {}) => Response.json(value,{status,headers:{'Cache-Control':'no-store',...headers}});
 const uuid = (value: unknown) => { const result = idempotencyKeySchema.safeParse(value); if (!result.success) throw new ApiError('validation',422); return result.data; };
@@ -174,6 +175,7 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
       env.DB.prepare(`INSERT INTO email_outbox(id,event_type,entity_type,entity_id,recipient,payload,next_attempt_at,created_at)
         SELECT ?,'booking-cancellation-admin','booking',?,?,?,?,? WHERE changes() = 1`)
         .bind(crypto.randomUUID(),id,OWNER_RECIPIENT,JSON.stringify({...notification,replyTo:booking.customer_email}),now,now),
+      cancelReminders(env.DB,id),
     ]);
     if (!results[0].meta.changes) throw new ApiError('cannot_cancel',409);
     await enqueueEntity(env,id); return json({ok:true});

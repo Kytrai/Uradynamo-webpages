@@ -109,6 +109,16 @@ export async function scheduleReminders(env: CloudflareEnv, now = Date.now()) {
   return rows.length;
 }
 
+/**
+ * Drop a reminder that has not been delivered yet, e.g. when the booking is
+ * cancelled: a customer must never get "your appointment is coming" after
+ * cancelling it. Reminders already sent are left untouched.
+ */
+export const cancelReminders = (db: D1Database, bookingId: string) =>
+  db.prepare(`DELETE FROM email_outbox
+    WHERE event_type = 'booking-reminder' AND entity_id = ? AND status IN ('pending','failed')`)
+    .bind(bookingId);
+
 export async function recoverOutbox(env: CloudflareEnv, now = Date.now()) {
   const jobs = !emailConfigured(env) ? [] : await query<{ id: string }>(env.DB, `SELECT id FROM email_outbox
     WHERE (status = 'pending' AND next_attempt_at <= ?) OR (status = 'sending' AND lease_until <= ?)

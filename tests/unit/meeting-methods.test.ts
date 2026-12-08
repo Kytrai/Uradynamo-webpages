@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bookableServiceOptions, createD1Booking } from '@/lib/cloudflare/booking';
+import { cancelSeries, createBookingSeries } from '@/lib/cloudflare/recurrence';
 import { meetingInstructions } from '@/lib/booking/meeting';
 import {
   adminMeetingMethods, assignServiceMeetingMethods, methodsForService, saveMeetingMethod,
@@ -31,7 +32,8 @@ beforeAll(async () => {
 afterAll(async () => { await mf?.dispose(); });
 
 beforeEach(async () => {
-  await env.DB.batch(['email_outbox', 'booking_slot_locks', 'bookings', 'availability_rules', 'availability_exceptions']
+  await env.DB.batch(['email_outbox', 'booking_slot_locks', 'booking_series_exceptions', 'bookings', 'booking_series',
+    'availability_rules', 'availability_exceptions']
     .map(t => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.prepare('UPDATE booking_settings SET min_notice_minutes = 0, max_days_ahead = 60 WHERE id = 1').run();
   for (let day = 1; day <= 7; day++) {
@@ -104,6 +106,19 @@ describe('meeting methods', () => {
       "SELECT payload FROM email_outbox WHERE event_type = 'booking-reminder' AND entity_id = ?", booking.booking.id);
     expect(reminder?.payload).toContain('Tapaamisesi on tulossa');
     expect(reminder?.payload).toContain('Soitan sinulle puhelimitse numeroon 040 123 4567');
+  });
+
+  it('drops a queued reminder when the appointment is cancelled', async () => {
+    const inPerson = await method('Paikan päällä');
+    const series = await createBookingSeries(env, {
+      service: 'fysioterapia', ...customer, startDate: '2026-10-07', time: '09:00',
+      intervalWeeks: 1, weekdays: [3], occurrences: 2, meetingMethodId: inPerson!.id,
+    }, crypto.randomUUID(), 'admin', now);
+    expect(await scheduleReminders(env, now)).toBe(1);
+    await cancelSeries(env, series.seriesId, { mode: 'all', date: '2026-10-07' }, 'owner', now);
+    const left = await first<{ n: number }>(env.DB,
+      "SELECT count(*) AS n FROM email_outbox WHERE event_type = 'booking-reminder'");
+    expect(left?.n).toBe(0);
   });
 });
 
