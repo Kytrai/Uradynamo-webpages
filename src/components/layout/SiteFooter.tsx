@@ -13,11 +13,11 @@ export function SiteFooter({ settings, nav }: { settings: SettingsContent; nav: 
   return (
     <footer className="border-t border-line bg-paper-deep">
       <div className="container-site grid gap-12 py-16 md:grid-cols-3 md:py-20 lg:grid-cols-12">
-        <div className="flex flex-col items-start md:col-span-3 lg:col-span-5">
+        <div className="flex flex-col items-center md:col-span-3 md:items-start lg:col-span-5">
           <LogoSeal
             motto={settings.brand.motto}
             signature={settings.brand.signature}
-            className="w-72 sm:w-80"
+            className="w-[14.4rem] sm:w-64 md:w-80"
           />
         </div>
 
