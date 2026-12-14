@@ -19,7 +19,9 @@ type Rule = {id:string;weekday:number;start_time:string;end_time:string};
 type Exception = {id:string;date:string;kind:string;start_time:string|null;end_time:string|null;reason:string};
 type Job = {id:string;event_type:string;status:string;attempts:number;last_error:string|null};
 type Revision = {id:number;action:string;value:string;created_at:number};
+type Holiday = {id:string;name:string;enabled:number;builtin:number;recurring:number;date:string|null;nextDate:string|null};
 const fmt = (instant:number) => new Intl.DateTimeFormat('fi-FI',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Helsinki'}).format(instant);
+const fmtDate = (date:string) => new Intl.DateTimeFormat('fi-FI',{dateStyle:'medium',timeZone:'Europe/Helsinki'}).format(new Date(`${date}T12:00:00Z`));
 const btn = buttonClass('secondary','disabled:opacity-50');
 const weekdays = ['Maanantai','Tiistai','Keskiviikko','Torstai','Perjantai','Lauantai','Sunnuntai'];
 const builtinImageOptions = Object.entries(images as Record<string,SiteImage>).map(([key,image]) => ({ref:`builtin:${key}`,url:image.src,alt:image.alt,label:`Oletuskuva: ${image.alt}`}));
@@ -33,6 +35,7 @@ export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string
   const [meetingMethods,setMeetingMethods] = useState<MeetingMethod[]>([]), [methodServices,setMethodServices] = useState<MethodService[]>([]);
   const [videos,setVideos] = useState<UploadedVideo[]>([]);
   const [rules,setRules] = useState<Rule[]>([]), [exceptions,setExceptions] = useState<Exception[]>([]), [jobs,setJobs] = useState<Job[]>([]);
+  const [holidays,setHolidays] = useState<Holiday[]>([]);
   const [content,setContent] = useState<Record<string,unknown>>({}), [version,setVersion] = useState(0), [revisions,setRevisions] = useState<Revision[]>([]);
   const [settings,setSettings] = useState({step:30,notice:720,horizon:60});
   const [clock,setClock] = useState(() => Date.now());
@@ -63,6 +66,7 @@ export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string
       setRevisions(history.revisions);
     }
     if (section === 'availability') { const value = await adminApi<{rules:Rule[];exceptions:Exception[]}>('/api/admin/availability'); setRules(value.rules); setExceptions(value.exceptions); }
+    if (section === 'holidays') setHolidays((await adminApi<{holidays:Holiday[]}>('/api/admin/holidays')).holidays);
     if (section === 'services') setServices((await adminApi<{services:Service[]}>('/api/admin/services')).services);
     if (section === 'services' || section === 'bookings' || section === 'meeting-methods') {
       const value = await adminApi<{methods:MeetingMethod[];services:MethodService[]}>('/api/admin/meeting-methods');
@@ -92,7 +96,7 @@ export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string
     }}>Yritä uudelleen</button>}
   </div>;
   return <div className="space-y-6">
-    <PageHeader title={({overview:'Yleiskatsaus',bookings:'Varaukset',content:'Sisältö',media:'Kuvat',availability:'Aukioloajat ja poikkeukset',services:'Palvelut',settings:'Ajanvarauksen säännöt',videos:'Videot','meeting-methods':'Tapaamistavat'} as Record<string,string>)[section] ?? 'Ylläpito'} />
+    <PageHeader title={({overview:'Yleiskatsaus',bookings:'Varaukset',content:'Sisältö',media:'Kuvat',availability:'Aukioloajat ja poikkeukset',holidays:'Juhlapyhät ja suljetut päivät',services:'Palvelut',settings:'Ajanvarauksen säännöt',videos:'Videot','meeting-methods':'Tapaamistavat'} as Record<string,string>)[section] ?? 'Ylläpito'} />
     {status && <p role="status" className="break-words rounded-xl bg-paper-deep p-4">{status}</p>}
     {section === 'overview' && <><Card title="Tulevat varaukset"><p>{bookings.filter(b => b.status === 'confirmed').length} tulevaa varausta.</p><Link href="/admin/varaukset" className="underline">Avaa varaukset</Link></Card>
       <Card title="Sähköpostit"><p>Varaukset pysyvät voimassa myös lähetyshäiriön aikana. Odottavia viestejä yritetään lähettää uudelleen automaattisesti.</p><ul>{jobs.filter(j => j.status !== 'sent').map(j => <li key={j.id} className="break-words py-2">{emailLabels[j.event_type] ?? 'Sähköposti'}: {deliveryLabels[j.status] ?? 'Tarkista lähetys'} · {j.attempts} yritystä</li>)}</ul></Card>
@@ -171,6 +175,36 @@ export function CloudflareAdmin({section = 'overview',pageKey}: {section?:string
         <label>Päivä<input name="date" type="date" required className={inputClass} /></label><select aria-label="Poikkeuspäivän tyyppi" name="kind" className={inputClass}><option value="closed">Suljettu</option><option value="open">Lisää aukioloaika</option></select><label><input type="checkbox" name="wholeDay" /> Sulje koko päivä</label>
         <label>Alkamisaika<input name="start" type="time" className={inputClass} /></label><label>Päättymisaika<input name="end" type="time" className={inputClass} /></label><label>Selite<input name="reason" maxLength={200} className={inputClass} /></label><button disabled={busy} className={btn}>Lisää poikkeus</button></form>
     </Card></>}
+    {section === 'holidays' && <>
+      <Card title="Juhlapyhät">
+        <p className="mb-5">Valitut juhlapyhät eivät ole asiakkaiden varattavissa. Muutokset tulevat voimaan heti eivätkä muuta jo tehtyjä varauksia. Voit avata varauksen yksittäiselle juhlapyhälle poistamalla sen valinnan.</p>
+        <div className="mb-5 flex flex-wrap gap-3">
+          <button disabled={busy} className={btn} onClick={() => void run(() => adminApi('/api/admin/holidays',{action:'toggle-all',enabled:true}),'Kaikki juhlapyhät otettu käyttöön.')}>Ota kaikki käyttöön</button>
+          <button disabled={busy} className={btn} onClick={() => void run(() => adminApi('/api/admin/holidays',{action:'toggle-all',enabled:false}),'Kaikki juhlapyhät poistettu käytöstä.')}>Poista kaikki käytöstä</button>
+        </div>
+        <ul className="divide-y divide-line">
+          {holidays.filter(h => h.builtin).map(h => <li key={h.id} className="min-w-0 py-3">
+            <label className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-2"><input type="checkbox" checked={!!h.enabled} disabled={busy} onChange={e => void run(() => adminApi('/api/admin/holidays',{action:'toggle',id:h.id,enabled:e.target.checked}),'Juhlapyhä päivitetty.')} /><span className="break-words">{h.name}</span></span>
+              <span className="text-ink-soft">{h.nextDate ? fmtDate(h.nextDate) : '–'}</span>
+            </label>
+          </li>)}
+        </ul>
+      </Card>
+      <Card title="Omat poissuljetut päivät">
+        <p className="mb-5">Lisää esimerkiksi koulutus- tai huoltopäivä, jolloin varauksia ei oteta vastaan.</p>
+        {holidays.some(h => !h.builtin) ? <ul className="divide-y divide-line">{holidays.filter(h => !h.builtin).map(h => <li key={h.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-3">
+          <span className="min-w-0 flex-1 basis-40 break-words">{h.name} · {(h.nextDate ?? h.date) ? fmtDate(String(h.nextDate ?? h.date)) : '–'} · {h.recurring ? 'Vuosittain' : 'Kertaluonteinen'}</span>
+          <button disabled={busy} className={`${btn} shrink-0`} onClick={() => {if (window.confirm('Poistetaanko poissuljettu päivä?')) void run(() => adminApi('/api/admin/holidays',{action:'remove',id:h.id}),'Poissuljettu päivä poistettu.');}}>Poista</button>
+        </li>)}</ul> : <p>Ei omia poissuljettuja päiviä.</p>}
+        <form className="mt-5 grid gap-3" onSubmit={e => {e.preventDefault();const f = new FormData(e.currentTarget);void run(() => adminApi('/api/admin/holidays',{action:'add',date:f.get('date'),name:f.get('name'),recurring:f.get('recurring') === 'on'}),'Poissuljettu päivä lisätty.');}}>
+          <label>Päivä<input name="date" type="date" required className={inputClass} /></label>
+          <label>Nimi<input name="name" required maxLength={100} placeholder="Esim. Henkilökunnan koulutus" className={inputClass} /></label>
+          <label className="flex items-center gap-2"><input type="checkbox" name="recurring" /> Toistuu vuosittain samana päivänä</label>
+          <button disabled={busy} className={btn}>Lisää poissuljettu päivä</button>
+        </form>
+      </Card>
+    </>}
     {section === 'services' && <Card title="Näin palvelu otetaan käyttöön"><ol className="list-decimal space-y-2 pl-5">
       <li>Avaa palvelun sivu kohdasta <strong>Sisältö</strong> (esim. Ura &amp; osaaminen) ja vaihda palvelun <strong>Tila</strong> arvoon <strong>Saatavilla</strong>. Valitse kohtaan <strong>Ajanvaraus</strong> oikea ajanvarauspalvelu ja paina <strong>Julkaise</strong>.</li>
       <li>Rastita alta saman palvelun kohta <strong>Ajanvarauksessa</strong> ja tallenna.</li></ol>

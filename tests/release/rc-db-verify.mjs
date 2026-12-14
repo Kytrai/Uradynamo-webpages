@@ -100,16 +100,18 @@ const byType = (t) => freshSchema.filter((o) => o.type === t).map((o) => o.name)
 evidence.freshSchema = { tables: byType('table'), indexes: byType('index'), triggers: byType('trigger') };
 for (const t of ['bookings', 'booking_slot_locks', 'booking_series', 'booking_groups', 'booking_series_exceptions',
   'availability_blocks', 'availability_block_series', 'availability_block_exceptions', 'email_outbox', 'admin_users', 'admin_sessions',
-  'meeting_methods', 'meeting_method_services']) {
+  'meeting_methods', 'meeting_method_services', 'holiday_exclusions']) {
   check(`table ${t} exists`, byType('table').includes(t));
 }
 for (const t of ['booking_no_overlap', 'booking_no_block_overlap', 'booking_no_recurring_block_overlap', 'block_no_booking_overlap',
   'block_series_no_booking_overlap', 'booking_release_locks', 'booking_no_reactivate', 'booking_interval_immutable',
-  'booking_series_insert', 'booking_groups_insert', 'blocks_insert', 'block_series_insert']) {
+  'booking_series_insert', 'booking_groups_insert', 'blocks_insert', 'block_series_insert',
+  'holidays_insert', 'holidays_update', 'holidays_delete']) {
   check(`trigger ${t} exists`, byType('trigger').includes(t));
 }
 for (const i of ['bookings_time', 'booking_locks_owner', 'bookings_series', 'bookings_group', 'availability_blocks_date', 'outbox_due', 'admin_sessions_user',
-  'meeting_methods_order', 'meeting_method_services_service', 'bookings_meeting_method']) {
+  'meeting_methods_order', 'meeting_method_services_service', 'bookings_meeting_method',
+  'holiday_custom_one_off', 'holiday_custom_annual']) {
   check(`index ${i} exists`, byType('index').includes(i));
 }
 const lockPk = sql(fresh, "SELECT sql FROM sqlite_master WHERE name = 'booking_slot_locks'")[0].sql;
@@ -123,6 +125,9 @@ check('every service offers at least one meeting method',
   sql(fresh, 'SELECT count(*) AS n FROM services s WHERE NOT EXISTS (SELECT 1 FROM meeting_method_services ms WHERE ms.service_id = s.id)')[0].n === 0);
 check('the introductory discussion offers every meeting method',
   sql(fresh, "SELECT count(*) AS n FROM meeting_method_services ms JOIN services s ON s.id = ms.service_id WHERE s.slug = 'tutustumiskeskustelu'")[0].n === 5);
+check('fourteen default Finnish holidays seeded, all enabled and built in',
+  sql(fresh, 'SELECT count(*) AS n FROM holiday_exclusions WHERE builtin = 1 AND enabled = 1 AND holiday_key IS NOT NULL')[0].n === 14
+    && sql(fresh, 'SELECT count(*) AS n FROM holiday_exclusions')[0].n === 14);
 check('fresh DB quick_check ok (D1 forbids integrity_check)', sql(fresh, 'PRAGMA quick_check')[0].quick_check === 'ok');
 check('fresh DB has no foreign key violations', sql(fresh, 'PRAGMA foreign_key_check').length === 0);
 const reapply = migrate(fresh, { allowFail: true });
@@ -238,7 +243,8 @@ for (const t of TABLES) {
   if (t === 'booking_settings' && canonical.includes('0006_upcoming_services.sql')) {
     // services_update (0001) fires once per changed service row: 0006 closes
     // uraohjaus, and 0007's single UPDATE touches three rows (tutustumiskeskustelu,
-    // uraohjaus, opinto-ohjaus). 0008 changes no services.
+    // uraohjaus, opinto-ohjaus). 0008 changes no services; 0009 seeds its
+    // holidays before creating its revision triggers, so it adds nothing.
     check('0006 and 0007 invalidate in-flight availability', JSON.stringify(after[t]) === JSON.stringify(
       before[t].map(row => ({ ...row, revision: row.revision + 4 }))));
     continue;

@@ -8,6 +8,8 @@ export class AdminApiError extends Error {
 }
 const finnishMessage = (code?: string) => code === 'content_conflict' ? 'Sisältö muuttui toisessa ikkunassa. Lataa sivu uudelleen.'
   : code === 'in_use' ? 'Kuvaa käytetään sivulla. Vaihda kuva ensin sivulta.'
+  : code === 'holiday_exists' ? 'Päivä on jo poissuljettu.'
+  : code === 'slot_not_open' ? 'Valittu aika ei ole enää varattavissa.'
   : 'Tallennus epäonnistui. Tarkista tiedot ja yritä uudelleen.';
 export async function adminApi<T>(path: string,body?: unknown,method = body === undefined ? 'GET' : 'POST'): Promise<T> {
   const response = await fetch(path,{method,headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},

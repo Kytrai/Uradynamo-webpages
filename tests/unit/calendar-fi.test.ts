@@ -33,7 +33,7 @@ describe('Finnish calendar helpers', () => {
     expect(text).not.toMatch(/RRULE|rrule|BYDAY/i);
   });
   it('labels every backend conflict reason in Finnish', () => {
-    for (const reason of ['slot_taken', 'blocked', 'closed', 'not_open', 'slot_not_open',
+    for (const reason of ['slot_taken', 'blocked', 'closed', 'holiday', 'not_open', 'slot_not_open',
       'beyond_horizon', 'past', 'too_soon', 'invalid_time', 'duplicate_slot', 'overlap_in_request', 'something_new']) {
       const label = conflictReasonLabel(reason);
       expect(label.title.length).toBeGreaterThan(0);

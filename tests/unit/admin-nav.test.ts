@@ -15,6 +15,7 @@ describe("adminBackTarget", () => {
       "/admin/kalenteri",
       "/admin/aukioloajat",
       "/admin/poikkeuspaivat",
+      "/admin/juhlapyhat",
       "/admin/ajanvarausasetukset",
       "/admin/tapaamistavat",
       "/admin/tili",

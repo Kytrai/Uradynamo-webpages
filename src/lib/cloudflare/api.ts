@@ -14,6 +14,7 @@ import { loadContent, loadEmailContent, saveContent } from './content';
 import { deleteImage, mediaItem, uploadImage, type MediaRow } from './media';
 import { startVideo,putVideo,completeVideo,deleteVideo,listVideos,videoItem } from './videos';
 import { adminMeetingMethods, assignServiceMeetingMethods, saveMeetingMethod, type MeetingMethodInput } from './meeting-methods';
+import { adminHolidays, mutateHoliday } from './holidays';
 import { cancelReminders } from './outbox';
 
 const json = (value: unknown,status = 200,headers: Record<string,string> = {}) => Response.json(value,{status,headers:{'Cache-Control':'no-store',...headers}});
@@ -251,6 +252,10 @@ async function route(request: Request, env: CloudflareEnv): Promise<Response> {
   const seriesCancel = /^\/api\/admin\/booking-series\/([^/]+)\/cancel$/.exec(path);
   if (seriesCancel && request.method === 'POST') {
     return json(await cancelSeries(env, uuid(seriesCancel[1]), await jsonBody(request), session.email));
+  }
+  if (path === '/api/admin/holidays' && get) return json({holidays:await adminHolidays(env.DB)});
+  if (path === '/api/admin/holidays' && request.method === 'POST') {
+    return json(await mutateHoliday(env,await jsonBody(request),session.email));
   }
   if (path === '/api/admin/availability' && get) return json({
     rules:await query(env.DB,'SELECT * FROM availability_rules ORDER BY weekday,start_time'),

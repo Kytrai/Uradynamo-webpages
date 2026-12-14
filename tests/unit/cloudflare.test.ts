@@ -1,7 +1,7 @@
 import { readFileSync,readdirSync } from 'node:fs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createD1Booking, availableTimes } from '@/lib/cloudflare/booking';
+import { createD1Booking, availableTimes, availabilityRange } from '@/lib/cloudflare/booking';
 import { createContact } from '@/lib/cloudflare/contact';
 import { deliverOutbox, recoverOutbox } from '@/lib/cloudflare/outbox';
 import { redeemMagicLink, requestMagicLink, requireSession, logout, sessionCookie } from '@/lib/cloudflare/auth';
@@ -49,6 +49,10 @@ beforeEach(async () => {
   env.EMAIL_QUEUE.send = vi.fn(async () => {});
   await env.DB.batch(['email_outbox','contact_requests','booking_slot_locks','bookings','availability_rules','availability_exceptions',
     'admin_sessions','admin_magic_links','content_entries','content_revisions','media','videos','audit_log','rate_limits','services'].map(t => env.DB.prepare(`DELETE FROM ${t}`)));
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM holiday_exclusions WHERE builtin = 0'),
+    env.DB.prepare('UPDATE holiday_exclusions SET enabled = 1'),
+  ]);
   await env.DB.prepare('UPDATE booking_settings SET min_notice_minutes = 0,max_days_ahead = 60,slot_step_minutes = 30 WHERE id = 1').run();
   await env.DB.prepare('INSERT INTO services(id,slug,name,duration_minutes,created_at,updated_at) VALUES(?,?,?,?,?,?)').bind(serviceId,'fysioterapia','Fysioterapia',60,now,now).run();
   for (let day = 1; day <= 7; day++) await env.DB.prepare('INSERT INTO availability_rules(id,weekday,start_time,end_time) VALUES(?,?,?,?)').bind(crypto.randomUUID(),day,'09:00','17:00').run();
@@ -157,6 +161,133 @@ describe('Helsinki timezone',() => {
   });
 });
 
+describe('Finnish holiday exclusions',() => {
+  const extendHorizon = () => env.DB.prepare('UPDATE booking_settings SET max_days_ahead = 365 WHERE id = 1').run();
+  const holidayPost = async (body: unknown) => {
+    const session = await redeemMagicLink(env, await magicToken(), now);
+    return handleApi(request('/api/admin/holidays','POST',body,
+      {cookie:sessionCookie(session.token),'x-csrf-token':session.csrf}), env);
+  };
+  const holidayId = async (key: string) =>
+    (await first<{id:string}>(env.DB,'SELECT id FROM holiday_exclusions WHERE holiday_key = ?',key))!.id;
+
+  it('seeds every default Finnish holiday enabled',async () => {
+    const rows = await query<{holiday_key:string;enabled:number;builtin:number}>(
+      env.DB,'SELECT holiday_key,enabled,builtin FROM holiday_exclusions ORDER BY holiday_key');
+    expect(rows.map(r => r.holiday_key).sort()).toEqual([
+      'all-saints','ascension','boxing-day','christmas-day','christmas-eve','easter-monday','easter-sunday',
+      'epiphany','good-friday','independence-day','may-day','midsummer-day','midsummer-eve','new-year',
+    ]);
+    expect(rows.every(r => r.enabled === 1 && r.builtin === 1)).toBe(true);
+  });
+
+  it('excludes fixed and movable holidays, including Europe/Helsinki year boundaries',async () => {
+    await extendHorizon();
+    const closed: [string,string][] = [
+      ['2026-10-31','Pyhäinpäivä'],
+      ['2026-12-06','Itsenäisyyspäivä'],
+      ['2026-12-24','Jouluaatto'],['2026-12-25','Joulupäivä'],['2026-12-26','Tapaninpäivä'],
+      ['2027-01-01','Uudenvuodenpäivä'],['2027-01-06','Loppiainen'],
+      // Movable holidays calculated for 2027, not hardcoded.
+      ['2027-03-26','Pitkäperjantai'],['2027-03-28','Pääsiäispäivä'],['2027-03-29','2. pääsiäispäivä'],
+      ['2027-05-01','Vappu'],['2027-05-06','Helatorstai'],
+      ['2027-06-25','Juhannusaatto'],['2027-06-26','Juhannuspäivä'],
+    ];
+    for (const [date,name] of closed) {
+      const result = await availableTimes(env.DB,serviceId,date,now);
+      expect(result.times,date).toEqual([]);
+      expect(result.holiday,date).toBe(name);
+    }
+    const newYearsEve = await availableTimes(env.DB,serviceId,'2026-12-31',now);
+    expect(newYearsEve.times.length).toBeGreaterThan(0);
+    expect(newYearsEve.holiday).toBeNull();
+    // 22:30 UTC on 24 Dec is already Christmas Day in Helsinki.
+    const boundary = await availableTimes(env.DB,serviceId,localParts(Date.parse('2026-12-24T22:30:00Z')).date,
+      Date.parse('2026-12-01T00:00:00Z'));
+    expect(boundary.holiday).toBe('Joulupäivä');
+    expect(boundary.times).toEqual([]);
+  });
+
+  it('keeps the availability range consistent with single-day availability',async () => {
+    await extendHorizon();
+    const days = await availabilityRange(env.DB,serviceId,'2026-12-20','2026-12-28',now);
+    const dates = days.map(d => d.date);
+    expect(dates).toContain('2026-12-23');
+    expect(dates).not.toContain('2026-12-24');
+    expect(dates).not.toContain('2026-12-25');
+    expect(dates).not.toContain('2026-12-26');
+  });
+
+  it('lets the administrator enable and disable one holiday and shows name and date',async () => {
+    await extendHorizon();
+    const id = await holidayId('christmas-eve');
+    const session = await redeemMagicLink(env,await magicToken(),now);
+    const list = await handleApi(request('/api/admin/holidays','GET',undefined,
+      {cookie:sessionCookie(session.token)}),env);
+    expect(list.status).toBe(200);
+    const {holidays} = await list.json() as {holidays:{holiday_key:string;name:string;nextDate:string}[]};
+    expect(holidays.find(h => h.holiday_key === 'christmas-eve')).toMatchObject({name:'Jouluaatto',nextDate:'2026-12-24'});
+
+    expect((await availableTimes(env.DB,serviceId,'2026-12-24',now)).times).toEqual([]);
+    expect((await holidayPost({action:'toggle',id,enabled:false})).status).toBe(200);
+    expect((await availableTimes(env.DB,serviceId,'2026-12-24',now)).times.length).toBeGreaterThan(0);
+    expect((await holidayPost({action:'toggle',id,enabled:true})).status).toBe(200);
+    expect((await availableTimes(env.DB,serviceId,'2026-12-24',now)).times).toEqual([]);
+  });
+
+  it('supports disabling and re-enabling all default exclusions',async () => {
+    await extendHorizon();
+    expect((await holidayPost({action:'toggle-all',enabled:false})).status).toBe(200);
+    expect((await availableTimes(env.DB,serviceId,'2026-12-24',now)).times.length).toBeGreaterThan(0);
+    expect((await holidayPost({action:'toggle-all',enabled:true})).status).toBe(200);
+    expect((await availableTimes(env.DB,serviceId,'2026-12-24',now)).times).toEqual([]);
+  });
+
+  it('adds and removes custom dates, supports annual recurrence and rejects duplicates',async () => {
+    await extendHorizon();
+    expect((await holidayPost({action:'add',date:'2026-11-18',name:'Henkilökunnan koulutus'})).status).toBe(200);
+    expect((await availableTimes(env.DB,serviceId,'2026-11-18',now)).times).toEqual([]);
+    const custom = await first<{id:string;name:string}>(
+      env.DB,"SELECT id,name FROM holiday_exclusions WHERE rule = 'custom' AND date = '2026-11-18'");
+    expect(custom?.name).toBe('Henkilökunnan koulutus');
+
+    expect((await holidayPost({action:'add',date:'2027-01-15',name:'Vuosittainen koulutus',recurring:true})).status).toBe(200);
+    expect((await availableTimes(env.DB,serviceId,'2027-01-15',now)).times).toEqual([]);
+
+    expect((await holidayPost({action:'add',date:'2026-12-24',name:'Päällekkäinen'})).status).toBe(409);
+    expect((await holidayPost({action:'add',date:'2027-01-15',name:'Toinen vuosittainen',recurring:true})).status).toBe(409);
+    expect(await count('holiday_exclusions')).toBe(16);
+
+    expect((await holidayPost({action:'remove',id:custom!.id})).status).toBe(200);
+    expect((await availableTimes(env.DB,serviceId,'2026-11-18',now)).times.length).toBeGreaterThan(0);
+  });
+
+  it('rejects backend bookings on excluded dates, including the admin path',async () => {
+    await extendHorizon();
+    await expect(createD1Booking(env,{...input,date:'2026-12-24',time:'09:00'},
+      crypto.randomUUID(),'web',now)).rejects.toMatchObject({code:'slot_not_open'});
+    await expect(createD1Booking(env,{...input,date:'2026-12-24',time:'09:00'},
+      crypto.randomUUID(),'admin',now)).rejects.toMatchObject({code:'slot_not_open'});
+    expect(await count('bookings')).toBe(0);
+  });
+
+  it('keeps an existing booking intact when its date is excluded afterwards',async () => {
+    await extendHorizon();
+    const id = await holidayId('christmas-eve');
+    expect((await holidayPost({action:'toggle',id,enabled:false})).status).toBe(200);
+    const created = await createD1Booking(env,{...input,date:'2026-12-24',time:'09:00'},
+      crypto.randomUUID(),'web',now);
+    expect(created.booking.status).toBe('confirmed');
+    expect(await count('booking_slot_locks')).toBe(60);
+
+    expect((await holidayPost({action:'toggle',id,enabled:true})).status).toBe(200);
+    const stored = await first<{status:string}>(env.DB,'SELECT status FROM bookings WHERE id = ?',created.booking.id);
+    expect(stored?.status).toBe('confirmed');
+    expect(await count('booking_slot_locks')).toBe(60);
+    expect((await availableTimes(env.DB,serviceId,'2026-12-24',now)).times).toEqual([]);
+  });
+});
+
 describe('durable email',() => {
   it('preserves a booking through provider outage and retries with a stable key',async () => {
     await createD1Booking(env,input,crypto.randomUUID(),'web',now);
@@ -190,7 +321,7 @@ describe('durable email',() => {
 
 async function magicToken() {
   await requestMagicLink(env,env.ADMIN_EMAIL!,now);
-  const row = await first<{payload:string}>(env.DB,"SELECT payload FROM email_outbox WHERE event_type = 'admin-login'");
+  const row = await first<{payload:string}>(env.DB,"SELECT payload FROM email_outbox WHERE event_type = 'admin-login' ORDER BY rowid DESC LIMIT 1");
   return /token=([a-f0-9]{64})/.exec(JSON.parse(row!.payload).text)![1];
 }
 describe('admin auth',() => {

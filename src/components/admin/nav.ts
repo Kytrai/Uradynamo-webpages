@@ -36,6 +36,7 @@ export const adminNav: AdminNavGroup[] = [
       { href: "/admin/palvelut", label: "Palvelut" },
       { href: "/admin/aukioloajat", label: "Aukioloajat" },
       { href: "/admin/poikkeuspaivat", label: "Poikkeuspäivät" },
+      { href: "/admin/juhlapyhat", label: "Juhlapyhät" },
     ],
   },
   {

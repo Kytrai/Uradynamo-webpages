@@ -39,6 +39,7 @@ const pages = [
   "/admin/varaukset",
   "/admin/kalenteri",
   "/admin/aukioloajat",
+  "/admin/juhlapyhat",
   "/admin/ajanvarausasetukset",
   "/admin/tili",
   "/admin/varaukset/e2e-test-varaus",

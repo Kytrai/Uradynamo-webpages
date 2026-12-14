@@ -61,6 +61,7 @@ async function classifyConflict(
   availability ??= await availableTimes(db, service.id, date, now).catch(() => null);
   if (!availability) return 'slot_not_open';
   if (availability.times.includes(time)) return 'available';
+  if (availability.holiday) return 'holiday';
   if (availability.exceptions.some(e => e.kind === 'closed' && !e.start_time)) return 'closed';
   const ends = starts + service.duration_minutes * 60_000;
   const occupiedStart = starts - service.buffer_before * 60_000;

@@ -6,6 +6,7 @@ import { addLocalDays, localInstant, localParts, TIMEZONE, weekday } from './tim
 import { getPageDefinition, serviceKeys } from '@/lib/cms/pages';
 import { bookingStatesOf, isBookable, unreleasedBookingSlugs } from '@/lib/services/status';
 import { meetingInstructions, type MeetingMethodOption } from '@/lib/booking/meeting';
+import { holidayOnDate, type HolidayRow } from '@/lib/booking/holidays';
 import { methodsByService, meetingMethodOption, resolveMeetingMethod } from './meeting-methods';
 
 export type Service = {
@@ -108,6 +109,7 @@ async function calendar(db: D1Database, serviceId: string, date: string) {
     db.prepare(`SELECT id,weekdays,start_time,end_time,valid_from,valid_until,status FROM availability_block_series
       WHERE status = 'active' AND valid_from <= ? AND (valid_until IS NULL OR valid_until >= ?)`).bind(date, date),
     db.prepare('SELECT series_id,exception_date FROM availability_block_exceptions WHERE exception_date = ?').bind(date),
+    db.prepare('SELECT id,holiday_key,name,rule,month,day,offset_days,date,recurring,enabled,builtin FROM holiday_exclusions WHERE enabled = 1'),
   ]);
   return {
     settings: results[0].results[0] as unknown as Settings,
@@ -118,6 +120,7 @@ async function calendar(db: D1Database, serviceId: string, date: string) {
     blocks: results[5].results as unknown as OneOffBlock[],
     recurringBlocks: results[6].results as unknown as RecurringBlock[],
     blockExceptions: results[7].results as unknown as BlockException[],
+    holidays: results[8].results as unknown as HolidayRow[],
   };
 }
 
@@ -129,8 +132,13 @@ export async function availableTimes(db: D1Database, serviceId: string, date: st
   const skipped = new Set((data.blockExceptions ?? []).map(e => `${e.series_id}:${e.exception_date}`));
   if (!service || !settings) throw new ApiError('unknown_service', 404);
   const today = localParts(now).date;
-  if (date < today || date > addLocalDays(today, settings.max_days_ahead)) return { times: [], ...data };
-  if (exceptions.some(e => e.kind === 'closed' && !e.start_time)) return { times: [], ...data };
+  const noTimes: string[] = [];
+  if (date < today || date > addLocalDays(today, settings.max_days_ahead)) return { times: noTimes, ...data, holiday: null };
+  // Holiday exclusions are configuration, not stored slots: the date simply
+  // yields no bookable times. Existing bookings on that date stay untouched.
+  const holiday = holidayOnDate(data.holidays ?? [], date);
+  if (holiday) return { times: noTimes, ...data, holiday: holiday.name };
+  if (exceptions.some(e => e.kind === 'closed' && !e.start_time)) return { times: noTimes, ...data, holiday: null };
   const openings = exceptions.filter(e => e.kind === 'open') as Window[];
   const windows = openings.length ? openings : data.rules;
   const times = new Set<string>();
@@ -166,7 +174,7 @@ export async function availableTimes(db: D1Database, serviceId: string, date: st
       if (!closed) times.add(label(m));
     }
   }
-  return { times: [...times].sort(), ...data };
+  return { times: [...times].sort(), ...data, holiday: null };
 }
 
 export async function availabilityRange(db: D1Database, serviceId: string, from: string, to: string, now = Date.now()) {
@@ -180,6 +188,7 @@ export async function availabilityRange(db: D1Database, serviceId: string, from:
     db.prepare(`SELECT id,weekdays,start_time,end_time,valid_from,valid_until,status FROM availability_block_series
       WHERE status = 'active' AND valid_from <= ? AND (valid_until IS NULL OR valid_until >= ?)`).bind(to, from),
     db.prepare('SELECT series_id,exception_date FROM availability_block_exceptions WHERE exception_date BETWEEN ? AND ?').bind(from, to),
+    db.prepare('SELECT id,holiday_key,name,rule,month,day,offset_days,date,recurring,enabled,builtin FROM holiday_exclusions WHERE enabled = 1'),
   ]);
   const rules = result[2].results as unknown as (Window & {weekday:number})[];
   const exceptions = result[3].results as unknown as (Exception & {date:string})[];
@@ -187,13 +196,15 @@ export async function availabilityRange(db: D1Database, serviceId: string, from:
   const allBlocks = result[5].results as unknown as (OneOffBlock & { date: string })[];
   const recurringBlocks = result[6].results as unknown as RecurringBlock[];
   const blockExceptions = result[7].results as unknown as BlockException[];
+  const holidays = result[8].results as unknown as HolidayRow[];
   const days = [];
   for (let date = from; date <= to; date = addLocalDays(date,1)) {
     const snapshot = {settings:result[0].results[0] as unknown as Settings,service:result[1].results[0] as unknown as Service,
       rules:rules.filter(r => r.weekday === weekday(date)),exceptions:exceptions.filter(e => e.date === date),occupied:occupied.filter(b => b.booking_date === date),
       blocks:allBlocks.filter(b => b.date === date),
       recurringBlocks:recurringBlocks.filter(b => date >= b.valid_from && (!b.valid_until || date <= b.valid_until)),
-      blockExceptions:blockExceptions.filter(e => e.exception_date === date)};
+      blockExceptions:blockExceptions.filter(e => e.exception_date === date),
+      holidays};
     const {times} = await availableTimes(db,serviceId,date,now,snapshot);
     if (times.length) days.push({date,slots:times});
   }

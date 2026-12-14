@@ -154,6 +154,23 @@ Keskeiset testit (`tests/unit/cloudflare*.test.ts`, `scripts/local-smoke.mjs`):
   `tests/admin-e2e/calendar.spec.ts` (työpöytä + mobiili, näppäimistö, kaksoisklikkaus,
   vanhentunut esikatselu, axe).
 
+## Juhlapyhät ja suljetut päivät (`/admin/juhlapyhat`)
+
+- Oletusjuhlapyhät ovat taulussa `holiday_exclusions` (migraatio `0009_holiday_exclusions.sql`)
+  ja käytössä uudessa asennuksessa. Jokainen rivi on sääntö, ei kiinteä päivä: liikkuvat pyhät
+  (pitkäperjantai, pääsiäispäivät, helatorstai, juhannus, pyhäinpäivä) lasketaan vuosittain
+  `src/lib/booking/holidays.ts`:ssä Gregorian kalenterin mukaan.
+- Ylläpito voi kytkeä yksittäisen juhlapyhän pois tai kaikki oletukset kerralla, lisätä omia
+  kertaluonteisia tai vuosittain toistuvia päiviä ja poistaa niitä. Muutokset tallentuvat D1:een
+  ja tulevat voimaan heti; mikään ei vaadi uutta julkaisua.
+- Juhlapyhä estää vapaita aikoja samassa laskennassa kuin aukioloajat, poikkeukset, varaukset ja
+  estot. Rajoitus tarkistetaan myös varauksen tallennuksessa (`availableTimes`) sekä sarja- että
+  ryhmävarauksissa, joten pelkkä selaimen estäminen ei riitä. Juhlapyhän lisääminen ei muuta tai
+  peruuta jo tehtyjä varauksia.
+- Juhlapyhämuutos kasvattaa `booking_settings.revision`-revisiota, joten kesken oleva
+  varausvalidointi hylätään turvallisesti. Testit: `tests/unit/holidays.test.ts` ja
+  `tests/unit/cloudflare.test.ts` (juhlapyhät-osio).
+
 ## Tuotantovarmistus
 
 `scripts/production-verify.ts` ajaa samat sovellusfunktiot oikeita tuotantobindingeja vastaan

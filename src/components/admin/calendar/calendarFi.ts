@@ -82,6 +82,7 @@ export function conflictReasonLabel(reason: string): ConflictReason {
     case 'slot_taken': return { title: 'On jo varattu', hint: 'Tällä ajalla on toinen varaus.' };
     case 'blocked': return { title: 'On estetty', hint: 'Aika on merkitty varatuksi (esto).' };
     case 'closed': return { title: 'Suljettu', hint: 'Päivä tai aika on suljettu poikkeuksella.' };
+    case 'holiday': return { title: 'Juhlapyhä', hint: 'Päivä on poissuljettu juhlapyhien asetuksissa.' };
     case 'not_open': return { title: 'Aukioloaikojen ulkopuolella', hint: 'Aika ei mahdu aukioloaikoihin.' };
     case 'slot_not_open': return { title: 'Ei vapaa', hint: 'Aika ei ole varattavissa.' };
     case 'beyond_horizon': return { title: 'Varaushorisontin ulkopuolella', hint: 'Aika on liian kaukana. Pidennä varaushorisonttia asetuksista.' };
