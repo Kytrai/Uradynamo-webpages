@@ -9,6 +9,15 @@
   "account_id": "16945ab3a63add670c69246f14f317a5",
   "workers_dev": true,
   "preview_urls": false,
+  // Custom Domains are declared here, not only in the dashboard, so every
+  // release re-attaches them: a domain dropped in the dashboard comes back on
+  // the next deploy. Wrangler makes this list the Worker's complete set of
+  // Custom Domains. www.uradynamo.fi is redirected (301) to uradynamo.fi by
+  // worker.ts (src/lib/cloudflare/host-policy.ts).
+  "routes": [
+    { "pattern": "uradynamo.fi", "custom_domain": true },
+    { "pattern": "www.uradynamo.fi", "custom_domain": true }
+  ],
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": {
