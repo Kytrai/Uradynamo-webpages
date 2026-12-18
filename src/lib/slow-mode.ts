@@ -6,11 +6,10 @@
 // `next dev` API route wraps /api/* there. A request passes through exactly
 // one of those, so a delay is never added twice.
 //
-// Production safety: the delay applies only when BOTH the configured site
-// (APP_BASE_URL) and the incoming request are on a loopback address, the same
-// local-only rule as the Turnstile and email mocks (security.ts). On
-// uradynamo.fi, the preview or any workers.dev host it is a no-op, whatever
-// the variables say.
+// Where it runs: wherever SLOW_MODE_ENABLED / SLOW_MODE_PROFILE are set,
+// production included (the owner switched it on for uradynamo.fi on
+// 2026-12-18, wrangler.production.jsonc). Turn it off there by setting
+// SLOW_MODE_ENABLED to "false" and releasing; see docs/SLOW_MODE.md.
 
 export type SlowModeProfileName = 'NORMAL' | 'SLOW' | 'EXTREME';
 
@@ -44,13 +43,6 @@ export const SLOW_MODE_DELAY_CAP_MS = 30_000;
 export const SLOW_MODE_HEADER = 'X-Slow-Mode-Delay';
 
 const DISABLED: SlowModeConfig = { enabled: false, profile: 'NORMAL', ...SLOW_MODE_PROFILES.NORMAL };
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
-
-export function isLocalUrl(value: string | undefined): boolean {
-  if (!value) return false;
-  try { return LOCAL_HOSTS.has(new URL(value).hostname); } catch { return false; }
-}
-
 const number = (value: string | undefined, fallback: number, min: number, max: number) => {
   if (value === undefined || value.trim() === '') return fallback;
   const parsed = Number(value);
@@ -60,7 +52,7 @@ const number = (value: string | undefined, fallback: number, min: number, max: n
 /**
  * Resolves the configuration. Explicit SLOW_MODE_* numbers override the
  * profile's. Disabled unless SLOW_MODE_ENABLED is true/1 (or a non-NORMAL
- * SLOW_MODE_PROFILE is set) and APP_BASE_URL is a loopback address.
+ * SLOW_MODE_PROFILE is set).
  */
 export function slowModeConfig(vars: SlowModeVars): SlowModeConfig {
   const rawProfile = (vars.SLOW_MODE_PROFILE ?? '').trim().toUpperCase();
@@ -68,7 +60,7 @@ export function slowModeConfig(vars: SlowModeVars): SlowModeConfig {
   const flag = (vars.SLOW_MODE_ENABLED ?? '').trim().toLowerCase();
   const explicitOff = flag === 'false' || flag === '0';
   const on = flag === 'true' || flag === '1' || (profileGiven && rawProfile !== 'NORMAL' && !explicitOff);
-  if (!on || !isLocalUrl(vars.APP_BASE_URL)) return DISABLED;
+  if (!on) return DISABLED;
   // SLOW_MODE_ENABLED=true without a profile means the 10x test profile.
   const profile = (profileGiven ? rawProfile : 'EXTREME') as SlowModeProfileName;
   const base = SLOW_MODE_PROFILES[profile];
@@ -94,14 +86,14 @@ export function slowModeDelayMs(config: SlowModeConfig, elapsedMs: number): numb
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
 /**
- * Runs `handler` and, when Slow Mode is active for this request, holds the
+ * Runs `handler` and, when Slow Mode is active, holds the
  * response back by the computed delay and marks it with X-Slow-Mode-Delay.
  * The handler's own result and errors are passed through unchanged.
  */
 export async function withSlowMode(request: Request, vars: SlowModeVars, handler: () => Promise<Response>,
   wait: (ms: number) => Promise<void> = sleep, now: () => number = Date.now): Promise<Response> {
   const config = slowModeConfig(vars);
-  if (!config.enabled || !isLocalUrl(request.url)) return handler();
+  if (!config.enabled) return handler();
   const started = now();
   const response = await handler();
   const delay = slowModeDelayMs(config, now() - started);

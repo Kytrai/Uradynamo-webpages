@@ -49,7 +49,10 @@
     "consumers": [{ "queue": "uradynamo-email-prod", "max_batch_size": 10, "max_retries": 5, "dead_letter_queue": "uradynamo-email-dlq" }]
   },
   "triggers": { "crons": ["*/5 * * * *"] },
-  "vars": { "APP_BASE_URL": "https://uradynamo.fi" },
+  // Slow Mode is ON in production at the owner's request (2026-12-18): every
+  // response ~10x slower (EXTREME). To turn it off: "SLOW_MODE_ENABLED": "false",
+  // then release through main. See docs/SLOW_MODE.md.
+  "vars": { "APP_BASE_URL": "https://uradynamo.fi", "SLOW_MODE_ENABLED": "true", "SLOW_MODE_PROFILE": "EXTREME" },
   "observability": {
     "enabled": true
   }

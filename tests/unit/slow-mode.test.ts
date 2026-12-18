@@ -39,9 +39,9 @@ describe('slowModeConfig', () => {
     expect(slowModeConfig({ APP_BASE_URL: LOCAL, SLOW_MODE_ENABLED: '1', SLOW_MODE_MIN_DELAY_MS: '500', SLOW_MODE_MAX_DELAY_MS: '100' }).maxDelayMs).toBe(500);
   });
 
-  it('can never activate outside a loopback site', () => {
-    for (const base of ['https://uradynamo.fi', 'https://www.uradynamo.fi', 'https://uradynamo-rc-preview.t3jato02.workers.dev', 'not a url', undefined]) {
-      expect(slowModeConfig({ APP_BASE_URL: base, SLOW_MODE_ENABLED: 'true', SLOW_MODE_PROFILE: 'EXTREME' }).enabled).toBe(false);
+  it('activates on any host, production included, when configured', () => {
+    for (const base of ['https://uradynamo.fi', 'https://uradynamo-rc-preview.t3jato02.workers.dev', undefined]) {
+      expect(slowModeConfig({ APP_BASE_URL: base, SLOW_MODE_ENABLED: 'true', SLOW_MODE_PROFILE: 'EXTREME' }).enabled).toBe(true);
     }
   });
 });
@@ -74,13 +74,6 @@ describe('withSlowMode', () => {
     expect(await response.text()).toBe('ok');
   });
 
-  it('does nothing for a non-local request even if the site config is local', async () => {
-    const wait = vi.fn(() => Promise.resolve());
-    const response = await withSlowMode(new Request('https://uradynamo.fi/api/health'), vars, ok, wait);
-    expect(wait).not.toHaveBeenCalled();
-    expect(response.headers.get(SLOW_MODE_HEADER)).toBeNull();
-  });
-
   it('does nothing when disabled', async () => {
     const wait = vi.fn(() => Promise.resolve());
     const response = await withSlowMode(new Request(`${LOCAL}/x`), { APP_BASE_URL: LOCAL }, ok, wait);
@@ -95,7 +88,7 @@ describe('withSlowMode', () => {
   });
 });
 
-describe('worker.ts applies Slow Mode once, locally only', () => {
+describe('worker.ts applies Slow Mode once', () => {
   const ctx = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
   const env = (base: string, extra: Partial<CloudflareEnv> = {}) =>
     ({ APP_BASE_URL: base, SLOW_MODE_ENABLED: 'true', SLOW_MODE_MIN_DELAY_MS: '20', SLOW_MODE_MAX_DELAY_MS: '20', ...extra }) as CloudflareEnv;
@@ -108,15 +101,23 @@ describe('worker.ts applies Slow Mode once, locally only', () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(18);
   });
 
-  it('is a no-op on the production host even with every variable set', async () => {
+  it('delays a production-host response when configured', async () => {
     const response = await worker.fetch(new Request('https://uradynamo.fi/palvelut'), env('https://uradynamo.fi'), ctx);
+    expect(response.headers.get(SLOW_MODE_HEADER)).toBe('20');
+  });
+
+  it('does nothing without the variables', async () => {
+    const response = await worker.fetch(new Request('https://uradynamo.fi/palvelut'), { APP_BASE_URL: 'https://uradynamo.fi' } as CloudflareEnv, ctx);
     expect(response.headers.get(SLOW_MODE_HEADER)).toBeNull();
   });
 });
 
-describe('Slow Mode is not configured for deployed environments', () => {
-  it('production and preview Wrangler configs set no SLOW_MODE variables', () => {
-    for (const file of ['wrangler.production.jsonc', 'wrangler.rc-preview.jsonc', 'wrangler.jsonc']) {
+describe('Slow Mode in the Wrangler configs', () => {
+  it('production runs EXTREME (owner decision 2026-12-18); preview and local configs set nothing', () => {
+    const production = readFileSync('wrangler.production.jsonc', 'utf8');
+    expect(production).toMatch(/"SLOW_MODE_ENABLED":\s*"true"/);
+    expect(production).toMatch(/"SLOW_MODE_PROFILE":\s*"EXTREME"/);
+    for (const file of ['wrangler.rc-preview.jsonc', 'wrangler.jsonc']) {
       expect(readFileSync(file, 'utf8')).not.toMatch(/SLOW_MODE/);
     }
   });

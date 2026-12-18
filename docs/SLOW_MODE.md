@@ -1,8 +1,12 @@
 # Slow Mode (local performance testing)
 
 Slow Mode makes the site feel about 3× or 10× slower, so we can check that it
-stays usable when the server and network are very slow. It is a **test aid
-only**. It never runs in production or the preview.
+stays usable when the server and network are very slow.
+
+> **Production status: ON (EXTREME, ~10× slower) since 2026-12-18, at the
+> owner's request.** Set in `wrangler.production.jsonc` (`vars`). To turn it
+> off, change `"SLOW_MODE_ENABLED": "true"` to `"false"` there (and update the
+> expectation in `tests/unit/slow-mode.test.ts`), then release through `main`.
 
 There are two independent parts:
 
@@ -59,23 +63,14 @@ Assets before the Worker runs, so they are not delayed by the server part. Use
 Queue (email outbox) and cron handlers are not delayed: they are not part of
 the user's interaction.
 
-## Production safety
+## Where it can run
 
-Slow Mode is ignored unless **both** of these are loopback addresses
-(`localhost`, `127.0.0.1`, `[::1]`):
-
-- the site's `APP_BASE_URL`, and
-- the URL of the incoming request.
-
-This is the same local-only rule as the Turnstile and email mocks. On
-`uradynamo.fi`, the preview or any `workers.dev` host it does nothing, whatever
-the variables say. The Wrangler configs (`wrangler.jsonc`,
-`wrangler.production.jsonc`, `wrangler.rc-preview.jsonc`) define no
-`SLOW_MODE_*` variables, and a unit test (`tests/unit/slow-mode.test.ts`) fails
-if one is added.
-
-Slow Mode changes no business logic, D1 query or stored data. It only waits
-before returning a response that was already produced.
+Slow Mode runs wherever the variables are set, production included (the
+original loopback-only guard was removed at the owner's request on
+2026-12-18). The preview and local Wrangler configs set no `SLOW_MODE_*`
+variables. Slow Mode changes no business logic, D1 query or stored data. It
+only waits before returning a response that was already produced; queue and
+cron jobs are never delayed.
 
 ## Running it
 
