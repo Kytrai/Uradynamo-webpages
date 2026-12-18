@@ -1,9 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
+import { timeoutScale } from "./tests/slow-mode/profile.mjs";
 import { ADMIN_E2E } from "./tests/admin-e2e/accounts.mjs";
 
 // Admin browser tests against the BUILT Worker (run `npm run build:cloudflare`
 // first) with a fresh local D1/R2 state; see tests/admin-e2e/serve.mjs.
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
+// 1 normally; longer under Slow Mode (SLOW_MODE_PROFILE / NETWORK_PROFILE).
+const scale = timeoutScale();
 
 export default defineConfig({
   testDir: "./tests/admin-e2e",
@@ -11,7 +14,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  timeout: 60_000,
+  timeout: 60_000 * scale,
+  expect: { timeout: 5_000 * scale },
   reporter: [["list"]],
   use: {
     baseURL: ADMIN_E2E.base,

@@ -9,6 +9,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { pbkdf2Sync, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { rm } from 'node:fs/promises';
+import { slowModeVarArgs } from '../slow-mode/profile.mjs';
 import { BOOKING_E2E } from './env.mjs';
 
 const state = '.wrangler/booking-e2e-state';
@@ -67,7 +68,9 @@ const child = spawn(process.execPath,['node_modules/wrangler/bin/wrangler.js','d
   '--var','RESEND_API_KEY:booking-e2e-key','--var','EMAIL_FROM:UraDynamo <ajanvaraus@example.test>',
   '--var',`ADMIN_EMAIL:${BOOKING_E2E.ownerEmail}`,'--var',`RESEND_API_URL:http://127.0.0.1:${BOOKING_E2E.emailPort}/emails`,
   '--var','NEXT_PUBLIC_TURNSTILE_SITE_KEY:booking-e2e-site-key','--var','TURNSTILE_SECRET_KEY:booking-e2e-secret',
-  '--var',`TURNSTILE_VERIFY_URL:http://127.0.0.1:${BOOKING_E2E.turnstilePort}/verify`,'--var','RATE_LIMIT_SECRET:booking-e2e'],{stdio:['ignore','inherit','inherit']});
+  '--var',`TURNSTILE_VERIFY_URL:http://127.0.0.1:${BOOKING_E2E.turnstilePort}/verify`,'--var','RATE_LIMIT_SECRET:booking-e2e',
+  // Slow Mode (local only) when SLOW_MODE_* is set; see tests/slow-mode/profile.mjs.
+  ...slowModeVarArgs()],{stdio:['ignore','inherit','inherit']});
 const stop = () => { child.kill('SIGTERM'); process.exit(0); };
 process.on('SIGTERM',stop); process.on('SIGINT',stop);
 child.on('exit',code => process.exit(code ?? 1));

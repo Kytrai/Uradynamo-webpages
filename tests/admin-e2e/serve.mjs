@@ -6,6 +6,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { pbkdf2Sync, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { rm } from 'node:fs/promises';
+import { slowModeVarArgs } from '../slow-mode/profile.mjs';
 import { ADMIN_E2E } from './accounts.mjs';
 
 const state = '.wrangler/admin-e2e-state';
@@ -40,7 +41,9 @@ createServer((req,res) => {
 const child = spawn(process.execPath,['node_modules/wrangler/bin/wrangler.js','dev','--local','--port',String(ADMIN_E2E.port),'--ip','127.0.0.1',
   '--persist-to',state,'--var',`APP_BASE_URL:${ADMIN_E2E.base}`,'--var','RESEND_API_KEY:','--var','EMAIL_FROM:','--var','ADMIN_EMAIL:',
   '--var','NEXT_PUBLIC_TURNSTILE_SITE_KEY:admin-e2e-site-key','--var','TURNSTILE_SECRET_KEY:admin-e2e-secret',
-  '--var',`TURNSTILE_VERIFY_URL:http://127.0.0.1:${ADMIN_E2E.turnstilePort}/verify`,'--var','RATE_LIMIT_SECRET:admin-e2e'],{stdio:['ignore','inherit','inherit']});
+  '--var',`TURNSTILE_VERIFY_URL:http://127.0.0.1:${ADMIN_E2E.turnstilePort}/verify`,'--var','RATE_LIMIT_SECRET:admin-e2e',
+  // Slow Mode (local only) when SLOW_MODE_* is set; see tests/slow-mode/profile.mjs.
+  ...slowModeVarArgs()],{stdio:['ignore','inherit','inherit']});
 const stop = () => { child.kill('SIGTERM'); process.exit(0); };
 process.on('SIGTERM',stop); process.on('SIGINT',stop);
 child.on('exit',code => process.exit(code ?? 1));

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { timeoutScale } from "./tests/slow-mode/profile.mjs";
 import { BOOKING_E2E } from "./tests/booking-e2e/env.mjs";
 
 // Public booking browser tests (single + multi-appointment) against the BUILT
@@ -6,6 +7,8 @@ import { BOOKING_E2E } from "./tests/booking-e2e/env.mjs";
 // Turnstile mock and an email API mock; see tests/booking-e2e/serve.mjs.
 // They submit real bookings, so they never run against a shared environment.
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
+// 1 normally; longer under Slow Mode (SLOW_MODE_PROFILE / NETWORK_PROFILE).
+const scale = timeoutScale();
 
 export default defineConfig({
   testDir: "./tests/booking-e2e",
@@ -13,7 +16,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  timeout: 90_000,
+  timeout: 90_000 * scale,
+  expect: { timeout: 5_000 * scale },
   reporter: [["list"]],
   use: {
     baseURL: BOOKING_E2E.base,

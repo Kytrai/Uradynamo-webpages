@@ -9,6 +9,7 @@ import type { CloudflareEnv } from './src/lib/cloudflare/types';
 import { SECURITY_CSP, withNoTransform } from './src/lib/cloudflare/headers';
 import { serveMedia } from './src/lib/cloudflare/media-route';
 import { hostPolicy } from './src/lib/cloudflare/host-policy';
+import { withSlowMode } from './src/lib/slow-mode';
 
 const worker = {
   async fetch(request: Request,env: CloudflareEnv,ctx: ExecutionContext) {
@@ -23,10 +24,13 @@ const worker = {
       return new Response('User-agent: *\nDisallow: /\n',{headers:{'Content-Type':'text/plain; charset=utf-8',
         'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store'}});
     }
-    let response: Response;
-    if (path.startsWith('/api/')) response = await handleApi(request,env);
-    else if (path.startsWith('/media/')) response = await serveMedia(request,env);
-    else response = await nextWorker.fetch(request,env,ctx);
+    // Slow Mode (local testing only, no-op elsewhere) wraps this one dispatch
+    // point, so each request is delayed exactly once. See src/lib/slow-mode.ts.
+    const response = await withSlowMode(request,env,() => {
+      if (path.startsWith('/api/')) return handleApi(request,env);
+      if (path.startsWith('/media/')) return serveMedia(request,env);
+      return nextWorker.fetch(request,env,ctx);
+    });
     const result = new Response(response.body,response);
     result.headers.set('X-Content-Type-Options','nosniff');
     result.headers.set('Referrer-Policy','strict-origin-when-cross-origin');

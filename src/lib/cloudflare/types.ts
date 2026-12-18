@@ -16,6 +16,12 @@ export interface CloudflareEnv {
   TURNSTILE_VERIFY_URL?: string;
   /** Local browser tests only: email API mock (ignored unless APP_BASE_URL is a local address). */
   RESEND_API_URL?: string;
+  /** Local browser tests only: Slow Mode (ignored unless APP_BASE_URL is a local address). See src/lib/slow-mode.ts. */
+  SLOW_MODE_ENABLED?: string;
+  SLOW_MODE_PROFILE?: string;
+  SLOW_MODE_MULTIPLIER?: string;
+  SLOW_MODE_MIN_DELAY_MS?: string;
+  SLOW_MODE_MAX_DELAY_MS?: string;
 }
 
 /** True only when Resend can actually deliver to customers and to the owner. */
