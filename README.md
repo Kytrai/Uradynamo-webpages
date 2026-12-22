@@ -9,7 +9,7 @@ Cloudflare D1, R2, Queues ja Turnstile · Resend (sähköposti).
 - **Ylläpito /admin**: sisällönhallinta (luonnos/julkaisu, esikatselu, versiot, kuvat, galleriat,
   videot) ja kalenterin hallinta (docs/ADMIN.md); kirjautuminen sähköpostin kertakäyttölinkillä
 - **Julkaisu ja ylläpito**: docs/DEPLOYMENT.md (runbook) ja docs/CLOUDFLARE-MIGRATION.md (tila, resurssit, historia)
-- **Hidas tila (Slow Mode)**: paikallinen testityökalu, joka hidastaa sivuston n. 3× tai 10× (docs/SLOW_MODE.md); **päällä tuotannossa (10×) omistajan pyynnöstä 18.12.2026**
+- **Hidas tila (Slow Mode)**: paikallinen testityökalu, joka hidastaa sivuston n. 3× tai 10× (docs/SLOW_MODE.md); **päällä tuotannossa omistajan pyynnöstä 18.12.2026 alkaen, 20× 22.12.2026 alkaen**
 
 ## Sivut
 
