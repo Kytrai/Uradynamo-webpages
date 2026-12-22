@@ -3,8 +3,12 @@
 Slow Mode makes the site feel about 3× or 10× slower, so we can check that it
 stays usable when the server and network are very slow.
 
-> **Production status: ON (EXTREME, ~10× slower) since 2026-12-18, at the
-> owner's request.** Set in `wrangler.production.jsonc` (`vars`). To turn it
+> **Production status: ON at the owner's request since 2026-12-18, ~20× slower
+> since 2026-12-22** (`EXTREME` with `SLOW_MODE_MULTIPLIER=20` and
+> `SLOW_MODE_MIN_DELAY_MS=400`). The added delay stays capped at 10 s, so answers
+> that normally take over about 0.5 s are slowed by less than 20×: the booking
+> form's own requests time out after 10–15 s, and a higher cap would break real
+> bookings. Set in `wrangler.production.jsonc` (`vars`). To turn it
 > off, change `"SLOW_MODE_ENABLED": "true"` to `"false"` there (and update the
 > expectation in `tests/unit/slow-mode.test.ts`), then release through `main`.
 

@@ -113,10 +113,11 @@ describe('worker.ts applies Slow Mode once', () => {
 });
 
 describe('Slow Mode in the Wrangler configs', () => {
-  it('production runs EXTREME (owner decision 2026-12-18); preview and local configs set nothing', () => {
+  it('production runs 20x (owner decision 2026-12-22), capped at 10 s; preview and local configs set nothing', () => {
     const production = readFileSync('wrangler.production.jsonc', 'utf8');
-    expect(production).toMatch(/"SLOW_MODE_ENABLED":\s*"true"/);
-    expect(production).toMatch(/"SLOW_MODE_PROFILE":\s*"EXTREME"/);
+    const vars = JSON.parse(/"vars":\s*(\{[^}]*\})/.exec(production)![1]);
+    // The booking form's requests time out after 10-15 s, so the cap must not grow.
+    expect(slowModeConfig(vars)).toEqual({ enabled: true, profile: 'EXTREME', multiplier: 20, minDelayMs: 400, maxDelayMs: 10_000 });
     for (const file of ['wrangler.rc-preview.jsonc', 'wrangler.jsonc']) {
       expect(readFileSync(file, 'utf8')).not.toMatch(/SLOW_MODE/);
     }
