@@ -22,6 +22,7 @@ export interface CloudflareEnv {
   SLOW_MODE_MULTIPLIER?: string;
   SLOW_MODE_MIN_DELAY_MS?: string;
   SLOW_MODE_MAX_DELAY_MS?: string;
+  SLOW_MODE_SCHEDULE?: string;
 }
 
 /** True only when Resend can actually deliver to customers and to the owner. */

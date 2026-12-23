@@ -51,9 +51,10 @@
   "triggers": { "crons": ["*/5 * * * *"] },
   // Slow Mode is ON in production at the owner's request (on since 2026-12-18,
   // 20x since 2026-12-22): every response ~20x slower, but at most 10 s extra (the
-  // EXTREME maximum), because the booking form gives up after 10-15 s. To turn it off: "SLOW_MODE_ENABLED": "false",
+  // EXTREME maximum), because the booking form gives up after 10-15 s.
+  // VARYING: slow only part of the day, 1-3 h at a time at changing times. To turn it off: "SLOW_MODE_ENABLED": "false",
   // then release through main. See docs/SLOW_MODE.md.
-  "vars": { "APP_BASE_URL": "https://uradynamo.fi", "SLOW_MODE_ENABLED": "true", "SLOW_MODE_PROFILE": "EXTREME", "SLOW_MODE_MULTIPLIER": "20", "SLOW_MODE_MIN_DELAY_MS": "400" },
+  "vars": { "APP_BASE_URL": "https://uradynamo.fi", "SLOW_MODE_ENABLED": "true", "SLOW_MODE_PROFILE": "EXTREME", "SLOW_MODE_MULTIPLIER": "20", "SLOW_MODE_MIN_DELAY_MS": "400", "SLOW_MODE_SCHEDULE": "VARYING" },
   "observability": {
     "enabled": true
   }

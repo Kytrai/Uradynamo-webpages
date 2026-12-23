@@ -8,7 +8,9 @@ stays usable when the server and network are very slow.
 > `SLOW_MODE_MIN_DELAY_MS=400`). The added delay stays capped at 10 s, so answers
 > that normally take over about 0.5 s are slowed by less than 20×: the booking
 > form's own requests time out after 10–15 s, and a higher cap would break real
-> bookings. Set in `wrangler.production.jsonc` (`vars`). To turn it
+> bookings. It is slow only part of
+> the day (`SLOW_MODE_SCHEDULE=VARYING`, see Schedule). Set in
+> `wrangler.production.jsonc` (`vars`). To turn it
 > off, change `"SLOW_MODE_ENABLED": "true"` to `"false"` there (and update the
 > expectation in `tests/unit/slow-mode.test.ts`), then release through `main`.
 
@@ -41,6 +43,7 @@ SLOW_MODE_PROFILE=EXTREME     # NORMAL | SLOW | EXTREME (EXTREME if only ENABLED
 SLOW_MODE_MULTIPLIER=10       # optional, overrides the profile (1–100)
 SLOW_MODE_MIN_DELAY_MS=200    # optional, overrides the profile (0–30000)
 SLOW_MODE_MAX_DELAY_MS=10000  # optional, overrides the profile (0–30000, never below min)
+SLOW_MODE_SCHEDULE=VARYING    # optional: slow only part of the day (unset = always slow)
 NETWORK_PROFILE=NONE          # NONE | SLOW | EXTREME (browser tests only)
 ```
 
@@ -50,6 +53,15 @@ request (`elapsed`), then waits `(multiplier − 1) × elapsed` more, clamped to
 minimum keeps very fast local requests (a few milliseconds against local D1)
 from staying instant. Each delayed response carries the header
 `X-Slow-Mode-Delay: <ms>`.
+
+## Schedule
+
+With `SLOW_MODE_SCHEDULE=VARYING` the site alternates between slow and normal
+speed. Every 4-hour block (counted in UTC) has one slow period of 1–3 hours at a
+varying point, so the site is slow about half of the day and the times differ from day to
+day. The periods are computed from the clock (`slowPeriod()` in
+`src/lib/slow-mode.ts`), so every Worker instance agrees and nothing is stored.
+During normal speed responses have no `X-Slow-Mode-Delay` header.
 
 ## Where it applies (and why only once)
 
