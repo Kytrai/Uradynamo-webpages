@@ -30,6 +30,8 @@ export interface SlowModeVars {
   SLOW_MODE_MULTIPLIER?: string;
   SLOW_MODE_MIN_DELAY_MS?: string;
   SLOW_MODE_MAX_DELAY_MS?: string;
+  /** VARYING = slow only part of the day (slowModeActiveAt); anything else = always. */
+  SLOW_MODE_SCHEDULE?: string;
 }
 
 export const SLOW_MODE_PROFILES: Record<SlowModeProfileName, Omit<SlowModeConfig, 'enabled' | 'profile'>> = {
@@ -83,6 +85,41 @@ export function slowModeDelayMs(config: SlowModeConfig, elapsedMs: number): numb
   return Math.round(Math.min(config.maxDelayMs, Math.max(config.minDelayMs, scaled)));
 }
 
+const MINUTE_MS = 60_000;
+/** VARYING schedule: each 4 h block (UTC) has one slow period of 1–3 h. */
+const BLOCK_MINUTES = 240;
+const SLOW_MINUTES_MIN = 60;
+const SLOW_MINUTES_MAX = 180;
+
+/** Well-mixed 32-bit hash of a block number. */
+function hash(value: number): number {
+  let h = Math.imul(value ^ 0x9e3779b9, 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  h = Math.imul(h ^ (h >>> 16), 0x27d4eb2f);
+  return (h ^ (h >>> 15)) >>> 0;
+}
+
+/** The slow period [start, end) of the 4 h block that contains `nowMs`. */
+export function slowPeriod(nowMs: number): { startMs: number; endMs: number } {
+  const block = Math.floor(nowMs / (BLOCK_MINUTES * MINUTE_MS));
+  const h = hash(block);
+  const length = SLOW_MINUTES_MIN + (h & 0xffff) % (SLOW_MINUTES_MAX - SLOW_MINUTES_MIN + 1);
+  const offset = (h >>> 16) % (BLOCK_MINUTES - length + 1);
+  const startMs = (block * BLOCK_MINUTES + offset) * MINUTE_MS;
+  return { startMs, endMs: startMs + length * MINUTE_MS };
+}
+
+/**
+ * Whether the schedule makes the site slow at `nowMs`. The periods look random
+ * but are computed from the clock alone, so all Worker instances agree without
+ * storing anything.
+ */
+export function slowModeActiveAt(vars: SlowModeVars, nowMs: number): boolean {
+  if ((vars.SLOW_MODE_SCHEDULE ?? '').trim().toUpperCase() !== 'VARYING') return true;
+  const { startMs, endMs } = slowPeriod(nowMs);
+  return nowMs >= startMs && nowMs < endMs;
+}
+
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
 /**
@@ -95,6 +132,7 @@ export async function withSlowMode(request: Request, vars: SlowModeVars, handler
   const config = slowModeConfig(vars);
   if (!config.enabled) return handler();
   const started = now();
+  if (!slowModeActiveAt(vars, started)) return handler();
   const response = await handler();
   const delay = slowModeDelayMs(config, now() - started);
   if (delay > 0) await wait(delay);

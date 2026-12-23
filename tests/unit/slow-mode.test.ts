@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ExecutionContext } from '@cloudflare/workers-types';
 import worker from '../../worker';
 import type { CloudflareEnv } from '@/lib/cloudflare/types';
-import { SLOW_MODE_HEADER, SLOW_MODE_PROFILES, slowModeConfig, slowModeDelayMs, withSlowMode } from '@/lib/slow-mode';
+import { SLOW_MODE_HEADER, SLOW_MODE_PROFILES, slowModeActiveAt, slowModeConfig, slowModeDelayMs, slowPeriod, withSlowMode } from '@/lib/slow-mode';
 
 const LOCAL = 'http://127.0.0.1:8801';
 const ok = () => Promise.resolve(new Response('ok', { status: 201, headers: { 'X-Test': 'kept' } }));
@@ -56,6 +56,47 @@ describe('slowModeDelayMs', () => {
   });
   it('is zero when disabled', () => {
     expect(slowModeDelayMs(slowModeConfig({ APP_BASE_URL: LOCAL }), 1_000)).toBe(0);
+  });
+});
+
+describe('VARYING schedule', () => {
+  const vars = { SLOW_MODE_ENABLED: 'true', SLOW_MODE_SCHEDULE: 'varying' };
+  const MIN = 60_000, DAY = 1_440 * MIN, start = Date.UTC(2026, 11, 23);
+
+  it('is always slow without a schedule', () => {
+    for (let t = start; t < start + DAY; t += 15 * MIN) expect(slowModeActiveAt({}, t)).toBe(true);
+  });
+
+  it('is slow for part of every day, about half overall, at times that change from day to day', () => {
+    const days = Array.from({ length: 365 }, (_, d) =>
+      Array.from({ length: 288 }, (_, i) => slowModeActiveAt(vars, start + d * DAY + i * 5 * MIN)));
+    const share = days.map(day => day.filter(Boolean).length / day.length);
+    expect(Math.min(...share)).toBeGreaterThanOrEqual(0.2);
+    expect(Math.max(...share)).toBeLessThanOrEqual(0.8);
+    const mean = share.reduce((a, b) => a + b) / share.length;
+    expect(mean).toBeGreaterThan(0.45);
+    expect(mean).toBeLessThan(0.55);
+    expect(new Set(days.map(day => day.join())).size).toBe(365);
+  });
+
+  it('slow periods last 1–3 h', () => {
+    for (let t = start; t < start + 365 * DAY; t += 240 * MIN) {
+      const { startMs, endMs } = slowPeriod(t);
+      expect(endMs - startMs).toBeGreaterThanOrEqual(60 * MIN);
+      expect(endMs - startMs).toBeLessThanOrEqual(180 * MIN);
+      expect(startMs).toBeGreaterThanOrEqual(t);
+      expect(endMs).toBeLessThanOrEqual(t + 240 * MIN);
+    }
+  });
+
+  it('withSlowMode delays only inside the slow period', async () => {
+    const { startMs, endMs } = slowPeriod(start);
+    for (const [at, slow] of [[startMs - 1, false], [startMs, true], [endMs - 1, true], [endMs, false]] as const) {
+      const wait = vi.fn(() => Promise.resolve());
+      const response = await withSlowMode(new Request(`${LOCAL}/x`), vars, ok, wait, () => at);
+      expect(wait).toHaveBeenCalledTimes(slow ? 1 : 0);
+      expect(response.headers.has(SLOW_MODE_HEADER)).toBe(slow);
+    }
   });
 });
 
@@ -118,6 +159,7 @@ describe('Slow Mode in the Wrangler configs', () => {
     const vars = JSON.parse(/"vars":\s*(\{[^}]*\})/.exec(production)![1]);
     // The booking form's requests time out after 10-15 s, so the cap must not grow.
     expect(slowModeConfig(vars)).toEqual({ enabled: true, profile: 'EXTREME', multiplier: 20, minDelayMs: 400, maxDelayMs: 10_000 });
+    expect(vars.SLOW_MODE_SCHEDULE).toBe('VARYING');
     for (const file of ['wrangler.rc-preview.jsonc', 'wrangler.jsonc']) {
       expect(readFileSync(file, 'utf8')).not.toMatch(/SLOW_MODE/);
     }

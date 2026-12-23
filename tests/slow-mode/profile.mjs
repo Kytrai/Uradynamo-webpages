@@ -3,7 +3,7 @@
 // Browser-side throttling: NETWORK_PROFILE, see tests/slow-mode/network.ts.
 // The two are independent: either can be used without the other.
 
-export const SLOW_MODE_KEYS = ['SLOW_MODE_ENABLED','SLOW_MODE_PROFILE','SLOW_MODE_MULTIPLIER','SLOW_MODE_MIN_DELAY_MS','SLOW_MODE_MAX_DELAY_MS'];
+export const SLOW_MODE_KEYS = ['SLOW_MODE_ENABLED','SLOW_MODE_PROFILE','SLOW_MODE_MULTIPLIER','SLOW_MODE_MIN_DELAY_MS','SLOW_MODE_MAX_DELAY_MS','SLOW_MODE_SCHEDULE'];
 
 /** `--var KEY:value` arguments for `wrangler dev`, for every SLOW_MODE_* variable that is set. */
 export function slowModeVarArgs(env = process.env) {

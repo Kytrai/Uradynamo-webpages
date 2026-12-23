@@ -22,5 +22,5 @@ async function dispatch(request: Request) {
 export { dispatch as GET, dispatch as POST, dispatch as PUT, dispatch as PATCH, dispatch as DELETE };
 
 const pickSlowModeVars = (source: NodeJS.ProcessEnv) => Object.fromEntries(
-  ["SLOW_MODE_ENABLED", "SLOW_MODE_PROFILE", "SLOW_MODE_MULTIPLIER", "SLOW_MODE_MIN_DELAY_MS", "SLOW_MODE_MAX_DELAY_MS"]
+  ["SLOW_MODE_ENABLED", "SLOW_MODE_PROFILE", "SLOW_MODE_MULTIPLIER", "SLOW_MODE_MIN_DELAY_MS", "SLOW_MODE_MAX_DELAY_MS", "SLOW_MODE_SCHEDULE"]
     .filter(key => source[key] !== undefined).map(key => [key, source[key]]));
